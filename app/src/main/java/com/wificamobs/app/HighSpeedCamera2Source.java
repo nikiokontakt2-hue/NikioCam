@@ -112,6 +112,14 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private boolean manualRejected;
     private final int requestedEv;
     private final boolean adaptiveEnabled;
+    private final int requestedWhiteBalance;
+    private final float requestedZoom;
+    private final boolean requestedStabilization;
+    private int[] whiteBalanceModes = new int[0];
+    private int[] stabilizationModes = new int[0];
+    private float maxDigitalZoom = 1f;
+    private boolean imageControlsRejected;
+    private volatile String imageControlsStatus = "";
     private AdaptiveExposure adaptiveExposure;
     private boolean adaptiveRejected;
     private volatile String adaptiveStatus = "";
@@ -151,6 +159,13 @@ public final class HighSpeedCamera2Source extends VideoSource {
     }
 
     public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs, int requestedEv, boolean adaptiveEnabled) {
+        this(context, cameraId, preferFixed60, manualIso, manualExposureNs, requestedEv, adaptiveEnabled, -1, 1f, false);
+    }
+
+    public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs, int requestedEv, boolean adaptiveEnabled, int whiteBalance, float zoom, boolean stabilization) {
+        this.requestedWhiteBalance = whiteBalance;
+        this.requestedZoom = Math.max(1f, zoom);
+        this.requestedStabilization = stabilization;
         this.adaptiveEnabled = adaptiveEnabled && manualIso == 0;
         this.preferFixed60 = preferFixed60;
         this.strictActive = preferFixed60;
@@ -185,6 +200,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
     public String getManualStatus() { return manualStatus; }
     public String getModeStatus() { return modeStatus; }
     public String getAdaptiveStatus() { return adaptiveStatus; }
+    public String getImageControlsStatus() { return imageControlsStatus; }
 
     public String getSensorTelemetry() {
         if (!samsungNative60Active || sensorTelemetryAtMs == 0L
@@ -298,6 +314,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
         lastError = null;
         strictActive = preferFixed60;
         manualRejected = false;
+        imageControlsRejected = false;
+        imageControlsStatus = "";
         modeStatus = preferFixed60 ? "Priorytet 60: żądany" : "Tryb standardowy";
         samsungNative60Active = false;
         forceLegacyNextOpen = false;
@@ -331,6 +349,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
         lastError = null;
         strictActive = preferFixed60;
         manualRejected = false;
+        imageControlsRejected = false;
+        imageControlsStatus = "";
         modeStatus = preferFixed60 ? "Priorytet 60: żądany" : "Tryb standardowy";
         samsungNative60Active = false;
         forceLegacyNextOpen = false;
@@ -570,6 +590,12 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 lastError = null;
             }
         } catch (Throwable t) {
+            if (!imageControlsRejected && hasImageOverrides()) {
+                imageControlsRejected = true;
+                imageControlsStatus = "Aparat odrzucił ustawienia obrazu; użyto domyślnych";
+                startSamsungNative60Repeating(token);
+                return;
+            }
             if (manualIso > 0 && !manualRejected) {
                 manualRejected = true;
                 manualStatus = "HAL odrzucił ręczną ekspozycję; powrót do automatyki";
@@ -636,6 +662,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 + " reason=" + reason + (retryStock ? " -> stock" : " -> legacy 120fps"));
 
         samsungNative60Active = false;
+        if (!retryStock && hasImageOverrides()) imageControlsStatus = "Ustawienia obrazu niedostępne w trybie zastępczym";
         if (adaptiveEnabled && !retryStock) adaptiveStatus = "Adaptacja niedostępna w trybie zastępczym";
         if (manualIso > 0 && !retryStock) manualStatus = "Ręczna ekspozycja nieaktywna w trybie zastępczym";
         selectedRange = fallbackHighSpeedRange;
@@ -1039,7 +1066,47 @@ public final class HighSpeedCamera2Source extends VideoSource {
             int steps = adaptiveExposure != null && !adaptiveRejected ? adaptiveExposure.current() : compensationRange.clamp(Math.round(requestedEv / compensationStep));
             builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps);
         }
+        if (samsungNative60Active && !imageControlsRejected && hasImageOverrides()) applyImageControls(builder);
         return builder;
+    }
+
+    private boolean hasImageOverrides() {
+        return requestedWhiteBalance >= 0 || requestedZoom > 1f || requestedStabilization;
+    }
+
+    private static boolean containsMode(int[] modes, int value) {
+        for (int mode : modes) if (mode == value) return true;
+        return false;
+    }
+
+    private Rect requestedCrop() {
+        if (activeArray == null || requestedZoom <= 1f || imageControlsRejected) return null;
+        float zoom = Math.min(requestedZoom, maxDigitalZoom);
+        if (zoom <= 1f) return null;
+        int halfW = Math.max(2, Math.round(activeArray.width() / zoom / 2f));
+        int halfH = Math.max(2, Math.round(activeArray.height() / zoom / 2f));
+        return new Rect(activeArray.centerX() - halfW, activeArray.centerY() - halfH,
+                activeArray.centerX() + halfW, activeArray.centerY() + halfH);
+    }
+
+    private void applyImageControls(CaptureRequest.Builder builder) {
+        StringBuilder info = new StringBuilder("Obraz (żądanie): ");
+        if (requestedWhiteBalance >= 0) {
+            boolean supported = containsMode(whiteBalanceModes, requestedWhiteBalance);
+            if (supported) builder.set(CaptureRequest.CONTROL_AWB_MODE, requestedWhiteBalance);
+            info.append(supported ? "WB ustawiony" : "WB niedostępny").append(" | ");
+        }
+        Rect crop = requestedCrop();
+        if (requestedZoom > 1f) {
+            if (crop != null) builder.set(CaptureRequest.SCALER_CROP_REGION, crop);
+            info.append("zoom ").append(Math.min(requestedZoom, maxDigitalZoom)).append("x | ");
+        }
+        if (requestedStabilization) {
+            boolean supported = containsMode(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+            if (supported) builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+            info.append(supported ? "EIS żądana" : "EIS niedostępna");
+        }
+        imageControlsStatus = info.toString();
     }
 
     private void applyManualExposure(CaptureRequest.Builder builder) {
@@ -1088,7 +1155,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
         // HAL reports in CaptureResult; before the first result, derive the centered aspect crop.
         Rect crop = meteringCrop;
         if (crop == null || crop.width() <= 1 || crop.height() <= 1) {
-            crop = deriveStreamCrop(activeArray, sourceWidth, sourceHeight);
+            Rect zoomCrop = samsungNative60Active ? requestedCrop() : null;
+            crop = deriveStreamCrop(zoomCrop != null ? zoomCrop : activeArray, sourceWidth, sourceHeight);
         }
 
         int cx = crop.left + Math.round(sensorX * Math.max(1, crop.width() - 1));
@@ -1142,6 +1210,12 @@ public final class HighSpeedCamera2Source extends VideoSource {
             manualIsoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
             manualExposureRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
             manualStatus = manualIso > 0 ? "Ręczna ekspozycja: oczekiwanie na sesję natywną" : "";
+            int[] awb = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
+            int[] eis = c.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+            Float digitalZoom = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+            whiteBalanceModes = awb == null ? new int[0] : awb;
+            stabilizationModes = eis == null ? new int[0] : eis;
+            maxDigitalZoom = digitalZoom == null ? 1f : Math.max(1f, digitalZoom);
             activeArray = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
             Integer af = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF);
             Integer ae = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE);
@@ -1158,6 +1232,9 @@ public final class HighSpeedCamera2Source extends VideoSource {
             compensationStep = 0f;
             manualIsoRange = null;
             manualExposureRange = null;
+            whiteBalanceModes = new int[0];
+            stabilizationModes = new int[0];
+            maxDigitalZoom = 1f;
             activeArray = null;
             maxRegionsAf = 0;
             maxRegionsAe = 0;

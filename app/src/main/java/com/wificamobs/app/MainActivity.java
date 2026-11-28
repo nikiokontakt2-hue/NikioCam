@@ -165,6 +165,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Spinner isoSpinner;
     private Spinner exposureSpinner;
     private Spinner evSpinner;
+    private Spinner whiteBalanceSpinner;
+    private Spinner zoomSpinner;
+    private Switch stabilizationSwitch;
+    private static final int[] WB_MODES = {-1, CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT, CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT, CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT, CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT};
+    private static final float[] ZOOM_VALUES = {1f, 1.5f, 2f, 3f};
     private Spinner codecSpinner;
     private static final int[] ISO_VALUES = {100, 200, 400, 800, 1600, 3200};
     private static final long[] EXPOSURE_NS = {4_000_000L, 8_000_000L, 10_000_000L, 12_500_000L, 15_000_000L};
@@ -275,6 +280,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         isoSpinner = findViewById(R.id.isoSpinner);
         exposureSpinner = findViewById(R.id.exposureSpinner);
         evSpinner = findViewById(R.id.evSpinner);
+        whiteBalanceSpinner = findViewById(R.id.whiteBalanceSpinner);
+        zoomSpinner = findViewById(R.id.zoomSpinner);
+        stabilizationSwitch = findViewById(R.id.stabilizationSwitch);
         codecSpinner = findViewById(R.id.codecSpinner);
         micDeviceSpinner = findViewById(R.id.micDeviceSpinner);
         micDeviceStatusText = findViewById(R.id.micDeviceStatusText);
@@ -299,6 +307,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setSpinnerStrings(exposureSpinner, new String[]{"4 ms", "8 ms", "10 ms", "12,5 ms", "15 ms"});
         setSpinnerStrings(codecSpinner, new String[]{"H.264 (zgodny)", "H.265 / HEVC (test)"});
         setSpinnerStrings(evSpinner, new String[]{"EV -2", "EV -1", "EV 0", "EV +1", "EV +2"});
+        setSpinnerStrings(whiteBalanceSpinner, new String[]{"WB automatyczny", "Światło dzienne", "Pochmurno", "Żarowe", "Świetlówka"});
+        setSpinnerStrings(zoomSpinner, new String[]{"1×", "1,5×", "2×", "3×"});
+        whiteBalanceSpinner.setSelection(Math.max(0, Math.min(WB_MODES.length - 1, prefs.getInt("wb_index", 0))));
+        zoomSpinner.setSelection(Math.max(0, Math.min(ZOOM_VALUES.length - 1, prefs.getInt("zoom_index", 0))));
+        stabilizationSwitch.setChecked(prefs.getBoolean("eis", false));
         evSpinner.setSelection(Math.max(0, Math.min(4, prefs.getInt("ev", 0) + 2)));
         isoSpinner.setSelection(Math.max(0, Math.min(ISO_VALUES.length - 1, prefs.getInt("iso_index", 3))));
         exposureSpinner.setSelection(Math.max(0, Math.min(EXPOSURE_NS.length - 1, prefs.getInt("exposure_index", 4))));
@@ -1582,6 +1595,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
                 .putBoolean("adaptive_ev", adaptiveExposureSwitch.isChecked())
                 .putBoolean("thermal_protection", thermalProtectionSwitch.isChecked())
+                .putInt("wb_index", whiteBalanceSpinner.getSelectedItemPosition())
+                .putInt("zoom_index", zoomSpinner.getSelectedItemPosition())
+                .putBoolean("eis", stabilizationSwitch.isChecked())
                 .putInt("ev", evSpinner.getSelectedItemPosition() - 2)
                 .putBoolean("hevc", codecSpinner.getSelectedItemPosition() == 1)
                 .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("background", backgroundModeSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
@@ -1688,7 +1704,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             int iso = manualExposureSwitch.isChecked() ? ISO_VALUES[Math.max(0, isoSpinner.getSelectedItemPosition())] : 0;
             long exposureNs = manualExposureSwitch.isChecked() ? EXPOSURE_NS[Math.max(0, exposureSpinner.getSelectedItemPosition())] : 0L;
-            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2, adaptiveExposureSwitch.isChecked());
+            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2, adaptiveExposureSwitch.isChecked(), WB_MODES[Math.max(0, whiteBalanceSpinner.getSelectedItemPosition())], ZOOM_VALUES[Math.max(0, zoomSpinner.getSelectedItemPosition())], stabilizationSwitch.isChecked());
             highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
             highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
@@ -1812,6 +1828,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         backgroundModeSwitch.setEnabled(!streaming);
         thermalProtectionSwitch.setEnabled(!streaming && Build.VERSION.SDK_INT >= 29);
         codecSpinner.setEnabled(!streaming);
+        whiteBalanceSpinner.setEnabled(!streaming);
+        zoomSpinner.setEnabled(!streaming);
+        stabilizationSwitch.setEnabled(!streaming);
         updateExposureControls(streaming);
         dimScreenSwitch.setEnabled(streaming);
         if (!streaming) dimScreenSwitch.setChecked(false);
@@ -1925,6 +1944,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     + verdict + thermalStatusText()
                     + (highSpeedSource != null ? "\n" + highSpeedSource.getSensorTelemetry()
                         + " | " + highSpeedSource.getModeStatus()
+                        + (highSpeedSource.getImageControlsStatus().isEmpty() ? "" : "\n" + highSpeedSource.getImageControlsStatus())
                         + (manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getManualStatus() : "")
                         + (adaptiveExposureSwitch.isChecked() && !manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getAdaptiveStatus() : "") : ""));
         } else {

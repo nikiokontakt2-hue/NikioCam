@@ -208,6 +208,14 @@
             <Switch android:id="@+id/adaptiveExposureSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
                 android:text="Adaptacyjna jasność z priorytetem FPS (test)" android:textColor="?android:attr/textColorPrimary" />
 
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Obraz – Samsung 60 FPS (test)" android:textColor="?android:attr/textColorPrimary" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Spinner android:id="@+id/whiteBalanceSpinner" android:layout_width="0dp" android:layout_weight="2" android:layout_height="48dp" />
+                <Spinner android:id="@+id/zoomSpinner" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" />
+            </LinearLayout>
+            <Switch android:id="@+id/stabilizationSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                android:text="Stabilizacja elektroniczna EIS (test)" android:textColor="?android:attr/textColorPrimary" />
+
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kodek wideo" android:textColor="?android:attr/textColorPrimary" />
             <Spinner android:id="@+id/codecSpinner" android:layout_width="match_parent" android:layout_height="48dp" />
 

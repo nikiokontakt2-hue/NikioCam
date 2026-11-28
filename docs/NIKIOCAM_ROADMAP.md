@@ -1,4 +1,4 @@
-# NikioCam — v0.6.13-nikio
+# NikioCam — v0.6.14-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.13-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.14-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -58,3 +58,6 @@ AdaptiveExposure blob df0a648fe6626b71cf2337715277cb067f78f382 compiled with jav
 
 ## v0.6.13 — thermal protection
 Enabled by default on API 29+. Polls Android thermal status every five seconds while streaming, independent of encoder callbacks. Severe status caps requested bitrate at 12 Mbps; six cool samples restore user target. Critical status stops stream, suppresses idle preview and requires manual restart after cooling. Never auto-starts. Bitrate reduction alone may not materially reduce sensor heat; no guarantee against overheating. UI reports requested vs active bitrate and no longer equates encoder near-60 FPS with measured camera 60. Local build and hardware verification pending.
+
+## v0.6.14 — optional image controls
+Native Samsung 60 only: white balance presets, bounded digital crop zoom 1/1.5/2/3x, EIS request if advertised. Default requests unchanged, controls saved at start, restart required. On synchronous request rejection retry without overrides. Digital zoom is not optical; stabilization may crop or affect FPS, and HAL may ignore requested controls. Android compilation and device tests pending. Isolated thermal policy compiled with javac and ran 4/4 scenarios (cap, cooldown, interrupted cooldown, critical stop), no Android integration test.
