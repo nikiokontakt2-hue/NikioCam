@@ -43,3 +43,7 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Sprawdź oba motywy, wszystkie zakładki, rozmiar minimalny, ukrycie panelu, skróty F1/F2/F3/F4/F8/F9 i wklejanie adresu.
 - Sprawdź czy podgląd nie zasłania obrazu; obróć telefon i sprawdź, czy okno nie zmienia nieoczekiwanie rozmiaru.
 - Wypróbuj trzy wyjścia po rozłączeniu, profile pionowe i poziome; sprawdź komunikat o brakującym lub zajętym sterowniku.
+
+## Stanowisko USB
+- Zgoda sterowania ADB wyłączona domyślnie: START musi zostać odrzucony. Po włączeniu sprawdzić START na odblokowanym ekranie oraz STOP przy wygaszonym ekranie. Zablokowany telefon nie powinien rozpoczynać nowej transmisji.
+- Włączyć automatyczne USB i opcjonalny start z Windowsem, zamknąć PC i otworzyć ponownie, odpiąć i podpiąć kabel, sprawdzić czy telefon nie został ponownie uruchomiony. Ręczny STOP odbiornika nie może automatycznie wznowić połączenia w tej sesji.

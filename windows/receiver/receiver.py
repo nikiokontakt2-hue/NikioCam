@@ -32,7 +32,8 @@ except ImportError:
     mouse = None
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
-from usb_transport import USB_URL, prepare_usb, phone_command
+from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS
+import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
 from runtime_policy import RetryBackoff, save_json_atomic
@@ -48,7 +49,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.32"
+APP_VERSION = "0.6.33"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -538,6 +539,14 @@ class UnifiedReceiverWindow:
         self.usb_on_launch = saved_bool(self.settings, "usb_on_launch", False)
         self.phone_commands = queue.Queue(maxsize=1)
         self.phone_command_busy = False
+        self.phone_connect_after_start = False
+        self.startup_available = not self_test and windows_startup.supported()
+        self.startup_enabled = False
+        if self.startup_available:
+            try:
+                self.startup_enabled = windows_startup.enabled(sys.executable)
+            except OSError:
+                self.startup_available = False
         self.phone_status = "Sterowanie wymaga zgody w telefonie."
         self.hardware_decode = saved_bool(self.settings, "hardware_decode", False)
         self.latency_recovery_enabled = saved_bool(self.settings, "latency_recovery", False)
@@ -699,8 +708,12 @@ class UnifiedReceiverWindow:
 
     def update(self, _dt: float) -> None:
         try:
-            self.phone_status = self.phone_commands.get_nowait()
+            command, self.phone_status = self.phone_commands.get_nowait()
             self.phone_command_busy = False
+            should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
+            self.phone_connect_after_start = False
+            if should_connect and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
+                self.connect_usb()
             self._ui_dirty = True
         except queue.Empty:
             pass
@@ -712,6 +725,9 @@ class UnifiedReceiverWindow:
             self._update_interval = interval
             pyglet.clock.schedule_interval(self.update, interval)
         if self.closing:
+            if self.phone_command_busy:
+                self._draw_if_dirty(_dt)
+                return
             if self.worker is not None and self.worker.is_alive():
                 self._draw_if_dirty(_dt)
                 return
@@ -1278,11 +1294,12 @@ class UnifiedReceiverWindow:
             self._add_button("usb", x, top - 293, w, 34, "Połącz przez USB (F3)", accent=True)
             self._add_label("remote_heading", "STEROWANIE TELEFONEM (ADB)", x, top - 316, 10, emphasis=True)
             self._add_button("phone_open", x, top - 357, w, 34, "Otwórz NikioCam na telefonie")
-            self._add_button("phone_start", x, top - 399, 190, 34, "Uruchom kamerę", accent=True)
+            self._add_button("phone_start", x, top - 399, 190, 34, "Uruchom i połącz", accent=True)
             self._add_button("phone_stop", x + 198, top - 399, 190, 34, "Zatrzymaj kamerę", danger=True)
             self._add_label("phone_status", "", x, top - 420, 9, color=p["muted"])
             self._add_label("phone_hint", "START wymaga odblokowanego telefonu i zgody ADB.", x, top - 444, 9, color=p["muted"])
-            self._add_label("phone_hint2", "Rozłączenie PC nie zatrzymuje kamery telefonu.", x, top - 466, 9, color=p["muted"])
+            self._add_button("windows_startup", x, top - 500, w, 34,
+                "Start z Windowsem: " + on(self.startup_enabled) if self.startup_available else "Start z Windowsem (tylko EXE)", active=self.startup_enabled)
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1387,6 +1404,8 @@ class UnifiedReceiverWindow:
             if name.startswith("tab_"):
                 self.active_tab = name[4:]
                 self._ui_dirty = True
+            elif name == "windows_startup":
+                self.toggle_windows_startup()
             elif name == "usb_on_launch":
                 self.usb_on_launch = not self.usb_on_launch
                 self._save_settings()
@@ -1527,10 +1546,24 @@ class UnifiedReceiverWindow:
         self._last_ui_refresh = 0.0
         self.window.invalid = True
 
+    def toggle_windows_startup(self):
+        if not self.startup_available:
+            self.phone_status = "Autostart dostępny w zbudowanym EXE."
+            return
+        try:
+            windows_startup.set_enabled(sys.executable, not self.startup_enabled)
+            self.startup_enabled = windows_startup.enabled(sys.executable)
+            self.phone_status = "Zmieniono autostart bieżącego użytkownika Windows."
+        except OSError:
+            self.phone_status = "Nie udało się zmienić autostartu Windows."
+        self._ui_dirty = True
+        self.window.invalid = True
+
     def send_phone_command(self, command):
         if self.closing or self.phone_command_busy:
             return
         self.phone_command_busy = True
+        self.phone_connect_after_start = command == "start" and not self.stopping_worker and not (self.worker and self.worker.is_alive())
         self.phone_status = "Wysyłanie polecenia do telefonu…"
         self._ui_dirty = True
         def work():
@@ -1540,7 +1573,7 @@ class UnifiedReceiverWindow:
                 result = str(exc)
             except Exception:
                 result = "Nie udało się wykonać polecenia ADB."
-            self.phone_commands.put_nowait(result)
+            self.phone_commands.put_nowait((command, result))
         threading.Thread(target=work, name="nikio-phone-command", daemon=True).start()
 
     def connect_usb(self):
@@ -1700,6 +1733,7 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
 
     def stop_receiver(self) -> None:
+        self.phone_connect_after_start = False
         worker = self.worker
         if worker and worker.is_alive():
             worker.stop()

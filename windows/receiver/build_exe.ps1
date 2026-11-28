@@ -32,7 +32,7 @@ New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
 & $pythonExe -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
-& $pythonExe -m compileall -q receiver.py receiver_core.py video_bridge.py audio_bridge.py virtual_camera.py virtual_policy.py ui_policy.py messages_pl.py usb_transport.py hardware_decode.py runtime_policy.py render_policy.py preview_policy.py stream_health.py instance_guard.py tests
+& $pythonExe -m compileall -q receiver.py receiver_core.py video_bridge.py audio_bridge.py virtual_camera.py virtual_policy.py ui_policy.py messages_pl.py usb_transport.py windows_startup.py hardware_decode.py runtime_policy.py render_policy.py preview_policy.py stream_health.py instance_guard.py tests
 if ($LASTEXITCODE -ne 0) { throw "Kod Python zawiera blad skladni." }
 & $pythonExe -m unittest discover -s tests -v
 if ($LASTEXITCODE -ne 0) { throw "Testy odbiornika nie przeszly." }
