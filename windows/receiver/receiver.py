@@ -31,7 +31,7 @@ except ImportError:
     key = None
     mouse = None
 
-from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay
+from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb
 from hardware_decode import hardware_options, active_decoder
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
@@ -85,6 +85,7 @@ class RuntimeStats:
     relative_delay_ms: Optional[float] = None
     decoder_threads: int = 0
     decoder_backend: str = "—"
+    latency_recoveries: int = 0
 
 
 class AudioMonitor:
@@ -236,6 +237,10 @@ class AudioPcmRouter:
             self.last_error = str(exc)
 
 
+class LatencyReconnect(Exception):
+    """Intentional reconnect; not a decoder failure."""
+
+
 class ReceiverWorker(threading.Thread):
     def __init__(self, config: ReceiverConfig, slot: LatestFrameSlot, events: queue.Queue, audio_router: AudioPcmRouter, video_bridge: ObsVideoBridge):
         super().__init__(name="wifi-cam-rtsp-receiver", daemon=True)
@@ -249,6 +254,7 @@ class ReceiverWorker(threading.Thread):
         self.stats = RuntimeStats()
         self.try_gpu = config.hardware_decode
         self.gpu_fallback = False
+        self.latency_recovery = LatencyRecovery() if config.latency_recovery else None
 
     def stop(self) -> None:
         # PyAV container belongs to the decode thread. Closing it concurrently with
@@ -277,6 +283,11 @@ class ReceiverWorker(threading.Thread):
                 self._receive_once()
                 if not self.stop_event.is_set():
                     raise RuntimeError("Strumień zakończony")
+            except LatencyReconnect:
+                if self.stop_event.is_set():
+                    break
+                self.stats.reconnects += 1
+                self.emit("status", "Narastające opóźnienie: odświeżam połączenie RTSP…")
             except Exception as exc:
                 if self.stop_event.is_set():
                     break
@@ -326,6 +337,8 @@ class ReceiverWorker(threading.Thread):
         self.stats.decoder_threads = int(video_stream.codec_context.thread_count or 0)
         self.stats.decoder_backend = "GPU: oczekiwanie" if self.try_gpu else ("CPU (awaryjnie)" if self.gpu_fallback else "CPU")
         delay = RelativeDelay()
+        if self.latency_recovery is not None:
+            self.latency_recovery.new_connection()
         self.stats.relative_delay_ms = None
         self.stats.codec = video_stream.codec_context.name or "H.264"
         if audio_stream is not None:
@@ -367,6 +380,8 @@ class ReceiverWorker(threading.Thread):
                     self.stats.height = frame.height
                     self.stats.last_frame_at = time.monotonic()
                     self.stats.relative_delay_ms = delay.observe(frame.time, self.stats.last_frame_at)
+                    if self.latency_recovery is not None:
+                        self.latency_recovery.observe(self.stats.relative_delay_ms)
                     count_window += 1
             elif packet.stream.type == "audio" and self.audio_router.enabled:
                 for frame in packet.decode():
@@ -393,6 +408,11 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_video_drops = video_stats.frames_dropped
                 self.stats.obs_video_fps = video_stats.publish_fps
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
+                if (self.latency_recovery is not None and not self.stop_event.is_set()
+                        and self.latency_recovery.finish_window(now)):
+                    self.stats.latency_recoveries = self.latency_recovery.count
+                    self.emit("stats", RuntimeStats(**vars(self.stats)))
+                    raise LatencyReconnect()
 
 
 
@@ -442,6 +462,7 @@ class UnifiedReceiverWindow:
         self.preview_enabled = bool(self.settings.get("preview_enabled", True))
         self.auto_usb = bool(self.settings.get("auto_usb", False))
         self.hardware_decode = bool(self.settings.get("hardware_decode", False))
+        self.latency_recovery_enabled = bool(self.settings.get("latency_recovery", False))
         saved_threads = self.settings.get("decoder_threads", 2)
         self.decoder_threads = saved_threads if saved_threads in (1, 2, 4) else 2
 
@@ -541,6 +562,7 @@ class UnifiedReceiverWindow:
                         "preview_enabled": self.preview_enabled,
                         "auto_usb": self.auto_usb,
                         "hardware_decode": self.hardware_decode,
+                        "latency_recovery": self.latency_recovery_enabled,
                         "decoder_threads": self.decoder_threads,
                         "url": self.url_text,
                         "obs_audio": self.obs_audio_bridge.enabled if hasattr(self, "obs_audio_bridge") else True,
@@ -1057,6 +1079,8 @@ class UnifiedReceiverWindow:
         self._add_button("usb", x + 336, top - 183, 150, 30, "Połącz USB")
         self._add_button("gpu", x + 16, top - 219, 150, 30,
                          "GPU: WŁ. (test)" if self.hardware_decode else "GPU: WYŁ.", active=self.hardware_decode)
+        self._add_button("latency_recovery", x + 176, top - 219, 200, 30,
+                         "Antylag: WŁ." if self.latency_recovery_enabled else "Antylag: WYŁ.", active=self.latency_recovery_enabled)
         self._add_label("status", "", x + 16, top - 241, 9, emphasis=True)
         self._add_label("metrics", "", x + 16, top - 262, 8, color=p["muted"])
         self._add_label("obs_metrics", "", x + 16, top - 282, 8, color=p["muted"])
@@ -1107,7 +1131,7 @@ class UnifiedReceiverWindow:
 
         if self.ui_labels.get("delay") is not None:
             relative = "—" if stats.relative_delay_ms is None else f"{stats.relative_delay_ms:.0f} ms"
-            self.ui_labels["delay"].text = f"Przyrost opóźnienia: {relative} | {stats.decoder_backend} | wątki: {stats.decoder_threads or '-'}"
+            self.ui_labels["delay"].text = f"Przyrost: {relative} | {stats.decoder_backend} | wątki: {stats.decoder_threads or '-'} | antylag: {stats.latency_recoveries}/3"
         obs_state = "WŁ." if self.obs_audio_bridge.enabled else "WYŁ."
         bridge = self.obs_audio_bridge.stats
         video = self.obs_video_bridge.snapshot_stats()
@@ -1165,6 +1189,11 @@ class UnifiedReceiverWindow:
             elif name == "gpu":
                 self.hardware_decode = not self.hardware_decode
                 self.status_text = "Zmieniono GPU. Rozłącz i połącz ponownie."
+                self._save_settings()
+                self._ui_dirty = True
+            elif name == "latency_recovery":
+                self.latency_recovery_enabled = not self.latency_recovery_enabled
+                self.status_text = "Zmieniono antylag. Rozłącz i połącz ponownie."
                 self._save_settings()
                 self._ui_dirty = True
             elif name == "usb":
@@ -1255,7 +1284,8 @@ class UnifiedReceiverWindow:
         if self.worker and self.worker.is_alive():
             return
         self.stopping_worker = False
-        config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb, self.hardware_decode)
+        config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb,
+                                self.hardware_decode, self.latency_recovery_enabled)
         try:
             config.validate()
         except ValueError as exc:

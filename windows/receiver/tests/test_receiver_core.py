@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import unittest
-from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay
+from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 
 
 class ReceiverCoreTests(unittest.TestCase):
@@ -35,6 +35,50 @@ class ReceiverCoreTests(unittest.TestCase):
     def test_decoder_threads_default(self):
         self.assertEqual(ReceiverConfig("127.0.0.1").decoder_threads, 2)
         self.assertEqual(ReceiverConfig("127.0.0.1", 4).decoder_threads, 4)
+
+    def test_latency_recovery_persistent_backlog(self):
+        p = LatencyRecovery()
+        for t in (1, 2, 3):
+            for _ in range(10):
+                p.observe(900)
+            self.assertEqual(p.finish_window(t), t == 3)
+        self.assertEqual(p.count, 1)
+
+    def test_latency_recovery_ignores_sparse_and_transient_samples(self):
+        p = LatencyRecovery()
+        for t in range(1, 10):
+            for v in [None, float("nan"), 900, 900, 20, 20, 20, 20, 20, 20]:
+                p.observe(v)
+            self.assertFalse(p.finish_window(t))
+        for t in range(10, 15):
+            p.observe(900)
+            self.assertFalse(p.finish_window(t))
+        self.assertEqual(p.count, 0)
+
+    def test_latency_recovery_cooldown_and_budget(self):
+        p = LatencyRecovery()
+        def window(t):
+            for _ in range(10):
+                p.observe(900)
+            return p.finish_window(t)
+        self.assertFalse(window(1))
+        self.assertFalse(window(2))
+        self.assertTrue(window(3))
+        p.new_connection()
+        for t in range(4, 33):
+            self.assertFalse(window(t))
+        self.assertTrue(window(33))
+        p.new_connection()
+        self.assertFalse(window(61))
+        self.assertFalse(window(62))
+        self.assertTrue(window(63))
+        p.new_connection()
+        for t in range(100, 110):
+            self.assertFalse(window(t))
+        self.assertEqual(p.count, 3)
+
+    def test_latency_recovery_disabled_by_default(self):
+        self.assertFalse(ReceiverConfig("127.0.0.1").latency_recovery)
 
     def test_latest_frame_overwrites(self):
         slot = LatestFrameSlot()
