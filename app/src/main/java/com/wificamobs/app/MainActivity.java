@@ -355,6 +355,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private boolean desiredResolutionAvailable;
     private boolean desired60Available;
     private String desiredCameraId;
+    private String desiredAudioKey = "auto";
+    private boolean desiredCameraAvailable = true;
     private android.content.SharedPreferences streamPrefs;
     private boolean settingsReady;
     private ResolutionOption activeResolution = null;
@@ -480,6 +482,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         desiredResolution = SelectionPolicy.resolutionKey(prefs.getString("resolution", "1920×1080"));
         desiredFps = SelectionPolicy.fps(prefs.getInt("fps", 60));
         desiredCameraId = prefs.getString("camera", null);
+        desiredAudioKey = prefs.getString("audio_input_key", "auto");
         int savedBitrate = prefs.getInt("bitrate", 20);
         autoBitrateSwitch.setChecked(prefs.getBoolean("auto_bitrate", false));
         setSpinnerStrings(focusDistanceSpinner, new String[]{"Ostrość automatyczna", "Nieskończoność", "2 m", "1 m", "50 cm", "25 cm", "12,5 cm"});
@@ -590,7 +593,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             ResolutionOption r = resolutionOptions.get(i);
             if (r.width == width && r.height == height) { index = i; break; }
         }
-        if (index < 0) {
+        if (index < 0 || !cameraSupportsResolution(selectedCameraId, resolutionOptions.get(index))) {
             status("Wybrany aparat nie udostępnia rozdzielczości profilu.");
             return;
         }
@@ -616,6 +619,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         focusDistanceSpinner.setSelection(0);
         autoBitrateSwitch.setChecked(false);
         noPreviewSwitch.setChecked(profile == 0);
+        // Persist the explicit preset as a single transaction even before Spinner callbacks arrive.
+        streamPrefs.edit().putInt("bitrate", bitrate).putBoolean("hevc", false)
+                .putBoolean("fixed60", false).putBoolean("manual", false).putBoolean("adaptive_ev", false)
+                .putInt("ev", 0).putInt("zoom_index", 0).putInt("wb_index", 0).putBoolean("eis", false)
+                .putInt("focus_index", 0).putBoolean("auto_bitrate", false).putBoolean("no_preview", profile == 0).apply();
         status("Profil zastosowany: " + width + "×" + height + " / " + fps + " FPS / " + bitrate + " Mbps. Uruchom ręcznie.");
         updateFpsDiagnostics();
     }
@@ -631,6 +639,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("requested_fps", desiredFps);
             report.put("active_fps", activeFps);
             report.put("requested_resolution", desiredResolution);
+            report.put("requested_camera", desiredCameraId == null ? "" : desiredCameraId);
             report.put("encoder_fps", measuredFpsAt > 0 && now - measuredFpsAt < 3000 ? measuredFps : org.json.JSONObject.NULL);
             report.put("encoder_samples", sessionFpsSamples);
             report.put("encoder_min", sessionFpsSamples > 0 ? sessionMinFps : org.json.JSONObject.NULL);
@@ -1002,8 +1011,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         micDeviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, android.view.View view, int position, long id) {
-                if (ignoreMicDeviceSelection || position < 0 || position >= audioInputOptions.size()) return;
+                if (ignoreMicDeviceSelection || !SelectionPolicy.currentEvent(position, micDeviceSpinner.getSelectedItemPosition(), audioInputOptions.size())) return;
                 AudioInputOption option = audioInputOptions.get(position);
+                if (option.key.equals(desiredAudioKey)) return;
+                desiredAudioKey = option.key;
+                streamPrefs.edit().putString("audio_input_key", desiredAudioKey).apply();
                 updateMicDeviceStatus("Wybrano: " + option.label);
                 if (!isStreamingNow()) return;
 
@@ -1199,6 +1211,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 }
             }
             desiredCameraId = target.id;
+            desiredCameraAvailable = true;
             streamPrefs.edit().putString("camera", desiredCameraId).apply();
         } catch (Exception e) {
             revertCameraSpinner(previousId);
@@ -1328,6 +1341,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (desiredCameraId == null) desiredCameraId = selectedCameraId;
         boolean foundDesired = false;
         for (CameraOption option : cameraOptions) if (option.id.equals(desiredCameraId)) foundDesired = true;
+        desiredCameraAvailable = foundDesired;
         if (!foundDesired) cameraOptions.add(new CameraOption(desiredCameraId, "ID " + desiredCameraId + " (niedostępny)", "Niedostępny", null, Collections.emptySet(), null));
         selectedCameraId = desiredCameraId;
         streamPrefs.edit().putString("camera", desiredCameraId).apply();
@@ -1346,7 +1360,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         ignoreCameraSelection = false;
 
         try {
-            rtspCamera.switchCamera(selectedCameraId);
+            if (desiredCameraAvailable) rtspCamera.switchCamera(selectedCameraId);
         } catch (CameraOpenException ignored) {
             // Preview ainda não abriu; startPreviewSafely tentará o ID selecionado.
         }
@@ -1425,9 +1439,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private ResolutionOption selectedResolutionOrNull() {
         if (resolutionSpinner == null || resolutionOptions.isEmpty()) return null;
-        int pos = resolutionSpinner.getSelectedItemPosition();
-        if (pos < 0 || pos >= resolutionOptions.size()) return null;
-        return resolutionOptions.get(pos);
+        for (ResolutionOption option : resolutionOptions) if (option.toString().equals(desiredResolution)) return option;
+        return null;
     }
 
     private int selectedFpsOrDefault() {
@@ -1601,7 +1614,6 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void refreshAudioInputs() {
         if (activityDestroyed || micDeviceSpinner == null) return;
-        int previousId = selectedAudioDeviceId();
         audioInputOptions.clear();
         audioInputOptions.add(AudioInputOption.automatic());
 
@@ -1623,9 +1635,15 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         for (int i = 0; i < audioInputOptions.size(); i++) {
             AudioInputOption option = audioInputOptions.get(i);
             labels.add(option.label);
-            if (option.device != null && option.device.getId() == previousId) selectedIndex = i;
+            if (option.key.equals(desiredAudioKey)) selectedIndex = i;
         }
 
+        if (!audioInputOptions.get(selectedIndex).key.equals(desiredAudioKey)) {
+            selectedIndex = audioInputOptions.size();
+            AudioInputOption missing = new AudioInputOption(null, "Zapisane wejście (niedostępne)", desiredAudioKey);
+            audioInputOptions.add(missing);
+            labels.add(missing.label);
+        }
         ignoreMicDeviceSelection = true;
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.spinner_item, labels);
         adapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
@@ -1639,9 +1657,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private AudioInputOption selectedAudioInputOrAutomatic() {
         if (audioInputOptions.isEmpty()) return AudioInputOption.automatic();
-        int position = micDeviceSpinner == null ? 0 : micDeviceSpinner.getSelectedItemPosition();
-        if (position < 0 || position >= audioInputOptions.size()) position = 0;
-        return audioInputOptions.get(position);
+        for (AudioInputOption option : audioInputOptions) if (option.key.equals(desiredAudioKey)) return option;
+        return new AudioInputOption(null, "Zapisane wejście (niedostępne)", desiredAudioKey);
     }
 
     private int selectedAudioDeviceId() {
@@ -1651,6 +1668,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private boolean applyPreferredAudioDevice(AudioInputOption option, boolean liveChange) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || highSpeedMicSource == null) return false;
+        if (option != null && option.isUnavailable()) return false;
         AudioDeviceInfo device = option == null ? null : option.device;
         try {
             boolean accepted = highSpeedMicSource.setPreferredDevice(device);
@@ -1870,7 +1888,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startPreviewSafely() {
-        if (blackScreenActive || activityDestroyed || thermalStopped || highSpeedProbeRunning || foregroundPending || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
+        if (!desiredCameraAvailable || blackScreenActive || activityDestroyed || thermalStopped || highSpeedProbeRunning || foregroundPending || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
         try {
             if (selectedCameraId != null) rtspCamera.startPreview(selectedCameraId);
             else rtspCamera.startPreview();
@@ -1948,7 +1966,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || highSpeedProbeRunning || isStreamingNow()) return;
 
         ResolutionOption resolution = selectedResolutionOrNull();
-        if (resolution == null || !resolution.toString().equals(desiredResolution) || !desiredResolutionAvailable) {
+        if (!desiredCameraAvailable || resolution == null || !desiredResolutionAvailable || !cameraSupportsResolution(selectedCameraId, resolution)) {
             stopBackgroundSupport();
             status("Wybrana rozdzielczość niedostępna. Ustawienia pozostają bez zmian.");
             return;
@@ -1958,7 +1976,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         int bitrate = bitrateMbps * 1_000_000;
         boolean wantsAudio = micSwitch.isChecked() && hasAudioPermission();
         AudioInputOption selectedAudioInput = selectedAudioInputOrAutomatic();
-
+        if (wantsAudio && selectedAudioInput.isUnavailable()) {
+            stopBackgroundSupport();
+            status("Zapisany mikrofon jest niedostępny. Podłącz go lub wybierz inny.");
+            return;
+        }
+        if (micSwitch.isChecked() && !wantsAudio) toast("Brak uprawnienia do mikrofonu. Ustawienie zachowane; transmisja bez dźwięku.");
 
         if (fps >= 60 && cameraSupportsHighSpeed(selectedCameraId, resolution)) {
             startHighSpeedStreaming(resolution, bitrateMbps, bitrate, wantsAudio, 60, selectedAudioInput);
@@ -2811,10 +2834,17 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private static final class AudioInputOption {
         final AudioDeviceInfo device;
         final String label;
+        final String key;
 
         AudioInputOption(AudioDeviceInfo device, String label) {
+            this(device, label, device == null ? "auto" : device.getType() + ":"
+                    + (Build.VERSION.SDK_INT >= 28 ? device.getAddress() : "") + ":" + device.getProductName());
+        }
+
+        AudioInputOption(AudioDeviceInfo device, String label, String key) {
             this.device = device;
             this.label = label;
+            this.key = key;
         }
 
         static AudioInputOption automatic() {
@@ -2822,8 +2852,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
 
         boolean isAutomatic() {
-            return device == null;
+            return "auto".equals(key);
         }
+
+        boolean isUnavailable() { return device == null && !isAutomatic(); }
     }
 
     private static final class ResolutionOption {
