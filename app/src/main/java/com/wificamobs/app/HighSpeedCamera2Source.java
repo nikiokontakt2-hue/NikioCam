@@ -108,6 +108,12 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private volatile boolean samsungNative60Active = false;
     private volatile boolean forceLegacyNextOpen = false;
     private final boolean preferFixed60;
+    private volatile boolean strictActive;
+    private boolean manualRejected;
+    private final int requestedEv;
+    private Range<Integer> compensationRange;
+    private float compensationStep;
+    private volatile String modeStatus = "";
     private final int manualIso;
     private final long manualExposureNs;
     private Range<Integer> manualIsoRange;
@@ -133,7 +139,13 @@ public final class HighSpeedCamera2Source extends VideoSource {
     }
 
     public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs) {
+        this(context, cameraId, preferFixed60, manualIso, manualExposureNs, 0);
+    }
+
+    public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs, int requestedEv) {
         this.preferFixed60 = preferFixed60;
+        this.strictActive = preferFixed60;
+        this.requestedEv = requestedEv;
         this.manualIso = manualIso;
         this.manualExposureNs = manualExposureNs;
         this.context = context.getApplicationContext();
@@ -162,6 +174,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
     }
 
     public String getManualStatus() { return manualStatus; }
+    public String getModeStatus() { return modeStatus; }
 
     public String getSensorTelemetry() {
         if (!samsungNative60Active || sensorTelemetryAtMs == 0L
@@ -228,6 +241,9 @@ public final class HighSpeedCamera2Source extends VideoSource {
         if (running) return;
         running = true;
         lastError = null;
+        strictActive = preferFixed60;
+        manualRejected = false;
+        modeStatus = preferFixed60 ? "Priorytet 60: żądany" : "Tryb standardowy";
         samsungNative60Active = false;
         forceLegacyNextOpen = false;
         nativeSession = null;
@@ -258,9 +274,11 @@ public final class HighSpeedCamera2Source extends VideoSource {
         focusLockIssuedToken = -1;
         lastFocusMessage = "Dotknij, aby ustawić ostrość • przytrzymaj, aby ponowić AF";
         lastError = null;
+        strictActive = preferFixed60;
+        manualRejected = false;
+        modeStatus = preferFixed60 ? "Priorytet 60: żądany" : "Tryb standardowy";
         samsungNative60Active = false;
         forceLegacyNextOpen = false;
-        nativeSession = null;
         if (inputTexture != null) {
             running = true;
             int token = generation.incrementAndGet();
@@ -502,6 +520,12 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 lastError = null;
             }
         } catch (Throwable t) {
+            if (manualIso > 0 && !manualRejected) {
+                manualRejected = true;
+                manualStatus = "HAL odrzucił ręczną ekspozycję; powrót do automatyki";
+                startSamsungNative60Repeating(token);
+                return;
+            }
             fallbackFromSamsungNative60(
                     token,
                     "repeating failed " + t.getClass().getSimpleName() + ":" + safeMessage(t)
@@ -517,7 +541,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         // Match stock during configureStreams. The repeating request becomes strict [60,60]
         // only after the HAL has had a chance to choose Sensor:VIDEO_60FPS.
         params.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
-                preferFixed60 ? SAMSUNG_NATIVE_60_AE_RANGE : SAMSUNG_STOCK_SESSION_AE_RANGE);
+                strictActive ? SAMSUNG_NATIVE_60_AE_RANGE : SAMSUNG_STOCK_SESSION_AE_RANGE);
         applySamsungNative60VendorKeys(params, "session");
         return params.build();
     }
@@ -535,7 +559,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         try {
             CaptureRequest.Key<Integer> key = new CaptureRequest.Key<>(
                     SAMSUNG_KEY_RECORDING_MIN_FPS, Integer.class);
-            builder.set(key, preferFixed60 ? 60 : 15);
+            builder.set(key, strictActive ? 60 : 15);
         } catch (Throwable t) {
             Log.w(TAG, "Samsung vendor " + where + " recordingMinFps set FAILED="
                     + t.getClass().getSimpleName() + ":" + safeMessage(t));
@@ -552,11 +576,17 @@ public final class HighSpeedCamera2Source extends VideoSource {
 
     private void fallbackFromSamsungNative60(final int token, String reason) {
         if (token != generation.get()) return;
+        boolean retryStock = strictActive;
+        strictActive = false;
+        modeStatus = retryStock ? "Priorytet 60 odrzucony; ponawiam tryb standardowy" : "Tryb zastępczy high-speed";
+        // Invalidate callbacks from the closed camera before reopening.
+        final int retryToken = generation.incrementAndGet();
+        focusSequence.incrementAndGet();
         Log.w(TAG, "Samsung native 60 fallback cameraId=" + cameraId
-                + " reason=" + reason + " -> reopening legacy 120fps");
+                + " reason=" + reason + (retryStock ? " -> stock" : " -> legacy 120fps"));
 
         samsungNative60Active = false;
-        if (manualIso > 0) manualStatus = "Ręczna ekspozycja nieaktywna w trybie zastępczym";
+        if (manualIso > 0 && !retryStock) manualStatus = "Ręczna ekspozycja nieaktywna w trybie zastępczym";
         selectedRange = fallbackHighSpeedRange;
 
         try {
@@ -571,12 +601,12 @@ public final class HighSpeedCamera2Source extends VideoSource {
         try { if (cameraDevice != null) cameraDevice.close(); } catch (Throwable ignored) { }
         cameraDevice = null;
 
-        forceLegacyNextOpen = true;
+        forceLegacyNextOpen = !retryStock;
         Handler h = cameraHandler;
         if (h != null) {
             h.postDelayed(() -> {
-                if (token == generation.get() && running) {
-                    openCameraAsync(token);
+                if (retryToken == generation.get() && running) {
+                    openCameraAsync(retryToken);
                 }
             }, 140L);
         }
@@ -952,8 +982,11 @@ public final class HighSpeedCamera2Source extends VideoSource {
         if (afMode != CaptureRequest.CONTROL_AF_MODE_OFF) {
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, afTrigger);
         }
-        if (samsungNative60Active && manualIso > 0 && manualExposureNs > 0L) {
+        if (samsungNative60Active && manualIso > 0 && manualExposureNs > 0L && !manualRejected) {
             applyManualExposure(builder);
+        } else if (samsungNative60Active && requestedEv != 0 && compensationRange != null && compensationStep > 0f) {
+            int steps = compensationRange.clamp(Math.round(requestedEv / compensationStep));
+            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps);
         }
         return builder;
     }
@@ -1052,6 +1085,9 @@ public final class HighSpeedCamera2Source extends VideoSource {
                     }
                 }
             }
+            compensationRange = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+            android.util.Rational step = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+            compensationStep = step == null ? 0f : step.floatValue();
             manualIsoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
             manualExposureRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
             manualStatus = manualIso > 0 ? "Ręczna ekspozycja: oczekiwanie na sesję natywną" : "";
@@ -1067,6 +1103,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
             meteringCrop = null;
         } catch (Throwable t) {
             manualSensorSupported = false;
+            compensationRange = null;
+            compensationStep = 0f;
             manualIsoRange = null;
             manualExposureRange = null;
             activeArray = null;

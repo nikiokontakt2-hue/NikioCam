@@ -203,6 +203,9 @@
                 <Spinner android:id="@+id/exposureSpinner" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" />
             </LinearLayout>
 
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Korekta jasności EV (automat, Samsung 60 FPS)" android:textColor="?android:attr/textColorPrimary" />
+            <Spinner android:id="@+id/evSpinner" android:layout_width="match_parent" android:layout_height="48dp" />
+
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kodek wideo" android:textColor="?android:attr/textColorPrimary" />
             <Spinner android:id="@+id/codecSpinner" android:layout_width="match_parent" android:layout_height="48dp" />
 

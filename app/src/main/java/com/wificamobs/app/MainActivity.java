@@ -133,6 +133,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     };
     private Spinner isoSpinner;
     private Spinner exposureSpinner;
+    private Spinner evSpinner;
     private Spinner codecSpinner;
     private static final int[] ISO_VALUES = {100, 200, 400, 800, 1600, 3200};
     private static final long[] EXPOSURE_NS = {4_000_000L, 8_000_000L, 10_000_000L, 12_500_000L, 15_000_000L};
@@ -240,6 +241,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         backgroundModeSwitch = findViewById(R.id.backgroundModeSwitch);
         isoSpinner = findViewById(R.id.isoSpinner);
         exposureSpinner = findViewById(R.id.exposureSpinner);
+        evSpinner = findViewById(R.id.evSpinner);
         codecSpinner = findViewById(R.id.codecSpinner);
         micDeviceSpinner = findViewById(R.id.micDeviceSpinner);
         micDeviceStatusText = findViewById(R.id.micDeviceStatusText);
@@ -263,6 +265,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setSpinnerStrings(isoSpinner, new String[]{"ISO 100", "ISO 200", "ISO 400", "ISO 800", "ISO 1600", "ISO 3200"});
         setSpinnerStrings(exposureSpinner, new String[]{"4 ms", "8 ms", "10 ms", "12,5 ms", "15 ms"});
         setSpinnerStrings(codecSpinner, new String[]{"H.264 (zgodny)", "H.265 / HEVC (test)"});
+        setSpinnerStrings(evSpinner, new String[]{"EV -2", "EV -1", "EV 0", "EV +1", "EV +2"});
+        evSpinner.setSelection(Math.max(0, Math.min(4, prefs.getInt("ev", 0) + 2)));
         isoSpinner.setSelection(Math.max(0, Math.min(ISO_VALUES.length - 1, prefs.getInt("iso_index", 3))));
         exposureSpinner.setSelection(Math.max(0, Math.min(EXPOSURE_NS.length - 1, prefs.getInt("exposure_index", 4))));
         codecSpinner.setSelection(prefs.getBoolean("hevc", false) ? 1 : 0);
@@ -1528,6 +1532,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 .putInt("fps", fps).putInt("bitrate", bitrateMbps)
                 .putBoolean("fixed60", fixed60Switch.isChecked()).putBoolean("manual", manualExposureSwitch.isChecked())
                 .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
+                .putInt("ev", evSpinner.getSelectedItemPosition() - 2)
                 .putBoolean("hevc", codecSpinner.getSelectedItemPosition() == 1)
                 .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("background", backgroundModeSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
 
@@ -1632,7 +1637,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             int iso = manualExposureSwitch.isChecked() ? ISO_VALUES[Math.max(0, isoSpinner.getSelectedItemPosition())] : 0;
             long exposureNs = manualExposureSwitch.isChecked() ? EXPOSURE_NS[Math.max(0, exposureSpinner.getSelectedItemPosition())] : 0L;
-            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs);
+            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2);
             highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
             highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
@@ -1763,6 +1768,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         manualExposureSwitch.setEnabled(!streaming);
         isoSpinner.setEnabled(!streaming && manualExposureSwitch.isChecked());
         exposureSpinner.setEnabled(!streaming && manualExposureSwitch.isChecked());
+        evSpinner.setEnabled(!streaming && !manualExposureSwitch.isChecked());
     }
 
     private String thermalStatusText() {
@@ -1845,7 +1851,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                         ? " | tryb natywny Samsunga" : " | tryb natywny Samsunga nieaktywny") : "")
                     + verdict + thermalStatusText()
                     + (highSpeedSource != null ? "\n" + highSpeedSource.getSensorTelemetry()
-                        + (fixed60Switch.isChecked() ? " | priorytet 60 (test)" : " | tryb standardowy")
+                        + " | " + highSpeedSource.getModeStatus()
                         + (manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getManualStatus() : "") : ""));
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();

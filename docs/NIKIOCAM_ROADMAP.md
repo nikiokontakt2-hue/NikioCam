@@ -1,4 +1,4 @@
-# NikioCam — v0.6.9-nikio
+# NikioCam — v0.6.10-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.9-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.10-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -43,3 +43,6 @@ Windows receiver can turn off RGB preview without disabling OBS video, choose 1/
 
 ## v0.6.9 — USB and receiver lifecycle
 Explicit Połącz USB sets up ADB port forwarding on the receiver worker, discovers SDK/PATH, safely reuses matching forwards, refuses conflicts, retries on connection errors. Requires one authorized USB phone with ADB installed and streaming started on phone. No automatic camera start. Forward is intentionally retained to reuse existing user tunnel. Stop no longer closes PyAV concurrently with decoding; owner closes on all exits, GUI prevents overlapping workers. Unit tests cover USB setup; local Windows/device tests pending.
+
+## v0.6.10 — exposure recovery
+Added optional AE compensation -2 to +2 EV for native Samsung automatic exposure (within reported device range). It can affect frame rate and is not a shutter cap. Manual request rejection retries auto before falling back; strict native failure retries standard native configuration before constrained high-speed. Generation invalidates callbacks from closed camera; switching no longer discards the native session reference before closing. Diagnostics distinguish requested strict mode from fallback. Device/build tests pending. No claim of stable 60 FPS until physical verification.
