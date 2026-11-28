@@ -1,4 +1,4 @@
-# NikioCam — lokalna weryfikacja v0.6.22
+# NikioCam — lokalna weryfikacja v0.6.25
 
 Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Nie używać GitHub Actions.
 
@@ -30,3 +30,9 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Szybko START / STOP / START, zmiana obiektywu podczas uruchamiania, utrata USB podczas zamykania odbiornika.
 - Zwykły tryb: opuszczenie aplikacji powinno zatrzymać kamerę. Tryb ekranu wyłączonego: kontrola powiadomienia, STOP, zablokowanie/odblokowanie.
 - Wyłącz podgląd Windows i zminimalizuj okno; OBS powinien nadal odbierać obraz, po rozłączeniu podgląd Windows powinien być pusty.
+
+## Nowa paczka instalacyjna
+- Zamknij stary odbiornik przed budowaniem. Skrypt zapisuje log w release i przy sukcesie manifest z SHA256 i HEAD.
+- Poprzedni EXE znajduje się w windows/receiver/dist/CamDroid.previous, jeśli istniał przed pomyślną podmianą.
+- --self-test sprawdza podstawowe zależności w spakowanym EXE, nie sprawdza prawdziwej kamery, OBS ani GPU.
+- Sprawdź zminimalizowane okno, przywrócenie i ECO; upewnij się, że podgląd działa po powrocie. Porównaj CPU/RAM z wcześniejszym wydaniem.

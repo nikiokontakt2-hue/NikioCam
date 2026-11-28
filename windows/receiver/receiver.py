@@ -38,6 +38,7 @@ from stream_health import VideoWatchdog, frame_state
 from runtime_policy import RetryBackoff, save_json_atomic
 from preview_policy import preview_size, DecodeWindow
 from render_policy import update_interval, saved_bool, saved_threads, saved_url, gpu_retry_on_cpu
+from instance_guard import InstanceGuard
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -1402,7 +1403,7 @@ class UnifiedReceiverWindow:
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         report = {
             "schema": 1,
-            "version": "0.6.24",
+            "version": "0.6.25",
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
@@ -1514,18 +1515,52 @@ class UnifiedReceiverWindow:
         # Keep the event loop responsive while the decoder/bridge owner shuts down.
         return pyglet.event.EVENT_HANDLED
 
+def _startup_error(message: str) -> None:
+    if sys.stderr is not None:
+        print(message, file=sys.stderr)
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, message, APP_TITLE, 0x10)
+        except Exception:
+            pass
+
+
+def _self_test() -> int:
+    # Packaging smoke test: no camera, network, audio playback or shared-memory writer.
+    try:
+        if av is None or pyglet is None or sd is None:
+            return 2
+        frame = av.VideoFrame(16, 16, "yuv420p").reformat(format="rgb24")
+        if frame.width != 16 or frame.height != 16:
+            return 3
+        if not callable(getattr(pyglet.window.Window, "draw", None)):
+            return 4
+        return 0
+    except Exception:
+        return 5
+
+
 def main() -> int:
+    if "--self-test" in sys.argv[1:]:
+        return _self_test()
     _set_windows_app_identity()
     if pyglet is None:
-        print("Brak pyglet. Uruchom skrypt instalacyjny.", file=sys.stderr)
+        _startup_error("Brak pyglet. Uruchom skrypt instalacyjny.")
         return 2
+    guard = InstanceGuard()
     try:
-        UnifiedReceiverWindow()
+        if not guard.acquire():
+            _startup_error("Odbiornik NikioCam jest już uruchomiony. Zamknij poprzednie okno.")
+            return 3
+        receiver = UnifiedReceiverWindow()
+        pyglet.app.run(interval=None)
+        return 0
     except Exception as exc:
-        print(f"Nie udało się uruchomić {APP_TITLE}: {exc}", file=sys.stderr)
+        _startup_error(f"Nie udało się uruchomić {APP_TITLE}: {exc}")
         return 2
-    pyglet.app.run(interval=None)
-    return 0
+    finally:
+        guard.close()
 
 
 if __name__ == "__main__":

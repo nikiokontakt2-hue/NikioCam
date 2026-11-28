@@ -19,11 +19,16 @@ foreach ($runtimeIcon in @($windowIcon16, $windowIcon32, $windowIcon48, $windowI
 }
 if (-not (Test-Path $versionInfo)) { throw "Version info nao encontrado: $versionInfo" }
 
-# Remove previous PyInstaller output/spec so Windows resources cannot be reused
-# from a stale build.
-Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $PSScriptRoot "build")
-Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $PSScriptRoot "dist")
-Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $PSScriptRoot "CamDroid.spec")
+# Never remove the current EXE before the replacement has passed its smoke test.
+$Dist = Join-Path $PSScriptRoot "dist"
+$Stage = Join-Path $PSScriptRoot "build\nikio-stage"
+$Work = Join-Path $PSScriptRoot "build\nikio-pyinstaller"
+$Spec = Join-Path $PSScriptRoot "build\nikio-spec"
+foreach ($Directory in @($Stage, $Work, $Spec)) {
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Directory
+    New-Item -ItemType Directory -Force -Path $Directory | Out-Null
+}
+New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
 & $pythonExe -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
@@ -39,6 +44,9 @@ $pyInstallerArgs = @(
     "--windowed",
     "--onedir",
     "--name", "CamDroid",
+    "--distpath", $Stage,
+    "--workpath", $Work,
+    "--specpath", $Spec,
     "--icon", $iconIco,
     "--version-file", $versionInfo,
     "--add-data", "$windowIcon16;assets",
@@ -55,6 +63,31 @@ if ($LASTEXITCODE -ne 0) {
     throw "Build do CamDroid Host falhou (exit code $LASTEXITCODE)."
 }
 
+# Test the actual packaged process before replacing the previous working EXE.
+$Candidate = Join-Path $Stage "CamDroid"
+$CandidateExe = Join-Path $Candidate "CamDroid.exe"
+if (-not (Test-Path $CandidateExe)) { throw "Brak zbudowanego EXE." }
+$Probe = Start-Process -FilePath $CandidateExe -ArgumentList "--self-test" -PassThru
+if (-not $Probe.WaitForExit(30000)) {
+    Stop-Process -Id $Probe.Id -Force -ErrorAction SilentlyContinue
+    throw "Test EXE przekroczyl limit czasu. Poprzedni EXE pozostaje."
+}
+if ($Probe.ExitCode -ne 0) { throw "Test EXE nieudany: $($Probe.ExitCode). Poprzedni EXE pozostaje." }
+
+$Current = Join-Path $Dist "CamDroid"
+$Previous = Join-Path $Dist "CamDroid.previous"
+if (Test-Path $Current) {
+    if (Test-Path $Previous) { Remove-Item -Recurse -Force $Previous }
+    Move-Item -LiteralPath $Current -Destination $Previous
+}
+try {
+    Move-Item -LiteralPath $Candidate -Destination $Current
+} catch {
+    if (-not (Test-Path $Current) -and (Test-Path $Previous)) {
+        Move-Item -LiteralPath $Previous -Destination $Current
+    }
+    throw
+}
 Write-Host ""
-Write-Host "Build pronto em: dist\CamDroid\CamDroid.exe" -ForegroundColor Green
-Write-Host "Metadane wersji NikioCam dolaczone do EXE." -ForegroundColor Green
+Write-Host "OK: dist\CamDroid\CamDroid.exe" -ForegroundColor Green
+Write-Host "Poprzednia wersja (jesli istniala): dist\CamDroid.previous"

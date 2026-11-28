@@ -1,0 +1,45 @@
+$ErrorActionPreference = "Stop"
+$Repo = Split-Path -Parent $PSScriptRoot
+$Release = Join-Path $Repo "release"
+New-Item -ItemType Directory -Force -Path $Release | Out-Null
+$Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$Log = Join-Path $Release "build-$Stamp.log"
+$Manifest = Join-Path $Release "build-$Stamp.json"
+Start-Transcript -Path $Log
+Push-Location $Repo
+try {
+    & git pull --ff-only
+    if ($LASTEXITCODE -ne 0) { throw "git pull nieudany. Nie nadpisuje lokalnych zmian." }
+    $Head = (& git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Nie mozna odczytac HEAD." }
+    $Dirty = [bool](& git status --porcelain --untracked-files=no)
+    Write-Host "HEAD: $Head; tracked changes: $Dirty"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_android_package.ps1
+    if ($LASTEXITCODE -ne 0) { throw "Build Android nieudany." }
+    if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File windows\receiver\setup_windows.ps1
+        if ($LASTEXITCODE -ne 0) { throw "Setup Windows nieudany." }
+    }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File windows\receiver\build_exe.ps1
+    if ($LASTEXITCODE -ne 0) { throw "Build Windows nieudany." }
+    $Match = [regex]::Match((Get-Content -Raw "app\build.gradle"), "versionName\s+\x27([^\x27]+)\x27")
+    if (-not $Match.Success) { throw "Brak versionName." }
+    $Version = $Match.Groups[1].Value
+    $Apk = Join-Path $Release "NikioCam-Android-v$Version-debug.apk"
+    $Exe = Join-Path $Repo "windows\receiver\dist\CamDroid\CamDroid.exe"
+    if (-not (Test-Path $Apk) -or -not (Test-Path $Exe)) { throw "Brak artefaktu." }
+    $Result = [ordered]@{
+        version = $Version
+        git_head = $Head
+        tracked_changes = $Dirty
+        built_at = (Get-Date).ToString("o")
+        apk = [ordered]@{ file = (Split-Path -Leaf $Apk); sha256 = (Get-FileHash $Apk -Algorithm SHA256).Hash }
+        exe = [ordered]@{ file = "windows/receiver/dist/CamDroid/CamDroid.exe"; sha256 = (Get-FileHash $Exe -Algorithm SHA256).Hash }
+        device_test = "pending"
+    }
+    $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $Manifest
+    Write-Host "OK: $Manifest" -ForegroundColor Green
+} finally {
+    Pop-Location
+    Stop-Transcript
+}
