@@ -12,6 +12,7 @@ class ReceiverConfig:
     rtsp_url: str
     decoder_threads: int = 2
     auto_usb: bool = False
+    hardware_decode: bool = False
 
     @property
     def normalized_url(self) -> str:

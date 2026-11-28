@@ -33,6 +33,7 @@ except ImportError:
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay
 from usb_transport import USB_URL, prepare_usb
+from hardware_decode import hardware_options, active_decoder
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -83,6 +84,7 @@ class RuntimeStats:
     obs_video_fps: float = 0.0
     relative_delay_ms: Optional[float] = None
     decoder_threads: int = 0
+    decoder_backend: str = "—"
 
 
 class AudioMonitor:
@@ -245,6 +247,8 @@ class ReceiverWorker(threading.Thread):
         self.stop_event = threading.Event()
         self.container = None
         self.stats = RuntimeStats()
+        self.try_gpu = config.hardware_decode
+        self.gpu_fallback = False
 
     def stop(self) -> None:
         # PyAV container belongs to the decode thread. Closing it concurrently with
@@ -277,6 +281,10 @@ class ReceiverWorker(threading.Thread):
                 if self.stop_event.is_set():
                     break
                 self.stats.reconnects += 1
+                if self.try_gpu:
+                    self.try_gpu = False
+                    self.gpu_fallback = True
+                    self.emit("status", "GPU niedostępne lub błąd połączenia; ponawiam przez CPU.")
                 detail = str(exc).replace("\n", " ").strip()
                 if len(detail) > 110:
                     detail = detail[:107] + "..."
@@ -294,11 +302,13 @@ class ReceiverWorker(threading.Thread):
         self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
+        extra = hardware_options(av) if self.try_gpu else {}
         self.container = av.open(
             self.config.normalized_url,
             mode="r",
             options=self.config.ffmpeg_options,
             timeout=(4.0, 4.0),
+            **extra,
         )
 
         video_stream = next((s for s in self.container.streams if s.type == "video"), None)
@@ -306,13 +316,15 @@ class ReceiverWorker(threading.Thread):
         if video_stream is None:
             raise RuntimeError("RTSP połączone, ale brak ścieżki wideo")
 
-        try:
-            video_stream.codec_context.thread_count = self.config.decoder_threads
-            video_stream.codec_context.thread_type = "SLICE"
-        except Exception:
-            pass
+        if not self.try_gpu:
+            try:
+                video_stream.codec_context.thread_count = self.config.decoder_threads
+                video_stream.codec_context.thread_type = "SLICE"
+            except Exception:
+                pass
 
         self.stats.decoder_threads = int(video_stream.codec_context.thread_count or 0)
+        self.stats.decoder_backend = "GPU: oczekiwanie" if self.try_gpu else ("CPU (awaryjnie)" if self.gpu_fallback else "CPU")
         delay = RelativeDelay()
         self.stats.relative_delay_ms = None
         self.stats.codec = video_stream.codec_context.name or "H.264"
@@ -343,6 +355,8 @@ class ReceiverWorker(threading.Thread):
             if packet.stream.type == "video":
                 self.video_bridge.note_video_packet()
                 frames = packet.decode()
+                if frames and self.try_gpu:
+                    self.stats.decoder_backend = active_decoder(video_stream.codec_context, True)
                 for frame in frames:
                     if self.stop_event.is_set():
                         break
@@ -427,6 +441,7 @@ class UnifiedReceiverWindow:
         self.url_text = self.settings.get("url", "rtsp://192.168.0.5:8554/")
         self.preview_enabled = bool(self.settings.get("preview_enabled", True))
         self.auto_usb = bool(self.settings.get("auto_usb", False))
+        self.hardware_decode = bool(self.settings.get("hardware_decode", False))
         saved_threads = self.settings.get("decoder_threads", 2)
         self.decoder_threads = saved_threads if saved_threads in (1, 2, 4) else 2
 
@@ -525,6 +540,7 @@ class UnifiedReceiverWindow:
                         "theme": self.theme_name,
                         "preview_enabled": self.preview_enabled,
                         "auto_usb": self.auto_usb,
+                        "hardware_decode": self.hardware_decode,
                         "decoder_threads": self.decoder_threads,
                         "url": self.url_text,
                         "obs_audio": self.obs_audio_bridge.enabled if hasattr(self, "obs_audio_bridge") else True,
@@ -1004,7 +1020,7 @@ class UnifiedReceiverWindow:
     def _build_controls_cache(self) -> None:
         p = self.palette
         panel_w = min(560, max(430, self.window.width - 24))
-        panel_h = 302
+        panel_h = 338
         x = 12
         top = self.window.height - 12
         y = top - panel_h
@@ -1039,15 +1055,17 @@ class UnifiedReceiverWindow:
         self._add_button("decoder", x + 176, top - 183, 150, 30,
                          f"Dekoder CPU: {self.decoder_threads}")
         self._add_button("usb", x + 336, top - 183, 150, 30, "Połącz USB")
-        self._add_label("status", "", x + 16, top - 205, 9, emphasis=True)
-        self._add_label("metrics", "", x + 16, top - 226, 8, color=p["muted"])
-        self._add_label("obs_metrics", "", x + 16, top - 246, 8, color=p["muted"])
+        self._add_button("gpu", x + 16, top - 219, 150, 30,
+                         "GPU: WŁ. (test)" if self.hardware_decode else "GPU: WYŁ.", active=self.hardware_decode)
+        self._add_label("status", "", x + 16, top - 241, 9, emphasis=True)
+        self._add_label("metrics", "", x + 16, top - 262, 8, color=p["muted"])
+        self._add_label("obs_metrics", "", x + 16, top - 282, 8, color=p["muted"])
         self._add_label(
             "help",
             "Podgląd można wyłączyć bez zatrzymywania źródła OBS.",
-            x + 16, top - 285, 8, color=p["muted"]
+            x + 16, top - 321, 8, color=p["muted"]
         )
-        self._add_label("delay", "", x + 16, top - 266, 8, color=p["muted"])
+        self._add_label("delay", "", x + 16, top - 302, 8, color=p["muted"])
 
     def _build_compact_cache(self) -> None:
         p = self.palette
@@ -1089,7 +1107,7 @@ class UnifiedReceiverWindow:
 
         if self.ui_labels.get("delay") is not None:
             relative = "—" if stats.relative_delay_ms is None else f"{stats.relative_delay_ms:.0f} ms"
-            self.ui_labels["delay"].text = f"Narastanie opóźnienia: {relative} | wątki dekodera: {stats.decoder_threads or '-'} (nie jest to całkowity lag)"
+            self.ui_labels["delay"].text = f"Przyrost opóźnienia: {relative} | {stats.decoder_backend} | wątki: {stats.decoder_threads or '-'}"
         obs_state = "WŁ." if self.obs_audio_bridge.enabled else "WYŁ."
         bridge = self.obs_audio_bridge.stats
         video = self.obs_video_bridge.snapshot_stats()
@@ -1142,6 +1160,11 @@ class UnifiedReceiverWindow:
             elif name == "decoder":
                 self.decoder_threads = {1: 2, 2: 4, 4: 1}[self.decoder_threads]
                 self.status_text = "Zmieniono liczbę wątków. Rozłącz i połącz ponownie."
+                self._save_settings()
+                self._ui_dirty = True
+            elif name == "gpu":
+                self.hardware_decode = not self.hardware_decode
+                self.status_text = "Zmieniono GPU. Rozłącz i połącz ponownie."
                 self._save_settings()
                 self._ui_dirty = True
             elif name == "usb":
@@ -1232,7 +1255,7 @@ class UnifiedReceiverWindow:
         if self.worker and self.worker.is_alive():
             return
         self.stopping_worker = False
-        config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb)
+        config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb, self.hardware_decode)
         try:
             config.validate()
         except ValueError as exc:

@@ -25,7 +25,10 @@ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $PSScriptRo
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $PSScriptRoot "dist")
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $PSScriptRoot "CamDroid.spec")
 
+& $pythonExe -m pip install -r requirements.txt
+if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
 & $pythonExe -m pip install --upgrade pyinstaller
+if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac PyInstaller." }
 
 $pyInstallerArgs = @(
     "-m", "PyInstaller",
