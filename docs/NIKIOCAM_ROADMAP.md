@@ -1,4 +1,4 @@
-# NikioCam — v0.6.23-nikio
+# NikioCam — v0.6.24-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.23-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.24-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -94,3 +94,6 @@ Receiver core test suite actually executed in isolated Linux Python: 12/12 passe
 
 ## v0.6.23 — Android startup, probe and health hardening
 Cancellable foreground startup, disallow competing probe/theme changes, cancel probe on leaving Activity and invalidate callbacks, no idle preview during probe/pending start. Notification channel availability checked before and during opt-in screen-off streaming; stop when blocked. Cancel retired STOP PendingIntent. Stale encoder readings visibly expire after 3s; health tick can request one keyframe after 6s without samples with client connected (no auto restart). Native fallback reopen catches terminal runtime failure on camera thread. Default Samsung capture metadata unchanged. Still Activity-owned, physical lock-screen verification required.
+
+## v0.6.24 — demand-driven rendering, GPU recovery and audio cleanup
+Verified Pyglet 2.0.15 app.run(interval=None) and Window.draw(dt) in upstream source. Disable unconditional 120Hz redraw; explicit redraw only for fresh preview or UI changes, 10 Hz polling idle/hidden/preview-off, 60 Hz ECO and 120 Hz active polling. OBS processing stays on its own thread. Distinguish GPU setup/decode failures from RTSP/USB failures, retain GPU after transport failures; opening failures may still require manual CPU selection. Reset audio monitor queue and resampler on reconnect, isolate audio decode errors. Clear stale audio metrics. Validate saved settings types; report first-frame connection time and GPU fallback count; omit URL/serial from generic retry errors. Physical performance and UI tests pending.

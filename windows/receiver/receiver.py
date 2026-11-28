@@ -37,6 +37,7 @@ from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
 from runtime_policy import RetryBackoff, save_json_atomic
 from preview_policy import preview_size, DecodeWindow
+from render_policy import update_interval, saved_bool, saved_threads, saved_url, gpu_retry_on_cpu
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -93,6 +94,8 @@ class RuntimeStats:
     input_video_mbps: float = 0.0
     decode_ms_per_frame: float = 0.0
     decode_busy_percent: float = 0.0
+    gpu_fallbacks: int = 0
+    session_first_frame_ms: Optional[float] = None
 
 
 class AudioMonitor:
@@ -200,6 +203,7 @@ class AudioPcmRouter:
 
     def reset(self) -> None:
         self._resampler = None
+        self.monitor._clear_queue()
         self.last_error = ""
 
     @staticmethod
@@ -265,6 +269,7 @@ class ReceiverWorker(threading.Thread):
         self.stats = RuntimeStats()
         self.try_gpu = config.hardware_decode
         self.gpu_fallback = False
+        self.failure_stage = "transport"
         self.retry_backoff = RetryBackoff()
         self.healthy_since = None
         self.latency_recovery = LatencyRecovery() if config.latency_recovery else None
@@ -285,17 +290,16 @@ class ReceiverWorker(threading.Thread):
             self.emit("fatal", "Brak PyAV. Najpierw uruchom skrypt instalacyjny.")
             return
 
-        self.emit("status", f"Łączenie z {self.config.normalized_url} via RTSP/TCP…")
+        self.emit("status", "Łączenie RTSP/TCP…")
         while not self.stop_event.is_set():
             self.healthy_since = None
-            attempted_decode = False
+            self.failure_stage = "transport"
             try:
                 if self.config.auto_usb and self.config.normalized_url == USB_URL:
                     self.emit("status", "Przygotowywanie USB (ADB)…")
                     prepare_usb()
                 if self.stop_event.is_set():
                     break
-                attempted_decode = True
                 self._receive_once()
                 if not self.stop_event.is_set():
                     raise RuntimeError("Strumień zakończony")
@@ -315,18 +319,17 @@ class ReceiverWorker(threading.Thread):
                 if self.stop_event.is_set():
                     break
                 self.stats.reconnects += 1
-                if self.try_gpu and attempted_decode:
+                if self.try_gpu and gpu_retry_on_cpu(self.failure_stage):
                     self.try_gpu = False
                     self.gpu_fallback = True
-                    self.emit("status", "GPU niedostępne lub błąd połączenia; ponawiam przez CPU.")
-                detail = str(exc).replace("\n", " ").strip()
-                if len(detail) > 110:
-                    detail = detail[:107] + "..."
-                suffix = f": {detail}" if detail else ""
-                self.emit("status", f"Ponowne łączenie RTSP… {type(exc).__name__}{suffix}")
+                    self.stats.gpu_fallbacks += 1
+                    self.emit("status", "Błąd dekodera GPU; ponawiam przez CPU.")
+                # Exception text may contain the full RTSP URL or ADB serial.
+                self.emit("status", f"Ponowne łączenie RTSP… {type(exc).__name__} ({self.failure_stage})")
             finally:
                 # Drop retained decoded surfaces before destroying the hardware decoder.
                 self.slot.clear()
+                self.audio_router.reset()
                 self.video_bridge.reset()
                 container, self.container = self.container, None
                 if container is not None:
@@ -338,6 +341,9 @@ class ReceiverWorker(threading.Thread):
                 self.emit("audio_track", False)
                 self.emit("reset_preview", None)
                 self.stats.last_frame_at = 0.0
+                self.stats.session_first_frame_ms = None
+                self.stats.audio_codec = "-"
+                self.stats.audio_rate = self.stats.audio_channels = 0
                 self.stats.decode_fps = 0.0
                 self.stats.input_video_mbps = 0.0
                 self.stats.decode_ms_per_frame = 0.0
@@ -351,7 +357,10 @@ class ReceiverWorker(threading.Thread):
         self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
+        connection_started = time.monotonic()
+        self.failure_stage = "gpu_setup" if self.try_gpu else "transport"
         extra = hardware_options(av) if self.try_gpu else {}
+        self.failure_stage = "transport"
         self.container = av.open(
             self.config.normalized_url,
             mode="r",
@@ -409,7 +418,9 @@ class ReceiverWorker(threading.Thread):
             if packet.stream.type == "video":
                 self.video_bridge.note_video_packet()
                 decode_started = time.perf_counter()
+                self.failure_stage = "decode"
                 frames = packet.decode()
+                self.failure_stage = "transport"
                 decode_window.packet(int(packet.size or 0), time.perf_counter() - decode_started, len(frames))
                 if frames and self.try_gpu:
                     self.stats.decoder_backend = active_decoder(video_stream.codec_context, True)
@@ -425,13 +436,19 @@ class ReceiverWorker(threading.Thread):
                     watchdog.frame(self.stats.last_frame_at)
                     if self.healthy_since is None:
                         self.healthy_since = self.stats.last_frame_at
+                        self.stats.session_first_frame_ms = (self.healthy_since - connection_started) * 1000
                     self.stats.relative_delay_ms = delay.observe(frame.time, self.stats.last_frame_at)
                     if self.latency_recovery is not None:
                         self.latency_recovery.observe(self.stats.relative_delay_ms)
                     count_window += 1
             elif packet.stream.type == "audio" and self.audio_router.enabled:
-                for frame in packet.decode():
-                    self.audio_router.submit(frame)
+                try:
+                    for frame in packet.decode():
+                        if self.stop_event.is_set():
+                            break
+                        self.audio_router.submit(frame)
+                except Exception as exc:
+                    self.audio_router.last_error = type(exc).__name__
 
             now = time.monotonic()
             if not self.stop_event.is_set() and watchdog.stalled(now):
@@ -502,19 +519,18 @@ class UnifiedReceiverWindow:
 
         self.settings = self._load_settings()
         self.theme_name = self.settings.get("theme", "dark")
-        if self.theme_name not in self.PALETTES:
+        if not isinstance(self.theme_name, str) or self.theme_name not in self.PALETTES:
             self.theme_name = "dark"
-        self.url_text = self.settings.get("url", "rtsp://192.168.0.5:8554/")
-        self.preview_enabled = bool(self.settings.get("preview_enabled", True))
-        self.eco_preview = bool(self.settings.get("eco_preview", False))
+        self.url_text = saved_url(self.settings, "rtsp://192.168.0.5:8554/")
+        self.preview_enabled = saved_bool(self.settings, "preview_enabled", True)
+        self.eco_preview = saved_bool(self.settings, "eco_preview", False)
         self._last_preview_at = 0.0
         self._last_preview_arrival = 0.0
         self.window_hidden = False
-        self.auto_usb = bool(self.settings.get("auto_usb", False))
-        self.hardware_decode = bool(self.settings.get("hardware_decode", False))
-        self.latency_recovery_enabled = bool(self.settings.get("latency_recovery", False))
-        saved_threads = self.settings.get("decoder_threads", 2)
-        self.decoder_threads = saved_threads if saved_threads in (1, 2, 4) else 2
+        self.auto_usb = saved_bool(self.settings, "auto_usb", False)
+        self.hardware_decode = saved_bool(self.settings, "hardware_decode", False)
+        self.latency_recovery_enabled = saved_bool(self.settings, "latency_recovery", False)
+        self.decoder_threads = saved_threads(self.settings)
 
         self.window = pyglet.window.Window(
             width=1280,
@@ -545,8 +561,8 @@ class UnifiedReceiverWindow:
         self.audio_monitor = AudioMonitor()
         self.obs_audio_bridge = ObsAudioBridge(port=DEFAULT_PORT)
         self.obs_video_bridge = ObsVideoBridge(enabled=True)
-        self.obs_audio_bridge.set_enabled(bool(self.settings.get("obs_audio", True)))
-        self.audio_monitor.set_enabled(bool(self.settings.get("pc_monitor", False)))
+        self.obs_audio_bridge.set_enabled(saved_bool(self.settings, "obs_audio", True))
+        self.audio_monitor.set_enabled(saved_bool(self.settings, "pc_monitor", False))
         self.audio_router = AudioPcmRouter(self.audio_monitor, self.obs_audio_bridge)
         self.worker: Optional[ReceiverWorker] = None
         self.stopping_worker = False
@@ -587,7 +603,8 @@ class UnifiedReceiverWindow:
         self._last_ui_refresh = 0.0
 
         self.window.push_handlers(self)
-        pyglet.clock.schedule_interval(self.update, 1 / 120.0)
+        self._update_interval = 0.1
+        pyglet.clock.schedule_interval(self.update, self._update_interval)
 
     def _load_settings(self) -> dict:
         for path in (SETTINGS_PATH, LEGACY_SETTINGS_PATH):
@@ -627,10 +644,19 @@ class UnifiedReceiverWindow:
         return self.PALETTES[self.theme_name]
 
     def update(self, _dt: float) -> None:
+        interval = update_interval(active=bool(self.worker and self.worker.is_alive()),
+                                   preview=self.preview_enabled, hidden=self.window_hidden,
+                                   eco=self.eco_preview, closing=self.closing or self.stopping_worker)
+        if interval != self._update_interval:
+            pyglet.clock.unschedule(self.update)
+            self._update_interval = interval
+            pyglet.clock.schedule_interval(self.update, interval)
         if self.closing:
             if self.worker is not None and self.worker.is_alive():
+                self._draw_if_dirty(_dt)
                 return
             if not self.obs_video_bridge.close(wait=0.0):
+                self._draw_if_dirty(_dt)
                 return
             self.audio_monitor.stop()
             self.obs_audio_bridge.close()
@@ -680,6 +706,15 @@ class UnifiedReceiverWindow:
         # implementation invalidated at 120 Hz even when nothing changed.
         if frame_changed or ui_changed:
             self.window.invalid = True
+        self._draw_if_dirty(_dt)
+
+    def _draw_if_dirty(self, dt: float) -> None:
+        if not self.window_hidden and self.window.invalid:
+            self.window.invalid = False
+            self.window.draw(dt)
+
+    def on_expose(self):
+        self.window.invalid = True
 
     def _poll_events(self) -> None:
         while True:
@@ -763,6 +798,7 @@ class UnifiedReceiverWindow:
 
     def on_show(self):
         self.window_hidden = False
+        self.window.invalid = True
         self.slot.set_enabled(self.preview_enabled)
         self._last_preview_at = 0.0
         self._frame_count = 0
@@ -1366,7 +1402,7 @@ class UnifiedReceiverWindow:
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         report = {
             "schema": 1,
-            "version": "0.6.22",
+            "version": "0.6.24",
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
@@ -1488,7 +1524,7 @@ def main() -> int:
     except Exception as exc:
         print(f"Nie udało się uruchomić {APP_TITLE}: {exc}", file=sys.stderr)
         return 2
-    pyglet.app.run(interval=1 / 120.0)
+    pyglet.app.run(interval=None)
     return 0
 
 
