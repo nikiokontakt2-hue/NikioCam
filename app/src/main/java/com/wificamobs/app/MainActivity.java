@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.hardware.camera2.CameraCharacteristics;
@@ -95,6 +98,39 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch fixed60Switch;
     private Switch manualExposureSwitch;
     private Switch noPreviewSwitch;
+    private Switch backgroundModeSwitch;
+    private boolean activityResumed = false;
+    private String foregroundToken;
+    private boolean foregroundPending;
+    private boolean foregroundReceiverRegistered;
+    private boolean foregroundMicRequested;
+    private static final int REQUEST_NOTIFICATION = 1002;
+    private final android.os.Handler foregroundHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final BroadcastReceiver foregroundReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String token = intent.getStringExtra(StreamForegroundService.EXTRA_TOKEN);
+            if (foregroundToken == null || !foregroundToken.equals(token)) return;
+            if (StreamForegroundService.ACTION_READY.equals(intent.getAction())) {
+                if (!foregroundPending) return;
+                foregroundPending = false;
+                if (!activityResumed || foregroundMicRequested != (micSwitch.isChecked() && hasAudioPermission())) {
+                    stopBackgroundSupport();
+                    streamButton.setEnabled(cameraReady);
+                    status("Uruchom kamerę ponownie z otwartą aplikacją.");
+                    return;
+                }
+                streamButton.setEnabled(cameraReady);
+                startStreamingInternal();
+                if (!isStreamingNow()) stopBackgroundSupport();
+            } else if (StreamForegroundService.ACTION_ENDED.equals(intent.getAction())) {
+                boolean pending = foregroundPending;
+                stopBackgroundSupport();
+                if (isStreamingNow()) stopStreaming();
+                if (pending) streamButton.setEnabled(cameraReady);
+                status("Tryb ekranu wyłączonego zakończony." + (intent.hasExtra(StreamForegroundService.EXTRA_ERROR) ? " " + intent.getStringExtra(StreamForegroundService.EXTRA_ERROR) : ""));
+            }
+        }
+    };
     private Spinner isoSpinner;
     private Spinner exposureSpinner;
     private Spinner codecSpinner;
@@ -161,6 +197,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setContentView(R.layout.activity_main);
 
         bindViews();
+        IntentFilter foregroundFilter = new IntentFilter(StreamForegroundService.ACTION_READY);
+        foregroundFilter.addAction(StreamForegroundService.ACTION_ENDED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(foregroundReceiver, foregroundFilter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(foregroundReceiver, foregroundFilter);
+        foregroundReceiverRegistered = true;
         // Samsung-like behavior: preserve camera aspect ratio across rotation.
         // The encoded canvas stays fixed; rotated content is letterboxed instead of stretched.
         try { previewView.setAspectRatioMode(AspectRatioMode.Adjust); } catch (Exception ignored) { }
@@ -196,6 +237,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         fixed60Switch = findViewById(R.id.fixed60Switch);
         manualExposureSwitch = findViewById(R.id.manualExposureSwitch);
         noPreviewSwitch = findViewById(R.id.noPreviewSwitch);
+        backgroundModeSwitch = findViewById(R.id.backgroundModeSwitch);
         isoSpinner = findViewById(R.id.isoSpinner);
         exposureSpinner = findViewById(R.id.exposureSpinner);
         codecSpinner = findViewById(R.id.codecSpinner);
@@ -227,6 +269,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         fixed60Switch.setChecked(prefs.getBoolean("fixed60", false));
         manualExposureSwitch.setChecked(prefs.getBoolean("manual", false));
         noPreviewSwitch.setChecked(prefs.getBoolean("no_preview", false));
+        backgroundModeSwitch.setChecked(prefs.getBoolean("background", false));
         micSwitch.setChecked(prefs.getBoolean("mic", false));
         updateExposureControls(false);
     }
@@ -791,6 +834,15 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_NOTIFICATION) {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                status("Powiadomienia włączone. Naciśnij URUCHOM KAMERĘ ponownie.");
+            } else {
+                backgroundModeSwitch.setChecked(false);
+                status("Brak zgody na powiadomienia. Tryb ekranu wyłączonego nieaktywny.");
+            }
+            return;
+        }
         if (requestCode != REQUEST_PERMISSIONS) return;
 
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -1404,7 +1456,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startPreviewSafely() {
-        if (rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
+        if (!activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
         try {
             if (selectedCameraId != null) rtspCamera.startPreview(selectedCameraId);
             else rtspCamera.startPreview();
@@ -1415,7 +1467,53 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startStreaming() {
-        if (!hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty()) return;
+        if (!activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || foregroundPending) return;
+        if (!backgroundModeSwitch.isChecked()) {
+            startStreamingInternal();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATION);
+            return;
+        }
+        foregroundToken = java.util.UUID.randomUUID().toString();
+        final String token = foregroundToken;
+        foregroundMicRequested = micSwitch.isChecked() && hasAudioPermission();
+        foregroundPending = true;
+        streamButton.setEnabled(false);
+        status("Uruchamianie usługi kamery…");
+        Intent service = new Intent(this, StreamForegroundService.class)
+                .setAction(StreamForegroundService.ACTION_START)
+                .putExtra(StreamForegroundService.EXTRA_TOKEN, token)
+                .putExtra(StreamForegroundService.EXTRA_MIC, foregroundMicRequested);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
+            foregroundHandler.postDelayed(() -> {
+                if (foregroundPending && token.equals(foregroundToken)) {
+                    stopBackgroundSupport();
+                    streamButton.setEnabled(cameraReady);
+                    status("Nie udało się uruchomić usługi. Wyłącz tryb ekranu wyłączonego lub spróbuj ponownie.");
+                }
+            }, 6000L);
+        } catch (Exception e) {
+            stopBackgroundSupport();
+            streamButton.setEnabled(cameraReady);
+            status("Błąd usługi kamery: " + safeMessage(e));
+        }
+    }
+
+    private void stopBackgroundSupport() {
+        foregroundHandler.removeCallbacksAndMessages(null);
+        foregroundPending = false;
+        if (foregroundToken != null) {
+            foregroundToken = null;
+            stopService(new Intent(this, StreamForegroundService.class));
+        }
+    }
+
+    private void startStreamingInternal() {
+        if (!activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty()) return;
 
         int resolutionIndex = Math.max(0, resolutionSpinner.getSelectedItemPosition());
         if (resolutionIndex >= resolutionOptions.size()) resolutionIndex = 0;
@@ -1431,7 +1529,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 .putBoolean("fixed60", fixed60Switch.isChecked()).putBoolean("manual", manualExposureSwitch.isChecked())
                 .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
                 .putBoolean("hevc", codecSpinner.getSelectedItemPosition() == 1)
-                .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
+                .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("background", backgroundModeSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
 
         if (fps >= 60 && cameraSupportsHighSpeed(selectedCameraId, resolution)) {
             startHighSpeedStreaming(resolution, bitrateMbps, bitrate, wantsAudio, 60, selectedAudioInput);
@@ -1493,7 +1591,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             usingHighSpeedStream = false;
 
             highSpeedStream.startStream();
-            if (!noPreviewSwitch.isChecked()) highSpeedStream.startPreview(previewView, true);
+            if (!noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
 
             if (selectedCameraId != null) {
                 final String targetId = selectedCameraId;
@@ -1573,7 +1671,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             // autoHandle=true keeps the preview resolution synchronized across Activity rotation.
             highSpeedStream.startStream();
-            if (!noPreviewSwitch.isChecked()) highSpeedStream.startPreview(previewView, true);
+            if (!noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
             highSpeedStream.getGlInterface().forceFpsLimit(outputFps);
 
             setStreamingUi(true);
@@ -1637,6 +1735,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         highSpeedMicSource = null;
         usingStreamBase = false;
         usingHighSpeedStream = false;
+        stopBackgroundSupport();
     }
 
     private void setStreamingUi(boolean streaming) {
@@ -1650,11 +1749,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         highSpeedTestButton.setEnabled(!streaming && !highSpeedProbeRunning && cameraReady);
         fixed60Switch.setEnabled(!streaming);
         noPreviewSwitch.setEnabled(!streaming);
+        backgroundModeSwitch.setEnabled(!streaming);
         codecSpinner.setEnabled(!streaming);
         updateExposureControls(streaming);
         dimScreenSwitch.setEnabled(streaming);
         if (!streaming) dimScreenSwitch.setChecked(false);
         applyScreenDim();
+        if (streaming && foregroundToken != null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private void updateExposureControls(boolean streaming) {
@@ -1973,6 +2075,31 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        activityResumed = true;
+        if (cameraReady) startPreviewSafely();
+    }
+
+    @Override
+    protected void onPause() {
+        activityResumed = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        if (foregroundPending) {
+            stopBackgroundSupport();
+            streamButton.setEnabled(cameraReady);
+        }
+        if (!isStreamingNow() && rtspCamera != null) {
+            try { if (rtspCamera.isOnPreview()) rtspCamera.stopPreview(); } catch (Exception ignored) { }
+        }
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         if (highSpeedProbe != null) {
             try { highSpeedProbe.stop(); } catch (Exception ignored) { }
@@ -1988,6 +2115,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 if (rtspCamera.isOnPreview()) rtspCamera.stopPreview();
                 rtspCamera.setFpsListener(null);
             } catch (Exception ignored) { }
+        }
+        stopBackgroundSupport();
+        if (foregroundReceiverRegistered) {
+            unregisterReceiver(foregroundReceiver);
+            foregroundReceiverRegistered = false;
         }
         super.onDestroy();
     }

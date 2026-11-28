@@ -1,4 +1,4 @@
-# NikioCam — v0.6.6-nikio
+# NikioCam — v0.6.7-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.6-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.7-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -34,3 +34,6 @@ User confirmed USB works and latency disappeared at 20 Mbps; encoder FPS still v
 - Optional no local preview (headless encoder during foreground Activity); does NOT implement lock-screen operation. NoAudioSource avoids physical microphone when disabled; audio encoder initialized as required by StreamBase but no audio track sent. Enabling microphone requires restart.
 - Persist last started camera, resolution, FPS, bitrate, codec, exposure and preview settings; thermal status reported by Android, not degrees Celsius. Default 1080p60 where available, 20 Mbps.
 - Local build and physical validation pending; verify manual, HEVC, video-only and no-preview independently. Keep true screen-off foreground service/lifecycle work separate.
+
+## v0.6.7 — experimental lock-screen support
+Opt-in foreground camera/microphone service with persistent notification and explicit stop, partial wake lock, no local preview, and permission gating. The Activity still owns the stream; closing/destroying it ends the session. No background auto-start or recording after reboot. This is an experimental lock-screen path, not a verified persistent service-owned pipeline. Android build and physical lock/unlock testing pending. Do not enable until notification permission is granted. Keep existing foreground mode available as fallback.

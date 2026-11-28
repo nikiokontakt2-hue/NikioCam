@@ -209,6 +209,11 @@
             <Switch android:id="@+id/noPreviewSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
                 android:text="Wyłącz podgląd telefonu podczas transmisji" android:textColor="?android:attr/textColorPrimary" />
 
+            <Switch android:id="@+id/backgroundModeSwitch"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                android:text="Praca przy wyłączonym ekranie (test, bez podglądu)"
+                android:textColor="?android:attr/textColorPrimary" />
+
             <Switch
                 android:id="@+id/micSwitch"
                 android:layout_width="match_parent"
