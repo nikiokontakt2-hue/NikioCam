@@ -67,6 +67,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private static final int REQUEST_PERMISSIONS = 1001;
     private static final int RTSP_PORT = 8554;
+    private static final int[] BITRATE_MBPS = {2, 4, 6, 8, 12, 16, 20, 25, 30, 40, 50, 60};
+    private static final int DEFAULT_BITRATE_INDEX = 5;
 
     private OpenGlView previewView;
     private FrameLayout rootLayout;
@@ -88,6 +90,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Spinner fpsSpinner;
     private Spinner bitrateSpinner;
     private Switch micSwitch;
+    private Switch dimScreenSwitch;
     private Spinner micDeviceSpinner;
     private TextView micDeviceStatusText;
     private Button streamButton;
@@ -180,6 +183,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         fpsSpinner = findViewById(R.id.fpsSpinner);
         bitrateSpinner = findViewById(R.id.bitrateSpinner);
         micSwitch = findViewById(R.id.micSwitch);
+        dimScreenSwitch = findViewById(R.id.dimScreenSwitch);
         micDeviceSpinner = findViewById(R.id.micDeviceSpinner);
         micDeviceStatusText = findViewById(R.id.micDeviceStatusText);
         streamButton = findViewById(R.id.streamButton);
@@ -189,8 +193,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void setupStaticSpinners() {
         setSpinnerStrings(fpsSpinner, new String[]{"30"});
-        setSpinnerStrings(bitrateSpinner, new String[]{"Economia · 2 Mbps", "Padrão · 4 Mbps", "Alta · 6 Mbps", "Máxima · 8 Mbps"});
-        bitrateSpinner.setSelection(1);
+        String[] bitrateLabels = new String[BITRATE_MBPS.length];
+        for (int i = 0; i < BITRATE_MBPS.length; i++) {
+            bitrateLabels[i] = BITRATE_MBPS[i] + " Mbps";
+        }
+        setSpinnerStrings(bitrateSpinner, bitrateLabels);
+        bitrateSpinner.setSelection(DEFAULT_BITRATE_INDEX);
     }
 
     private void setControlsVisible(boolean visible) {
@@ -351,7 +359,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (previewBadge == null) return;
         if (!controlsVisible && isStreamingNow()) {
             int fps = activeFps > 0 ? activeFps : selectedFpsOrDefault();
-            previewBadge.setText(fps + " FPS");
+            previewBadge.setText((recentFpsSamples.isEmpty() ? "–" : Integer.toString(measuredFps)) + "/" + fps + " FPS");
             previewBadge.setVisibility(View.VISIBLE);
         } else {
             previewBadge.setVisibility(View.GONE);
@@ -406,6 +414,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         });
 
         highSpeedTestButton.setOnClickListener(v -> runHighSpeedProbe());
+        dimScreenSwitch.setOnCheckedChangeListener((button, checked) -> applyScreenDim());
 
         cameraSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -463,7 +472,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     updateLiveControlsStatus();
                     status("Bitrate alterado para " + bitrateMbps + " Mbps sem desconectar o receiver.");
                 } catch (Exception e) {
-                    status("Não foi possível alterar o bitrate ao vivo: " + safeMessage(e));
+                    for (int i = 0; i < BITRATE_MBPS.length; i++) {
+                        if (BITRATE_MBPS[i] == activeBitrateMbps) {
+                            bitrateSpinner.setSelection(i);
+                            break;
+                        }
+                    }
+                    status("Nie udało się zmienić bitrate: " + safeMessage(e));
                 }
             }
 
@@ -1590,12 +1605,24 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         micSwitch.setEnabled(hasAudioPermission() && (!streaming || audioWasPrepared));
         micDeviceSpinner.setEnabled(hasAudioPermission() && (!streaming || usingStreamBase));
         highSpeedTestButton.setEnabled(!streaming && !highSpeedProbeRunning && cameraReady);
+        dimScreenSwitch.setEnabled(streaming);
+        if (!streaming) dimScreenSwitch.setChecked(false);
+        applyScreenDim();
+    }
+
+    private void applyScreenDim() {
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        float brightness = dimScreenSwitch != null && dimScreenSwitch.isChecked() && isStreamingNow()
+                ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        if (params.screenBrightness != brightness) {
+            params.screenBrightness = brightness;
+            getWindow().setAttributes(params);
+        }
     }
 
     private int bitrateMbpsForPosition(int position) {
-        int[] values = new int[]{2, 4, 6, 8};
-        int safe = Math.max(0, Math.min(position, values.length - 1));
-        return values[safe];
+        if (position < 0 || position >= BITRATE_MBPS.length) return BITRATE_MBPS[DEFAULT_BITRATE_INDEX];
+        return BITRATE_MBPS[position];
     }
 
     private void updateLiveControlsStatus() {
@@ -1647,7 +1674,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     verdict = measuredFpsAverage >= 27.0 ? " • ✅ 30 FPS" : " • ⚠ abaixo de 30";
                 }
             }
-            fpsDiagnosticsText.setText("Solicitado: " + requested + " FPS • real enviado (média): " + measured + verdict);
+            fpsDiagnosticsText.setText("Cel: " + requested + " FPS | koder: "
+                    + (recentFpsSamples.isEmpty() ? "…" : Integer.toString(measuredFps))
+                    + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
+                    + (highSpeedSource != null ? (highSpeedSource.isSamsungNative60Active()
+                        ? " | Samsung native" : " | Samsung native nieaktywny") : "")
+                    + verdict);
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean normal60 = resolution != null && cameraSupportsFpsForResolution(selectedCameraId, resolution, 60);
@@ -1740,6 +1772,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void onMeasuredFps(int fps) {
+        if (!isStreamingNow()) return;
         measuredFps = fps;
         recentFpsSamples.addLast(fps);
         while (recentFpsSamples.size() > 5) recentFpsSamples.removeFirst();

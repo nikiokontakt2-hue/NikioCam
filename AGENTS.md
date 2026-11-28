@@ -1,0 +1,8 @@
+# NikioCam development
+Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
+- Build locally on Windows/Android Studio, not GitHub Actions. Never claim successful compilation or device tests without evidence.
+- Primary target: Samsung Galaxy S22 Ultra, 1920x1080 at genuine 60 FPS, low latency, no watermark, free.
+- Keep CPU, RAM, allocations, heat and buffering low. Preserve existing OBS native bridge and Samsung native camera configuration.
+- Read docs/CAMERA_60FPS_SAMSUNG.md and docs/NIKIOCAM_ROADMAP.md before modifying capture. The native Samsung configuration is atomic; experiments must be opt-in and reversible.
+- Update version and continuation notes for each functional release. Distinguish requested, camera, encoder, receiver and OBS FPS.
+- Camera operation requires explicit start, visible system camera indicators and a reliable stop control. No hidden recording.

@@ -107,7 +107,9 @@ if (-not (Test-Path $Apk)) {
 }
 
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
-$Out = Join-Path $ReleaseDir "CamDroid-Android-v0.6.0-debug.apk"
+$VersionMatch = [regex]::Match((Get-Content -Raw (Join-Path $Repo "app\build.gradle")), "versionName\s+\x27([^\x27]+)\x27")
+if (-not $VersionMatch.Success) { throw "Cannot determine Android versionName" }
+$Out = Join-Path $ReleaseDir ("NikioCam-Android-v" + $VersionMatch.Groups[1].Value + "-debug.apk")
 Copy-Item -Force $Apk $Out
 
 Write-Host ""

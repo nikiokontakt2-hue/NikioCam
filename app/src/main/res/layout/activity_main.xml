@@ -213,6 +213,13 @@
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="11sp" />
 
+            <Switch
+                android:id="@+id/dimScreenSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:enabled="false"
+                android:text="Przyciemnij ekran podczas transmisji" />
+
             <Button
                 android:id="@+id/streamButton"
                 android:layout_width="match_parent"
@@ -267,9 +274,11 @@
 
             <TextView
                 android:id="@+id/fpsDiagnosticsText"
-                android:layout_width="1dp"
-                android:layout_height="1dp"
-                android:visibility="gone" />
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/highSpeedTestButton"

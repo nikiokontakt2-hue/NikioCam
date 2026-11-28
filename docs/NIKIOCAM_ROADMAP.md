@@ -1,0 +1,19 @@
+# NikioCam — v0.6.3-nikio
+## Baseline
+Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
+## Implemented in this checkpoint (source only; pending local compilation)
+- H.264 target bitrate presets 2–60 Mbps, default 16 Mbps; live update uses upstream encoder API. High values are experimental and may be rejected by device hardware. Retry at 16 or 20.
+- Visible latest/average encoder FPS, target bitrate, native Samsung status. Collapsed preview shows measured/target FPS.
+- Optional minimum display brightness during active streaming; restores brightness on stop. NOT actual screen lock/off.
+- USB ADB forward helper, local port 18554 to phone port 8554; requires USB debugging and a running Android RTSP stream. Existing receiver/plugin unchanged. USB path not yet tested on a device.
+- Android app label NikioCam, version 0.6.3-nikio; internal application ID retained to avoid changing the proven camera path. Debug signing may conflict with installed upstream APK: uninstall upstream first if Android reports a signature conflict (this removes its local settings).
+- Existing local packaging script produces versioned NikioCam debug APK.
+## Next priorities
+1. Device validation at 1080p60, 16/20/30 Mbps on USB; compare camera sensor timestamps, encoder cadence and receiver FPS under steady light. Check thermal status, exposure and reconnection counts. Do not change the Samsung session keys blindly.
+2. True screen-off: explicit camera foreground service started while activity is visible, persistent notification with stop action, headless encoder lifecycle, camera/microphone permissions and foreground service types, release resources on stop. Test lock/unlock and privacy indicators. Do not claim working until a real lock-screen test passes.
+3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
+4. Polish UI, settings persistence, installer and OBS branding.
+## Local build
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.3-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+## Acceptance
+Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
