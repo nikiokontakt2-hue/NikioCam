@@ -1,4 +1,4 @@
-# NikioCam — v0.6.12-nikio
+# NikioCam — v0.6.13-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.12-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.13-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -55,3 +55,6 @@ Opt-in native automatic AE feedback uses measured sensor cadence and exposure. A
 
 ### Isolated Java verification
 AdaptiveExposure blob df0a648fe6626b71cf2337715277cb067f78f382 compiled with javac in a standalone test environment. 3/3 tests passed: drop/cooldown, bounds/recovery, unrelated/missing samples. Reproduce from repository root with `javac -d build/adaptive-test app/src/main/java/com/wificamobs/app/AdaptiveExposure.java tests/java/com/wificamobs/app/AdaptiveExposureTest.java` then `java -cp build/adaptive-test com.wificamobs.app.AdaptiveExposureTest`. This is not an Android build, camera test, or Windows decoder test. Windows resource version aligned to 0.6.12.
+
+## v0.6.13 — thermal protection
+Enabled by default on API 29+. Polls Android thermal status every five seconds while streaming, independent of encoder callbacks. Severe status caps requested bitrate at 12 Mbps; six cool samples restore user target. Critical status stops stream, suppresses idle preview and requires manual restart after cooling. Never auto-starts. Bitrate reduction alone may not materially reduce sensor heat; no guarantee against overheating. UI reports requested vs active bitrate and no longer equates encoder near-60 FPS with measured camera 60. Local build and hardware verification pending.

@@ -100,6 +100,36 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch adaptiveExposureSwitch;
     private Switch noPreviewSwitch;
     private Switch backgroundModeSwitch;
+    private Switch thermalProtectionSwitch;
+    private final android.os.Handler thermalHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private ThermalPolicy thermalPolicy;
+    private boolean thermalStopped;
+    private int requestedBitrateMbps;
+    private int thermalLevel = -1;
+    private String thermalAction = "";
+    private final Runnable thermalTick = new Runnable() {
+        @Override public void run() {
+            if (!isStreamingNow() || thermalPolicy == null) return;
+            thermalLevel = readThermalLevel();
+            int target = thermalPolicy.sample(thermalLevel, requestedBitrateMbps);
+            if (target == 0) {
+                thermalStopped = true;
+                stopStreaming();
+                status("Temperatura krytyczna: kamera zatrzymana. Poczekaj na schłodzenie i uruchom ręcznie.");
+                return;
+            }
+            if (target != activeBitrateMbps) {
+                try {
+                    applyEncoderBitrate(target);
+                    thermalAction = target < requestedBitrateMbps ? "Ochrona: ograniczony bitrate" : "Ochrona: przywrócony bitrate";
+                } catch (Exception e) {
+                    thermalAction = "Ochrona: nie udało się zmienić bitrate";
+                }
+            }
+            updateFpsDiagnostics();
+            thermalHandler.postDelayed(this, 5000L);
+        }
+    };
     private boolean activityResumed = false;
     private String foregroundToken;
     private boolean foregroundPending;
@@ -241,6 +271,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         adaptiveExposureSwitch = findViewById(R.id.adaptiveExposureSwitch);
         noPreviewSwitch = findViewById(R.id.noPreviewSwitch);
         backgroundModeSwitch = findViewById(R.id.backgroundModeSwitch);
+        thermalProtectionSwitch = findViewById(R.id.thermalProtectionSwitch);
         isoSpinner = findViewById(R.id.isoSpinner);
         exposureSpinner = findViewById(R.id.exposureSpinner);
         evSpinner = findViewById(R.id.evSpinner);
@@ -277,6 +308,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         adaptiveExposureSwitch.setChecked(prefs.getBoolean("adaptive_ev", false));
         noPreviewSwitch.setChecked(prefs.getBoolean("no_preview", false));
         backgroundModeSwitch.setChecked(prefs.getBoolean("background", false));
+        thermalProtectionSwitch.setChecked(prefs.getBoolean("thermal_protection", true));
+        thermalProtectionSwitch.setEnabled(Build.VERSION.SDK_INT >= 29);
         micSwitch.setChecked(prefs.getBoolean("mic", false));
         updateExposureControls(false);
     }
@@ -545,17 +578,22 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             public void onItemSelected(AdapterView<?> parent, android.view.View view, int position, long id) {
                 if (!isStreamingNow()) return;
                 int bitrateMbps = bitrateMbpsForPosition(position);
-                if (bitrateMbps == activeBitrateMbps) return;
+                if (bitrateMbps == requestedBitrateMbps) return;
+                int previous = requestedBitrateMbps;
+                requestedBitrateMbps = bitrateMbps;
                 try {
-                    if (usingStreamBase && highSpeedStream != null) highSpeedStream.setVideoBitrateOnFly(bitrateMbps * 1_000_000);
-                    else rtspCamera.setVideoBitrateOnFly(bitrateMbps * 1_000_000);
-                    activeBitrateMbps = bitrateMbps;
+                    if (thermalPolicy == null) applyEncoderBitrate(bitrateMbps);
+                    else {
+                        thermalHandler.removeCallbacks(thermalTick);
+                        thermalHandler.post(thermalTick);
+                    }
                     getSharedPreferences("nikio_stream", MODE_PRIVATE).edit().putInt("bitrate", bitrateMbps).apply();
                     updateLiveControlsStatus();
-                    status("Bitrate zmieniony na " + bitrateMbps + " Mbps bez rozłączania odbiornika.");
+                    status("Żądany bitrate: " + bitrateMbps + " Mbps. Ochrona termiczna może go ograniczyć.");
                 } catch (Exception e) {
+                    requestedBitrateMbps = previous;
                     for (int i = 0; i < BITRATE_MBPS.length; i++) {
-                        if (BITRATE_MBPS[i] == activeBitrateMbps) {
+                        if (BITRATE_MBPS[i] == previous) {
                             bitrateSpinner.setSelection(i);
                             break;
                         }
@@ -1463,7 +1501,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startPreviewSafely() {
-        if (!activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
+        if (thermalStopped || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
         try {
             if (selectedCameraId != null) rtspCamera.startPreview(selectedCameraId);
             else rtspCamera.startPreview();
@@ -1475,6 +1513,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void startStreaming() {
         if (!activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || foregroundPending) return;
+        if (thermalStopped || (thermalProtectionSwitch.isChecked() && readThermalLevel() >= 4)) {
+            if (readThermalLevel() >= 3) {
+                status("Telefon nadal za gorący. Poczekaj na schłodzenie.");
+                return;
+            }
+            thermalStopped = false;
+        }
         if (!backgroundModeSwitch.isChecked()) {
             startStreamingInternal();
             return;
@@ -1536,6 +1581,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 .putBoolean("fixed60", fixed60Switch.isChecked()).putBoolean("manual", manualExposureSwitch.isChecked())
                 .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
                 .putBoolean("adaptive_ev", adaptiveExposureSwitch.isChecked())
+                .putBoolean("thermal_protection", thermalProtectionSwitch.isChecked())
                 .putInt("ev", evSpinner.getSelectedItemPosition() - 2)
                 .putBoolean("hevc", codecSpinner.getSelectedItemPosition() == 1)
                 .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("background", backgroundModeSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
@@ -1596,6 +1642,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             activeFps = 30;
             preparedFps = 30;
             activeBitrateMbps = bitrateMbps;
+            requestedBitrateMbps = bitrateMbps;
             usingStreamBase = true;
             usingHighSpeedStream = false;
 
@@ -1675,6 +1722,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             activeFps = outputFps;
             preparedFps = 60;
             activeBitrateMbps = bitrateMbps;
+            requestedBitrateMbps = bitrateMbps;
             usingStreamBase = true;
             usingHighSpeedStream = true;
 
@@ -1735,6 +1783,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void cleanupHighSpeedStream() {
+        thermalHandler.removeCallbacksAndMessages(null);
+        thermalPolicy = null;
+        thermalAction = "";
         try { if (highSpeedStream != null && highSpeedStream.isOnPreview()) highSpeedStream.stopPreview(); } catch (Exception ignored) { }
         try { if (highSpeedStream != null && highSpeedStream.isStreaming()) highSpeedStream.stopStream(); } catch (Exception ignored) { }
         try { if (highSpeedStream != null) highSpeedStream.release(); } catch (Exception ignored) { }
@@ -1759,6 +1810,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         fixed60Switch.setEnabled(!streaming);
         noPreviewSwitch.setEnabled(!streaming);
         backgroundModeSwitch.setEnabled(!streaming);
+        thermalProtectionSwitch.setEnabled(!streaming && Build.VERSION.SDK_INT >= 29);
         codecSpinner.setEnabled(!streaming);
         updateExposureControls(streaming);
         dimScreenSwitch.setEnabled(streaming);
@@ -1766,6 +1818,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         applyScreenDim();
         if (streaming && foregroundToken != null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        thermalHandler.removeCallbacks(thermalTick);
+        thermalPolicy = streaming && Build.VERSION.SDK_INT >= 29 && thermalProtectionSwitch.isChecked() ? new ThermalPolicy() : null;
+        if (thermalPolicy != null) thermalHandler.post(thermalTick);
     }
 
     private void updateExposureControls(boolean streaming) {
@@ -1776,13 +1831,25 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         adaptiveExposureSwitch.setEnabled(!streaming && !manualExposureSwitch.isChecked());
     }
 
-    private String thermalStatusText() {
-        if (Build.VERSION.SDK_INT < 29) return "";
+    private void applyEncoderBitrate(int mbps) {
+        if (mbps == activeBitrateMbps) return;
+        if (usingStreamBase && highSpeedStream != null) highSpeedStream.setVideoBitrateOnFly(mbps * 1_000_000);
+        else rtspCamera.setVideoBitrateOnFly(mbps * 1_000_000);
+        activeBitrateMbps = mbps;
+    }
+
+    private int readThermalLevel() {
+        if (Build.VERSION.SDK_INT < 29) return -1;
         android.os.PowerManager manager = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
-        if (manager == null) return "";
-        int level = manager.getCurrentThermalStatus();
+        return manager == null ? -1 : manager.getCurrentThermalStatus();
+    }
+
+    private String thermalStatusText() {
+        int level = thermalPolicy == null ? readThermalLevel() : thermalLevel;
+        if (level < 0) return "";
         String[] labels = {"normalny", "lekki", "umiarkowany", "poważny", "krytyczny", "awaryjny", "wyłączenie"};
-        return " | termika: " + (level >= 0 && level < labels.length ? labels[level] : level);
+        return " | termika: " + (level < labels.length ? labels[level] : level)
+                + (thermalAction.isEmpty() ? "" : " | " + thermalAction);
     }
 
     private void applyScreenDim() {
@@ -1844,7 +1911,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             String verdict = "";
             if (recentFpsSamples.size() >= 3) {
                 if (requested >= 60) {
-                    verdict = measuredFpsAverage >= 55.0 ? " • ✅ potwierdzone 60 FPS" : " • ⚠ poniżej 60 FPS";
+                    verdict = measuredFpsAverage >= 55.0 ? " • koder blisko 60 FPS" : " • ⚠ poniżej 60 FPS";
                 } else if (requested == 30) {
                     verdict = measuredFpsAverage >= 27.0 ? " • ✅ 30 FPS" : " • ⚠ poniżej 30 FPS";
                 }
@@ -1852,6 +1919,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             fpsDiagnosticsText.setText("Cel: " + requested + " FPS | koder: "
                     + (recentFpsSamples.isEmpty() ? "…" : Integer.toString(measuredFps))
                     + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
+                    + (requestedBitrateMbps != activeBitrateMbps ? " (cel " + requestedBitrateMbps + ")" : "")
                     + (highSpeedSource != null ? (highSpeedSource.isSamsungNative60Active()
                         ? " | tryb natywny Samsunga" : " | tryb natywny Samsunga nieaktywny") : "")
                     + verdict + thermalStatusText()
