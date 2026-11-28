@@ -35,6 +35,7 @@ from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, Latenc
 from usb_transport import USB_URL, prepare_usb
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
+from runtime_policy import RetryBackoff, save_json_atomic
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -260,6 +261,8 @@ class ReceiverWorker(threading.Thread):
         self.stats = RuntimeStats()
         self.try_gpu = config.hardware_decode
         self.gpu_fallback = False
+        self.retry_backoff = RetryBackoff()
+        self.healthy_since = None
         self.latency_recovery = LatencyRecovery() if config.latency_recovery else None
 
     def stop(self) -> None:
@@ -280,12 +283,15 @@ class ReceiverWorker(threading.Thread):
 
         self.emit("status", f"Łączenie z {self.config.normalized_url} via RTSP/TCP…")
         while not self.stop_event.is_set():
+            self.healthy_since = None
+            attempted_decode = False
             try:
                 if self.config.auto_usb and self.config.normalized_url == USB_URL:
                     self.emit("status", "Przygotowywanie USB (ADB)…")
                     prepare_usb()
                 if self.stop_event.is_set():
                     break
+                attempted_decode = True
                 self._receive_once()
                 if not self.stop_event.is_set():
                     raise RuntimeError("Strumień zakończony")
@@ -305,7 +311,7 @@ class ReceiverWorker(threading.Thread):
                 if self.stop_event.is_set():
                     break
                 self.stats.reconnects += 1
-                if self.try_gpu:
+                if self.try_gpu and attempted_decode:
                     self.try_gpu = False
                     self.gpu_fallback = True
                     self.emit("status", "GPU niedostępne lub błąd połączenia; ponawiam przez CPU.")
@@ -327,7 +333,9 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
-                self.stop_event.wait(1.0 if self.config.auto_usb else 0.5)
+                healthy = 0.0 if self.healthy_since is None else max(0.0, time.monotonic() - self.healthy_since)
+                delay_s = self.retry_backoff.next_delay(healthy)
+                self.stop_event.wait(max(1.0, delay_s) if self.config.auto_usb else delay_s)
         self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
@@ -376,6 +384,7 @@ class ReceiverWorker(threading.Thread):
             self.emit("audio_track", False)
             self.emit("status", "RTSP/TCP połączone • tylko obraz")
 
+        self.audio_router.reset()
         count_window = 0
         window_started = time.monotonic()
         watchdog = VideoWatchdog(window_started)
@@ -399,6 +408,8 @@ class ReceiverWorker(threading.Thread):
                     self.stats.height = frame.height
                     self.stats.last_frame_at = time.monotonic()
                     watchdog.frame(self.stats.last_frame_at)
+                    if self.healthy_since is None:
+                        self.healthy_since = self.stats.last_frame_at
                     self.stats.relative_delay_ms = delay.observe(frame.time, self.stats.last_frame_at)
                     if self.latency_recovery is not None:
                         self.latency_recovery.observe(self.stats.relative_delay_ms)
@@ -406,11 +417,6 @@ class ReceiverWorker(threading.Thread):
             elif packet.stream.type == "audio" and self.audio_router.enabled:
                 for frame in packet.decode():
                     self.audio_router.submit(frame)
-                self.stats.audio_drops = self.audio_router.monitor.drops
-                bridge_stats = self.audio_router.obs_bridge.stats
-                self.stats.obs_packets = bridge_stats.packets_sent
-                self.stats.obs_frames = bridge_stats.frames_sent
-                self.stats.obs_drops = bridge_stats.drops
 
             now = time.monotonic()
             if not self.stop_event.is_set() and watchdog.stalled(now):
@@ -484,6 +490,7 @@ class UnifiedReceiverWindow:
         self.preview_enabled = bool(self.settings.get("preview_enabled", True))
         self.eco_preview = bool(self.settings.get("eco_preview", False))
         self._last_preview_at = 0.0
+        self.window_hidden = False
         self.auto_usb = bool(self.settings.get("auto_usb", False))
         self.hardware_decode = bool(self.settings.get("hardware_decode", False))
         self.latency_recovery_enabled = bool(self.settings.get("latency_recovery", False))
@@ -513,7 +520,7 @@ class UnifiedReceiverWindow:
             self._app_icons = []
         # A janela acompanha a orientação do vídeo. Um mínimo quadrado/baixo evita
         # que a restrição antiga 720x405 impeça o formato 9:16 no modo retrato.
-        self.window.set_minimum_size(360, 360)
+        self.window.set_minimum_size(520, 370)
         self.window.push_handlers(self)
 
         self.slot = LatestFrameSlot()
@@ -567,9 +574,11 @@ class UnifiedReceiverWindow:
         for path in (SETTINGS_PATH, LEGACY_SETTINGS_PATH):
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    continue
                 if path == LEGACY_SETTINGS_PATH and not SETTINGS_PATH.exists():
                     try:
-                        SETTINGS_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                        save_json_atomic(SETTINGS_PATH, data)
                     except Exception:
                         pass
                 return data
@@ -579,9 +588,7 @@ class UnifiedReceiverWindow:
 
     def _save_settings(self) -> None:
         try:
-            SETTINGS_PATH.write_text(
-                json.dumps(
-                    {
+            save_json_atomic(SETTINGS_PATH, {
                         "theme": self.theme_name,
                         "preview_enabled": self.preview_enabled,
                         "eco_preview": self.eco_preview,
@@ -592,11 +599,7 @@ class UnifiedReceiverWindow:
                         "url": self.url_text,
                         "obs_audio": self.obs_audio_bridge.enabled if hasattr(self, "obs_audio_bridge") else True,
                         "pc_monitor": self.audio_monitor.enabled if hasattr(self, "audio_monitor") else False,
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
+                    })
         except Exception:
             pass
 
@@ -617,7 +620,7 @@ class UnifiedReceiverWindow:
             self._poll_events()
         now = time.monotonic()
         preview_due = not self.eco_preview or now - self._last_preview_at >= 1 / 30.0
-        frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.stopping_worker and preview_due else False
+        frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.window_hidden and not self.stopping_worker and preview_due else False
         if frame_changed:
             self._last_preview_at = now
         ui_changed = False
@@ -630,7 +633,7 @@ class UnifiedReceiverWindow:
             ui_changed = True
 
         now = time.monotonic()
-        if now - self._last_ui_refresh >= 0.25:
+        if not self.window_hidden and now - self._last_ui_refresh >= 0.25:
             self._last_ui_refresh = now
             if self._ui_dirty:
                 self._rebuild_ui_cache()
@@ -704,6 +707,17 @@ class UnifiedReceiverWindow:
             self._frame_count = 0
             self._fps_started = now
         return True
+
+    def on_hide(self):
+        self.window_hidden = True
+        self.display_fps = 0.0
+
+    def on_show(self):
+        self.window_hidden = False
+        self._last_preview_at = 0.0
+        self._frame_count = 0
+        self._fps_started = time.perf_counter()
+        self._ui_dirty = True
 
     def on_draw(self) -> None:
         self.window.clear()
@@ -1070,7 +1084,7 @@ class UnifiedReceiverWindow:
 
     def _build_controls_cache(self) -> None:
         p = self.palette
-        panel_w = min(560, max(430, self.window.width - 24))
+        panel_w = min(560, max(496, self.window.width - 24))
         panel_h = 338
         x = 12
         top = self.window.height - 12
@@ -1295,7 +1309,7 @@ class UnifiedReceiverWindow:
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         report = {
             "schema": 1,
-            "version": "0.6.16",
+            "version": "0.6.18",
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,

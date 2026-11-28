@@ -25,8 +25,11 @@ if ($launcher.Count -eq 2) {
 }
 
 $pythonExe = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pythonExe)) { throw "Nie udalo sie utworzyc venv." }
 & $pythonExe -m pip install --upgrade pip
+if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zaktualizowac pip." }
 & $pythonExe -m pip install -r requirements.txt
+if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
 
 Write-Host ""
 Write-Host "OK. Agora execute run_receiver.bat" -ForegroundColor Green

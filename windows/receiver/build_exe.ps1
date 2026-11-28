@@ -27,6 +27,8 @@ Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $PSScriptRoot "CamDr
 
 & $pythonExe -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
+& $pythonExe -m unittest discover -s tests -v
+if ($LASTEXITCODE -ne 0) { throw "Testy odbiornika nie przeszly." }
 & $pythonExe -m pip install --upgrade pyinstaller
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac PyInstaller." }
 

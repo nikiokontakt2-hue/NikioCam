@@ -283,6 +283,11 @@ class ObsVideoBridge:
         width = max(1, int(width))
         height = max(1, int(height))
         needed = width * height
+        # Full-width tight planes are contiguous, including a vertical crop.
+        if src_x == 0 and line_size == width:
+            start = src_y * line_size
+            dest[dest_offset : dest_offset + needed] = src[start : start + needed]
+            return needed
         for row in range(height):
             src_start = (src_y + row) * line_size + src_x
             dst_start = dest_offset + row * width
