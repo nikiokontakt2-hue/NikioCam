@@ -70,6 +70,7 @@ class ObsVideoBridge:
         self._window_frames = 0
         self._window_started = time.monotonic()
         self._lock = threading.Lock()
+        self._last_publish_at = 0.0
 
         # Visible-orientation state. Android can keep the encoded stream at 16:9
         # while placing a true 9:16 image in the center with black side bars.
@@ -169,7 +170,10 @@ class ObsVideoBridge:
 
     def snapshot_stats(self) -> VideoBridgeStats:
         with self._lock:
-            return VideoBridgeStats(**vars(self.stats))
+            snapshot = VideoBridgeStats(**vars(self.stats))
+            if self._last_publish_at <= 0 or time.monotonic() - self._last_publish_at >= 2.0:
+                snapshot.publish_fps = 0.0
+            return snapshot
 
     def _clear_queue(self) -> None:
         while True:
@@ -547,6 +551,7 @@ class ObsVideoBridge:
         struct.pack_into("<Q", buf, offset + 56, token_ready)
         struct.pack_into("<Q", buf, offset, token_ready)
         with self._lock:
+            self._last_publish_at = time.monotonic()
             self.stats.frames_published += 1
             self.stats.last_width = width
             self.stats.last_height = height
@@ -622,6 +627,7 @@ class ObsVideoBridge:
         struct.pack_into("<Q", buf, offset, token_ready)
 
         with self._lock:
+            self._last_publish_at = time.monotonic()
             self.stats.frames_published += 1
             self.stats.last_width = width
             self.stats.last_height = height

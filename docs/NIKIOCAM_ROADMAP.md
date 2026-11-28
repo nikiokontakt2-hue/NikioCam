@@ -1,4 +1,4 @@
-# NikioCam — v0.6.19-nikio
+# NikioCam — v0.6.20-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.19-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.20-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -76,3 +76,6 @@ Backoff 0.5–8 seconds across failures, reset after 15 seconds since first deco
 
 ## v0.6.19 — sender congestion control, focus and simpler UI
 Opt-in network adaptation uses RTSP-Server 1.4.2 RtspServerStreamClient.hasCongestion(50f), sampled with the existing thermal handler every 5 s. Two congested samples reduce ceiling by 25%, floor min(4, requested); six clear samples increase by 2 Mbps, never above request. No clients resets network ceiling, unknown readings hold cap; thermal policy independently caps or stops. Manual bitrate lowering immediate; policy cadence not accelerated by spinner. No inference from FPS or bitrate throughput. Native Samsung manual focus presets use AF_OFF and clamped diopters, default AF unchanged, tap AF disabled while manual focus is supported. Nominal distances may differ on uncalibrated lenses; sensor result displays actual reported diopters. Advanced settings collapsed by default, START/STOP moved above them. All experiments remain optional. Android integration and device testing pending.
+
+## v0.6.20 — reduced-size preview and performance metrics
+ECO preview now scales long edge to at most 960 pixels before RGB upload, preserving aspect ratio and original frame handed to OBS. Default full preview unchanged. Release texture references when preview disabled; stale preview and bridge FPS become zero after two seconds without publication. Measure compressed video payload Mbps, decode wall time per emitted frame and percent of sampling window inside decode (not CPU utilization or latency). Export metrics and texture dimensions. OBS shared-memory ABI unchanged. Added isolated policy tests. Windows/Android builds and real performance pending.

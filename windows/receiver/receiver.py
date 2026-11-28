@@ -36,6 +36,7 @@ from usb_transport import USB_URL, prepare_usb
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
 from runtime_policy import RetryBackoff, save_json_atomic
+from preview_policy import preview_size, DecodeWindow
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -89,6 +90,9 @@ class RuntimeStats:
     decoder_backend: str = "—"
     latency_recoveries: int = 0
     stall_recoveries: int = 0
+    input_video_mbps: float = 0.0
+    decode_ms_per_frame: float = 0.0
+    decode_busy_percent: float = 0.0
 
 
 class AudioMonitor:
@@ -330,6 +334,9 @@ class ReceiverWorker(threading.Thread):
             if not self.stop_event.is_set():
                 self.stats.last_frame_at = 0.0
                 self.stats.decode_fps = 0.0
+                self.stats.input_video_mbps = 0.0
+                self.stats.decode_ms_per_frame = 0.0
+                self.stats.decode_busy_percent = 0.0
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
@@ -386,6 +393,7 @@ class ReceiverWorker(threading.Thread):
 
         self.audio_router.reset()
         count_window = 0
+        decode_window = DecodeWindow()
         window_started = time.monotonic()
         watchdog = VideoWatchdog(window_started)
         streams = [video_stream] + ([audio_stream] if audio_stream is not None else [])
@@ -395,7 +403,9 @@ class ReceiverWorker(threading.Thread):
                 break
             if packet.stream.type == "video":
                 self.video_bridge.note_video_packet()
+                decode_started = time.perf_counter()
                 frames = packet.decode()
+                decode_window.packet(int(packet.size or 0), time.perf_counter() - decode_started, len(frames))
                 if frames and self.try_gpu:
                     self.stats.decoder_backend = active_decoder(video_stream.codec_context, True)
                 for frame in frames:
@@ -424,6 +434,9 @@ class ReceiverWorker(threading.Thread):
             elapsed = now - window_started
             if elapsed >= 1.0:
                 self.stats.decode_fps = count_window / elapsed
+                (self.stats.input_video_mbps, self.stats.decode_ms_per_frame,
+                 self.stats.decode_busy_percent) = decode_window.metrics(elapsed)
+                decode_window.reset()
                 count_window = 0
                 window_started = now
                 self.stats.audio_drops = self.audio_router.monitor.drops
@@ -490,6 +503,7 @@ class UnifiedReceiverWindow:
         self.preview_enabled = bool(self.settings.get("preview_enabled", True))
         self.eco_preview = bool(self.settings.get("eco_preview", False))
         self._last_preview_at = 0.0
+        self._last_preview_arrival = 0.0
         self.window_hidden = False
         self.auto_usb = bool(self.settings.get("auto_usb", False))
         self.hardware_decode = bool(self.settings.get("hardware_decode", False))
@@ -520,7 +534,7 @@ class UnifiedReceiverWindow:
             self._app_icons = []
         # A janela acompanha a orientação do vídeo. Um mínimo quadrado/baixo evita
         # que a restrição antiga 720x405 impeça o formato 9:16 no modo retrato.
-        self.window.set_minimum_size(520, 370)
+        self.window.set_minimum_size(520, 390)
         self.window.push_handlers(self)
 
         self.slot = LatestFrameSlot()
@@ -623,6 +637,11 @@ class UnifiedReceiverWindow:
         frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.window_hidden and not self.stopping_worker and preview_due else False
         if frame_changed:
             self._last_preview_at = now
+            self._last_preview_arrival = now
+        elif self.display_fps and now - self._last_preview_arrival >= 2.0:
+            self.display_fps = 0.0
+            self._frame_count = 0
+            self._fps_started = time.perf_counter()
         ui_changed = False
 
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error
@@ -670,7 +689,8 @@ class UnifiedReceiverWindow:
         self.last_seq = seq
         started = time.perf_counter()
         try:
-            rgb = frame.reformat(format="rgb24")
+            width, height = preview_size(frame.width, frame.height, self.eco_preview)
+            rgb = frame.reformat(width=width, height=height, format="rgb24")
             plane = rgb.planes[0]
             raw_rgb = bytes(plane)
             line_size = int(plane.line_size)
@@ -1085,7 +1105,7 @@ class UnifiedReceiverWindow:
     def _build_controls_cache(self) -> None:
         p = self.palette
         panel_w = min(560, max(496, self.window.width - 24))
-        panel_h = 338
+        panel_h = 364
         x = 12
         top = self.window.height - 12
         y = top - panel_h
@@ -1131,10 +1151,11 @@ class UnifiedReceiverWindow:
         self._add_label("obs_metrics", "", x + 16, top - 282, 8, color=p["muted"])
         self._add_label(
             "help",
-            "ECO ogranicza tylko podgląd; F8 zapisuje diagnostykę.",
-            x + 16, top - 321, 8, color=p["muted"]
+            "ECO: podgląd do 960 px / 30 FPS. F8: diagnostyka.",
+            x + 16, top - 348, 8, color=p["muted"]
         )
         self._add_label("delay", "", x + 16, top - 302, 8, color=p["muted"])
+        self._add_label("performance", "", x + 16, top - 325, 8, color=p["muted"])
 
     def _build_compact_cache(self) -> None:
         p = self.palette
@@ -1178,6 +1199,9 @@ class UnifiedReceiverWindow:
         if self.ui_labels.get("delay") is not None:
             relative = "—" if stats.relative_delay_ms is None else f"{stats.relative_delay_ms:.0f} ms"
             self.ui_labels["delay"].text = f"Przyrost: {relative} | {stats.decoder_backend} | wątki: {stats.decoder_threads or '-'} | lag: {stats.latency_recoveries}/3 | zacięcia: {stats.stall_recoveries}"
+        if self.ui_labels.get("performance") is not None:
+            self.ui_labels["performance"].text = (f"Wejście: {stats.input_video_mbps:.1f} Mbps | dekod.: {stats.decode_ms_per_frame:.1f} ms/kl. "
+                                                   f"| zajętość: {stats.decode_busy_percent:.0f}% (czas, nie CPU)")
         obs_state = "WŁ." if self.obs_audio_bridge.enabled else "WYŁ."
         bridge = self.obs_audio_bridge.stats
         video = self.obs_video_bridge.snapshot_stats()
@@ -1222,6 +1246,9 @@ class UnifiedReceiverWindow:
                 self._ui_dirty = True
             elif name == "preview":
                 self.preview_enabled = not self.preview_enabled
+                if not self.preview_enabled:
+                    self._preview_texture = None
+                    self.texture = None
                 self.display_fps = 0.0
                 self._frame_count = 0
                 self._fps_started = time.perf_counter()
@@ -1309,12 +1336,14 @@ class UnifiedReceiverWindow:
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         report = {
             "schema": 1,
-            "version": "0.6.18",
+            "version": "0.6.20",
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,
-                        "upload_ms": self.upload_ms, "overwritten": self.overwritten},
+                        "upload_ms": self.upload_ms, "overwritten": self.overwritten,
+                        "texture_width": self.texture_w if self.texture is not None else 0,
+                        "texture_height": self.texture_h if self.texture is not None else 0},
             "requested": {"gpu": self.hardware_decode, "cpu_threads": self.decoder_threads,
                           "antylag": self.latency_recovery_enabled},
         }
