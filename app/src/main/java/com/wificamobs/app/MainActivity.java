@@ -95,6 +95,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Spinner bitrateSpinner;
     private Switch micSwitch;
     private Switch dimScreenSwitch;
+    private Button blackScreenButton;
+    private View blackScreenOverlay;
+    private boolean blackScreenActive;
+    private int savedSystemUiFlags;
+    private int savedStatusBarColor;
+    private int savedNavigationBarColor;
     private Switch fixed60Switch;
     private Switch manualExposureSwitch;
     private Switch adaptiveExposureSwitch;
@@ -163,6 +169,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             int target = thermalPolicy == null ? networkTargetMbps : thermalPolicy.sample(thermalLevel, networkTargetMbps);
             if (target == 0) {
                 thermalStopped = true;
+                exitBlackScreen(false);
                 stopStreaming();
                 status("Temperatura krytyczna: kamera zatrzymana. Poczekaj na schłodzenie i uruchom ręcznie.");
                 return;
@@ -419,6 +426,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         bitrateSpinner = findViewById(R.id.bitrateSpinner);
         micSwitch = findViewById(R.id.micSwitch);
         dimScreenSwitch = findViewById(R.id.dimScreenSwitch);
+        blackScreenButton = findViewById(R.id.blackScreenButton);
+        blackScreenOverlay = findViewById(R.id.blackScreenOverlay);
         fixed60Switch = findViewById(R.id.fixed60Switch);
         manualExposureSwitch = findViewById(R.id.manualExposureSwitch);
         adaptiveExposureSwitch = findViewById(R.id.adaptiveExposureSwitch);
@@ -567,6 +576,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("sensor", highSpeedSource == null ? "" : highSpeedSource.getSensorTelemetry());
             report.put("mode", highSpeedSource == null ? "" : highSpeedSource.getModeStatus());
             report.put("background", foregroundToken != null);
+            report.put("black_screen", blackScreenActive);
             report.put("local_preview_requested", !noPreviewSwitch.isChecked() && foregroundToken == null);
             ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cb == null) return;
@@ -793,6 +803,27 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
         highSpeedTestButton.setOnClickListener(v -> runHighSpeedProbe());
         dimScreenSwitch.setOnCheckedChangeListener((button, checked) -> applyScreenDim());
+        blackScreenButton.setOnClickListener(v -> {
+            if (highSpeedProbeRunning || foregroundPending) return;
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Czarny ekran AMOLED")
+                    .setMessage("Ekran pozostanie aktywny, ale aplikacja wyświetli czerń. Transmisja nie zostanie zatrzymana. Podwójne dotknięcie lub Wstecz przywróci interfejs. Systemowe wskaźniki prywatności nadal mogą być widoczne.")
+                    .setNegativeButton("Anuluj", null)
+                    .setPositiveButton("Włącz", (dialog, which) -> enterBlackScreen())
+                    .show();
+        });
+        blackScreenOverlay.setOnClickListener(v -> exitBlackScreen(true));
+        android.view.GestureDetector detector = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                blackScreenOverlay.performClick();
+                return true;
+            }
+        });
+        blackScreenOverlay.setOnTouchListener((v, event) -> {
+            detector.onTouchEvent(event);
+            return true;
+        });
         manualExposureSwitch.setOnCheckedChangeListener((button, checked) -> updateExposureControls(isStreamingNow()));
 
         cameraSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -1772,7 +1803,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startPreviewSafely() {
-        if (activityDestroyed || thermalStopped || highSpeedProbeRunning || foregroundPending || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
+        if (blackScreenActive || activityDestroyed || thermalStopped || highSpeedProbeRunning || foregroundPending || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
         try {
             if (selectedCameraId != null) rtspCamera.startPreview(selectedCameraId);
             else rtspCamera.startPreview();
@@ -1973,6 +2004,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             activeBitrateMbps = requestedBitrateMbps = networkTargetMbps = 0;
             streamStartedAt = 0;
             audioWasPrepared = false;
+            exitBlackScreen(false);
             status("Nie udało się uruchomić 30 FPS: " + safeMessage(e));
             streamButton.setText("URUCHOM KAMERĘ");
             setStreamingUi(false);
@@ -2075,6 +2107,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             activeBitrateMbps = requestedBitrateMbps = networkTargetMbps = 0;
             streamStartedAt = 0;
             audioWasPrepared = false;
+            exitBlackScreen(false);
             status("Nie udało się uruchomić " + outputFps + " FPS High-Speed: " + safeMessage(e));
             streamButton.setText("URUCHOM KAMERĘ");
             setStreamingUi(false);
@@ -2156,8 +2189,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         dimScreenSwitch.setEnabled(streaming);
         if (!streaming) dimScreenSwitch.setChecked(false);
         applyScreenDim();
-        if (streaming && foregroundToken != null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        updateKeepScreenOn();
         thermalHandler.removeCallbacks(thermalTick);
         thermalPolicy = streaming && Build.VERSION.SDK_INT >= 29 && thermalProtectionSwitch.isChecked() ? new ThermalPolicy() : null;
         congestionPolicy = streaming && autoBitrateSwitch.isChecked() ? new CongestionPolicy() : null;
@@ -2193,9 +2225,54 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 + (thermalAction.isEmpty() ? "" : " | " + thermalAction);
     }
 
+    private void updateKeepScreenOn() {
+        if (!blackScreenActive && isStreamingNow() && foregroundToken != null) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    private void enterBlackScreen() {
+        if (!activityResumed || activityDestroyed || blackScreenActive || highSpeedProbeRunning || foregroundPending) return;
+        View decor = getWindow().getDecorView();
+        savedSystemUiFlags = decor.getSystemUiVisibility();
+        savedStatusBarColor = getWindow().getStatusBarColor();
+        savedNavigationBarColor = getWindow().getNavigationBarColor();
+        blackScreenActive = true;
+        // This is a local display layer, never part of the encoded camera image.
+        blackScreenOverlay.setVisibility(View.VISIBLE);
+        blackScreenOverlay.bringToFront();
+        blackScreenOverlay.requestFocus();
+        getWindow().setStatusBarColor(android.graphics.Color.BLACK);
+        getWindow().setNavigationBarColor(android.graphics.Color.BLACK);
+        decor.setSystemUiVisibility(savedSystemUiFlags
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        updateKeepScreenOn();
+        applyScreenDim();
+        // Avoid an unnecessary idle camera session. Do not touch an active stream's surface.
+        if (!isStreamingNow() && rtspCamera != null) {
+            try { if (rtspCamera.isOnPreview()) rtspCamera.stopPreview(); } catch (Exception ignored) { }
+        }
+    }
+
+    private void exitBlackScreen(boolean restorePreview) {
+        if (!blackScreenActive) return;
+        blackScreenActive = false;
+        blackScreenOverlay.setVisibility(View.GONE);
+        getWindow().getDecorView().setSystemUiVisibility(savedSystemUiFlags);
+        getWindow().setStatusBarColor(savedStatusBarColor);
+        getWindow().setNavigationBarColor(savedNavigationBarColor);
+        updateKeepScreenOn();
+        applyScreenDim();
+        if (restorePreview && activityResumed && !isStreamingNow()) startPreviewSafely();
+    }
+
     private void applyScreenDim() {
         WindowManager.LayoutParams params = getWindow().getAttributes();
-        float brightness = dimScreenSwitch != null && dimScreenSwitch.isChecked() && isStreamingNow()
+        float brightness = blackScreenActive || (dimScreenSwitch != null && dimScreenSwitch.isChecked() && isStreamingNow())
                 ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         if (params.screenBrightness != brightness) {
             params.screenBrightness = brightness;
@@ -2495,6 +2572,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     @Override
     public void onBackPressed() {
+        if (blackScreenActive) { exitBlackScreen(true); return; }
         long now = android.os.SystemClock.elapsedRealtime();
         if (controlsVisible) {
             // First back gesture while the sheet is open only minimizes the sheet.
@@ -2522,6 +2600,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     @Override
     protected void onPause() {
         activityResumed = false;
+        exitBlackScreen(false);
         super.onPause();
     }
 
@@ -2580,6 +2659,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     @Override
     public void onConnectionFailed(String reason) {
         runOnUiThread(() -> {
+            exitBlackScreen(false);
             statusText.setText("Błąd RTSP: " + reason);
             if (usingStreamBase) cleanupHighSpeedStream();
             else if (rtspCamera != null && rtspCamera.isStreaming()) {

@@ -47,3 +47,8 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 ## Stanowisko USB
 - Zgoda sterowania ADB wyłączona domyślnie: START musi zostać odrzucony. Po włączeniu sprawdzić START na odblokowanym ekranie oraz STOP przy wygaszonym ekranie. Zablokowany telefon nie powinien rozpoczynać nowej transmisji.
 - Włączyć automatyczne USB i opcjonalny start z Windowsem, zamknąć PC i otworzyć ponownie, odpiąć i podpiąć kabel, sprawdzić czy telefon nie został ponownie uruchomiony. Ręczny STOP odbiornika nie może automatycznie wznowić połączenia w tej sesji.
+
+## AMOLED
+- Wejdź w czarny ekran bez transmisji i podczas transmisji; sprawdź czerń, podwójne dotknięcie, Wstecz, powrót po opuszczeniu aplikacji.
+- Przy aktywnym czarnym ekranie wykonaj STOP z PC, odczekaj dłużej niż limit wygaszania, wykonaj START z PC. Sprawdź obraz i zachowanie kadru. Nie pomijaj systemowych wskaźników prywatności.
+- Sprawdź, czy czarny ekran nie zmienia obrazu wyjściowego i czy podgląd po powrocie działa. Nie doprowadzaj celowo do przegrzania.

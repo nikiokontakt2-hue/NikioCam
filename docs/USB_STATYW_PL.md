@@ -8,3 +8,6 @@
 7. USB nie oznacza zerowego opóźnienia. Porównaj realny obraz zegara, 20 Mb/s vs 30/60; nie utożsamiaj przyrostu PTS z opóźnieniem end-to-end.
 
 8. W zakładce USB można osobno włączyć „Start z Windowsem” (tylko EXE) oraz automatyczne USB przy starcie. Autostart otwiera widoczny program po zalogowaniu użytkownika, nie uruchamia sam aparatu telefonu. Przycisk „Uruchom i połącz” wysyła jawny START i po potwierdzeniu automatycznie rozpoczyna odbiór USB, jeśli odbiornik był bezczynny.
+
+## v0.6.34 — czarny ekran AMOLED
+W aplikacji telefonu wybierz CZARNY EKRAN AMOLED i potwierdź. Ekran aplikacji będzie czarny, telefon pozostanie aktywny i odblokowany; system może nadal pokazywać własne wskaźniki prywatności. Podwójne dotknięcie lub Wstecz przywraca interfejs. Tryb działa także po STOP z komputera; nie włącza ponownie aparatu samoczynnie. Zdalny START działa na dotychczasowych zasadach. Nie jest to sprzętowe wyłączenie ekranu. Dla oszczędności GPU wybierz też wyłączenie podglądu przed START. Po opuszczeniu aplikacji czarny tryb kończy się. Wymaga testu na telefonie. Wystarczy aktualizacja APK, odbiornik 0.6.33 pozostaje zgodny.
