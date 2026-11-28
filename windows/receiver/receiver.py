@@ -42,11 +42,13 @@ from instance_guard import InstanceGuard
 from virtual_camera import VirtualCameraBridge
 from virtual_policy import MODES, PROFILES
 from ui_policy import MIN_WIDTH, MIN_HEIGHT, SIDEBAR, TABS, preview_bounds, connection_state, display_address, clean_address
+from messages_pl import transport_error
+from usb_transport import UsbSetupError
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.29"
+APP_VERSION = "0.6.30"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -302,7 +304,9 @@ class ReceiverWorker(threading.Thread):
             try:
                 if self.config.auto_usb and self.config.normalized_url == USB_URL:
                     self.emit("status", "Przygotowywanie USB (ADB)…")
+                    self.failure_stage = "usb"
                     prepare_usb()
+                    self.failure_stage = "transport"
                 if self.stop_event.is_set():
                     break
                 self._receive_once()
@@ -330,7 +334,8 @@ class ReceiverWorker(threading.Thread):
                     self.stats.gpu_fallbacks += 1
                     self.emit("status", "Błąd dekodera GPU; ponawiam przez CPU.")
                 # Exception text may contain the full RTSP URL or ADB serial.
-                self.emit("status", f"Ponowne łączenie RTSP… {type(exc).__name__} ({self.failure_stage})")
+                message = str(exc) if isinstance(exc, UsbSetupError) else transport_error(exc, self.failure_stage)
+                self.emit("status", message)
             finally:
                 # Drop retained decoded surfaces before destroying the hardware decoder.
                 self.slot.clear()
@@ -349,6 +354,8 @@ class ReceiverWorker(threading.Thread):
                 self.stats.session_first_frame_ms = None
                 self.stats.audio_codec = "-"
                 self.stats.audio_rate = self.stats.audio_channels = 0
+                self.stats.width = self.stats.height = 0
+                self.stats.codec = "-"
                 self.stats.decode_fps = 0.0
                 self.stats.input_video_mbps = 0.0
                 self.stats.decode_ms_per_frame = 0.0
@@ -577,7 +584,6 @@ class UnifiedReceiverWindow:
         self.active_tab = "connection"
         self.editing_url = False
         self.address_before_edit = self.url_text
-        self.hovered = None
         self.status_text = "Gotowy do połączenia"
         self.hitboxes: dict[str, tuple[int, int, int, int]] = {}
 
@@ -723,7 +729,7 @@ class UnifiedReceiverWindow:
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error
         if audio_error and audio_error != self._last_audio_error:
             self._last_audio_error = audio_error
-            self.status_text = "Dźwięk: " + audio_error[:100]
+            self.status_text = "Błąd dźwięku. Sprawdź urządzenie odtwarzania."
             self._ui_dirty = True
             ui_changed = True
 
@@ -1146,7 +1152,7 @@ class UnifiedReceiverWindow:
         tex.blit(x, y, width=draw_w, height=draw_h)
 
     def _add_rect(self, name: str, x: int, y: int, w: int, h: int, color, alpha: int = 255):
-        rect = pyglet.shapes.Rectangle(x, y, w, h, color=color, batch=self.ui_batch, group=self.ui_background)
+        rect = pyglet.shapes.Rectangle(x, y, w, h, color=color, batch=self.ui_batch, group=self.ui_base if name == "panel" else self.ui_background)
         rect.opacity = alpha
         self.ui_rects[name] = rect
         self.ui_objects.append(rect)
@@ -1190,8 +1196,9 @@ class UnifiedReceiverWindow:
             except Exception:
                 pass
         self.ui_batch = pyglet.graphics.Batch()
-        self.ui_background = pyglet.graphics.Group(order=0)
-        self.ui_foreground = pyglet.graphics.Group(order=1)
+        self.ui_base = pyglet.graphics.Group(order=0)
+        self.ui_background = pyglet.graphics.Group(order=1)
+        self.ui_foreground = pyglet.graphics.Group(order=2)
         self.ui_objects = []
         self.ui_labels = {}
         self.ui_rects = {}
@@ -1228,7 +1235,7 @@ class UnifiedReceiverWindow:
             self.hitboxes["url"] = (x, top - 232, w, 34)
             self._add_label("url", "", x + 9, top - 215, 10)
             self._add_button("connect", x, top - 275, 190, 35,
-                "Rozłącz" if connected else "Połącz przez sieć", accent=not connected, danger=connected)
+                "Rozłącz" if connected else "Połącz", accent=not connected, danger=connected)
             self._add_button("usb", x + 198, top - 275, 190, 35, "Połącz przez USB")
             self._add_label("output_label", "WYJŚCIE OBRAZU", x, top - 298, 9, color=p["muted"], emphasis=True)
             output = {"bridge": "Mostek OBS", "obs": "OBS Virtual Camera", "unitycapture": "Unity Capture"}[self.video_output]
@@ -1315,7 +1322,7 @@ class UnifiedReceiverWindow:
         put("recovery", f"Wznowienia: {s.reconnects}  •  zacięcia: {s.stall_recoveries}  •  antylag: {s.latency_recoveries}")
         info = self.obs_video_bridge.endpoint
         if video.last_error:
-            info = "Błąd wyjścia: " + video.last_error
+            info = video.last_error if self.video_output != "bridge" else "Błąd mostka OBS. Sprawdź połączenie."
         elif self.video_output != "bridge":
             info += " • " + ("nadaje" if video.publish_fps > 0 else "oczekuje")
         put("camera_status", info[:58])
@@ -1553,7 +1560,7 @@ class UnifiedReceiverWindow:
             self.start_receiver()
 
     def start_receiver(self) -> None:
-        if self.closing or (self.worker and self.worker.is_alive()):
+        if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
             return
         self.stopping_worker = False
         self.auto_usb = self.url_text.strip() == USB_URL and self.auto_usb
@@ -1569,9 +1576,7 @@ class UnifiedReceiverWindow:
         self.events = queue.Queue(maxsize=100)
         self.last_seq = 0
         self._last_preview_at = 0.0
-        self.texture = None
-        self._preview_texture = None
-        self.display_fps = 0.0
+        self._clear_preview()
         self._frame_count = 0
         self._fps_started = time.perf_counter()
         self.last_stats = RuntimeStats()

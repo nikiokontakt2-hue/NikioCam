@@ -5,6 +5,11 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from messages_pl import usb_error
+
+
+class UsbSetupError(RuntimeError):
+    pass
 
 USB_URL = "rtsp://127.0.0.1:18554/"
 LOCAL = "tcp:18554"
@@ -25,15 +30,20 @@ def find_adb() -> str:
         p = Path(local) / "Android" / "Sdk" / "platform-tools" / "adb.exe"
         if p.is_file():
             return str(p)
-    raise RuntimeError("Brak ADB. Zainstaluj Android SDK Platform-Tools.")
+    raise UsbSetupError("Brak ADB. Zainstaluj Android SDK Platform-Tools.")
 
 
 def _run(adb: str, *args: str) -> str:
-    result = subprocess.run([adb, *args], capture_output=True, text=True,
-                            encoding="utf-8", errors="replace", timeout=5,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        result = subprocess.run([adb, *args], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=5,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        raise UsbSetupError("ADB nie odpowiada. Podłącz telefon ponownie.") from None
+    except OSError:
+        raise UsbSetupError("Nie można uruchomić ADB.") from None
     if result.returncode:
-        raise RuntimeError((result.stderr or result.stdout).strip() or "Błąd ADB")
+        raise UsbSetupError(usb_error(result.stderr or result.stdout))
     return result.stdout.strip()
 
 
@@ -43,13 +53,13 @@ def prepare_usb(run=None) -> str:
         run = lambda *args: _run(adb, *args)
     serial = run("-d", "get-serialno").strip()
     if not serial or serial == "unknown":
-        raise RuntimeError("Podłącz jeden telefon USB i zezwól na debugowanie.")
+        raise UsbSetupError("Podłącz jeden telefon USB i zezwól na debugowanie.")
     rows = [line.split() for line in run("forward", "--list").splitlines()]
     for row in rows:
         if len(row) != 3 or row[1] != LOCAL:
             continue
         if row == [serial, LOCAL, REMOTE]:
             return serial
-        raise RuntimeError("Port USB 18554 jest już używany przez inne przekierowanie.")
+        raise UsbSetupError("Port USB 18554 jest już używany przez inne przekierowanie.")
     run("-s", serial, "forward", "--no-rebind", LOCAL, REMOTE)
     return serial

@@ -7,6 +7,7 @@ import time
 
 from video_bridge import ObsVideoBridge
 from virtual_policy import FramePacer, fit_even
+from messages_pl import camera_error
 
 
 class VirtualCameraBridge(ObsVideoBridge):
@@ -66,7 +67,10 @@ class VirtualCameraBridge(ObsVideoBridge):
         import numpy as np
         dw, dh = self.width, self.height
         x, y, w, h = fit_even(frame.width, frame.height, dw, dh)
-        yuv = frame.reformat(width=w, height=h, format="yuv420p")
+        if (w, h) == (frame.width, frame.height) and getattr(getattr(frame, "format", None), "name", "") == "yuv420p":
+            yuv = frame
+        else:
+            yuv = frame.reformat(width=w, height=h, format="yuv420p")
         geometry = (x, y, w, h)
         if self._canvas is None or self._geometry != geometry:
             self._canvas = np.empty(dw * dh * 3 // 2, dtype=np.uint8)
@@ -98,7 +102,10 @@ class VirtualCameraBridge(ObsVideoBridge):
             self._release_device()
             self._retry_at = now + 5.0
             with self._lock:
-                self.stats.last_error = str(exc)[:200]
+                self.stats.last_error = camera_error(exc)
+                self._last_publish_at = 0.0
+                self._window_frames = 0
+                self._window_started = time.monotonic()
                 self.stats.frames_dropped += 1
                 self.stats.publish_fps = 0.0
             return

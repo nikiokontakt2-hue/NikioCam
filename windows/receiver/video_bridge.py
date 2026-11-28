@@ -227,7 +227,7 @@ class ObsVideoBridge:
                 self._shm = shared_memory.SharedMemory(name=SHM_NAME, create=False)
                 if self._shm.size < TOTAL_SIZE:
                     raise RuntimeError(
-                        f"Shared memory {SHM_NAME} pequena demais ({self._shm.size} < {TOTAL_SIZE})"
+                        f"Pamięć współdzielona {SHM_NAME} jest za mała ({self._shm.size} < {TOTAL_SIZE})"
                     )
 
         buf = self._shm.buf
@@ -522,14 +522,14 @@ class ObsVideoBridge:
         source_w = int(yuv.width)
         source_h = int(yuv.height)
         if source_w <= 0 or source_h <= 0 or source_w > MAX_WIDTH or source_h > MAX_HEIGHT:
-            raise ValueError(f"resolução fora do bridge: {source_w}x{source_h}")
+            raise ValueError(f"Rozdzielczość poza zakresem mostka: {source_w}x{source_h}")
 
         crop_x, crop_y, width, height = self._visible_geometry(yuv, source_w, source_h)
         cw = (width + 1) // 2
         ch = (height + 1) // 2
         payload_bytes = width * height + 2 * cw * ch
         if payload_bytes > MAX_PAYLOAD:
-            raise ValueError(f"frame I420 grande demais: {payload_bytes} bytes")
+            raise ValueError(f"Za duża klatka I420: {payload_bytes} bytes")
         return (
             yuv,
             crop_x,

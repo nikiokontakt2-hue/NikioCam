@@ -13,11 +13,11 @@ function Find-Python {
     }
     $python = Get-Command python -ErrorAction SilentlyContinue
     if ($python) { return @("python") }
-    throw "Python não encontrado. Instale Python 3.12 ou 3.13 e execute novamente."
+    throw "Nie znaleziono Pythona. Zainstaluj Python 3.12 lub 3.13 i ponow."
 }
 
 $launcher = Find-Python
-Write-Host "Criando ambiente virtual..."
+Write-Host "Tworzenie srodowiska lokalnego..."
 if ($launcher.Count -eq 2) {
     & $launcher[0] $launcher[1] -m venv .venv
 } else {
@@ -32,4 +32,4 @@ if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zaktualizowac pip." }
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
 
 Write-Host ""
-Write-Host "OK. Agora execute run_receiver.bat" -ForegroundColor Green
+Write-Host "Gotowe. Uruchom run_receiver.bat" -ForegroundColor Green

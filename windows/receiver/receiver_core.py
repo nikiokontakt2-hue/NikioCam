@@ -24,11 +24,21 @@ class ReceiverConfig:
 
     def validate(self) -> None:
         url = self.normalized_url
-        parsed = urlparse(url)
-        if parsed.scheme.lower() != "rtsp" or not parsed.hostname:
+        if len(url) > 2048 or any(c.isspace() or ord(c) < 32 for c in url) or "://" in url[7:]:
+            raise ValueError("Nieprawidłowy adres RTSP.")
+        try:
+            parsed = urlparse(url)
+            hostname = parsed.hostname
+        except ValueError:
+            raise ValueError("Nieprawidłowy adres RTSP.") from None
+        if parsed.scheme.lower() != "rtsp" or not hostname:
             raise ValueError("Nieprawidłowy adres RTSP. Przykład: rtsp://192.168.0.5:8554/")
-        if parsed.port is not None and not 1 <= parsed.port <= 65535:
-            raise ValueError("Nieprawidłowy port RTSP")
+        try:
+            port = parsed.port
+        except ValueError:
+            raise ValueError("Nieprawidłowy port RTSP.") from None
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError("Nieprawidłowy port RTSP.")
 
     @property
     def ffmpeg_options(self) -> dict[str, str]:

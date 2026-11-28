@@ -78,6 +78,6 @@ class VirtualCameraTests(unittest.TestCase):
             bridge._publish_frame(FakeFrame())
             self.assertEqual(len(calls), 1)
             self.assertEqual(bridge.snapshot_stats().frames_published, 0)
-            self.assertIn("Driver missing", bridge.snapshot_stats().last_error)
+            self.assertIn("Nie znaleziono sterownika", bridge.snapshot_stats().last_error)
         finally:
             bridge.close()

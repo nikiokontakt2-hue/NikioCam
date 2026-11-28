@@ -3,7 +3,7 @@ Set-Location $PSScriptRoot
 
 $pythonExe = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $pythonExe)) {
-    throw "Execute setup_windows.ps1 antes."
+    throw "Najpierw uruchom setup_windows.ps1."
 }
 
 $iconIco = Join-Path $PSScriptRoot "assets\CamDroid.ico"
@@ -13,11 +13,11 @@ $windowIcon32 = Join-Path $PSScriptRoot "assets\CamDroid-32.png"
 $windowIcon48 = Join-Path $PSScriptRoot "assets\CamDroid-48.png"
 $windowIcon64 = Join-Path $PSScriptRoot "assets\CamDroid-64.png"
 
-if (-not (Test-Path $iconIco)) { throw "Icone Windows nao encontrado: $iconIco" }
+if (-not (Test-Path $iconIco)) { throw "Nie znaleziono ikony Windows: $iconIco" }
 foreach ($runtimeIcon in @($windowIcon16, $windowIcon32, $windowIcon48, $windowIcon64)) {
-    if (-not (Test-Path $runtimeIcon)) { throw "Icone runtime nao encontrado: $runtimeIcon" }
+    if (-not (Test-Path $runtimeIcon)) { throw "Nie znaleziono ikony aplikacji: $runtimeIcon" }
 }
-if (-not (Test-Path $versionInfo)) { throw "Version info nao encontrado: $versionInfo" }
+if (-not (Test-Path $versionInfo)) { throw "Nie znaleziono metadanych wersji: $versionInfo" }
 
 # Never remove the current EXE before the replacement has passed its smoke test.
 $Dist = Join-Path $PSScriptRoot "dist"
@@ -61,7 +61,7 @@ $pyInstallerArgs = @(
 
 & $pythonExe @pyInstallerArgs
 if ($LASTEXITCODE -ne 0) {
-    throw "Build do CamDroid Host falhou (exit code $LASTEXITCODE)."
+    throw "Nie udalo sie zbudowac NikioCam (kod $LASTEXITCODE)."
 }
 
 # Test the actual packaged process before replacing the previous working EXE.

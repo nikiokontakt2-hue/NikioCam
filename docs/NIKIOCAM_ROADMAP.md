@@ -115,3 +115,6 @@ Executed four isolated virtual_policy tests in Python, 4/4 PASS. Exact Git blobs
 
 ## v0.6.29 — Polish desktop dashboard
 Three-tab Polish sidebar (connection, settings, diagnostics), separate unobscured preview, stable window on rotation, visible connection state, dark/light palettes, explicit diagnostic actions, bounded address input and masked RTSP credentials outside edit mode. Reuse cached graphics, explicit layer ordering, delete retired graphics, skip unchanged label updates. Larger minimum window 780×540. No Android capture changes. GUI/Windows build validation pending.
+
+## v0.6.30 — Polish troubleshooting and portrait webcams
+Polish known USB/RTSP/driver error categories, avoid raw driver messages and serials, Polish Windows setup/build scripts and resource locale, validation of invalid URL/ports, extra portrait profiles 1080×1920/720×1280 30/60. Avoid needless reformat on already-matching I420. Separate UI background layer, stale codec/size clearing and guard STOP/START race. Added tests for error translation, UI layout and URL variants. Windows/driver tests still required.

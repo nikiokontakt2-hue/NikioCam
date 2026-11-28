@@ -17,6 +17,14 @@ class ReceiverCoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ReceiverConfig("rtsp://").validate()
 
+    def test_invalid_address_variants(self):
+        for url in ("https://example.com", "rtsp://[bad", "rtsp://host:99999",
+                    "rtsp://host:no", "rtsp://host:0", "rtsp://some host", "x" * 2050):
+            with self.subTest(url=url[:40]):
+                with self.assertRaisesRegex(ValueError, "Nieprawidłowy"):
+                    ReceiverConfig(url).validate()
+        ReceiverConfig("rtsp://[::1]:8554/").validate()
+
     def test_relative_delay_tracks_growth_and_recovery(self):
         delay = RelativeDelay()
         self.assertEqual(delay.observe(0.0, 10.0), 0.0)

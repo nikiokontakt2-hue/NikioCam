@@ -1,6 +1,7 @@
 """Virtual camera format policy, independent of Windows drivers."""
 MODES = ("bridge", "obs", "unitycapture")
-PROFILES = ((1920, 1080, 60), (1920, 1080, 30), (1280, 720, 60), (1280, 720, 30))
+PROFILES = ((1920, 1080, 60), (1920, 1080, 30), (1280, 720, 60), (1280, 720, 30),
+            (1080, 1920, 60), (1080, 1920, 30), (720, 1280, 60), (720, 1280, 30))
 
 
 def fit_even(sw, sh, dw, dh):
