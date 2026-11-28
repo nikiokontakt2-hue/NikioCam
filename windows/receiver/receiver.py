@@ -659,6 +659,9 @@ class UnifiedReceiverWindow:
         if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
             self.status_text = "Rozłącz odbiornik przed zmianą wyjścia obrazu."
             return
+        if profile_only and self.video_output == "bridge":
+            self.status_text = "Najpierw wybierz kamerę Windows jako wyjście."
+            return
         if not self.obs_video_bridge.close(wait=0.1):
             self.status_text = "Poprzednie wyjście jeszcze się zamyka. Ponów."
             return
@@ -1247,13 +1250,13 @@ class UnifiedReceiverWindow:
         output = {"bridge": "Mostek OBS", "obs": "Kamera OBS", "unitycapture": "Kamera Unity"}[self.video_output]
         w, h, fps = PROFILES[self.virtual_profile]
         self._add_button("video_output", x + 16, top - 255, 230, 30, "Wyjście: " + output)
-        self._add_button("virtual_profile", x + 256, top - 255, 230, 30, f"Kamera: {w}×{h}/{fps}")
+        self._add_button("virtual_profile", x + 256, top - 255, 230, 30, f"Kamera: {w}×{h}/{fps}" if self.video_output != "bridge" else "Profil kamery (nieaktywny)")
         self._add_label("status", "", x + 16, top - 281, 9, emphasis=True)
         self._add_label("metrics", "", x + 16, top - 302, 8, color=p["muted"])
         self._add_label("obs_metrics", "", x + 16, top - 322, 8, color=p["muted"])
         self._add_label(
             "help",
-            "ECO: podgląd do 960 px / 30 FPS. F8: diagnostyka.",
+            "F8: diagnostyka | F9: pomoc kamery Windows | ECO: 960 px/30 FPS",
             x + 16, top - 400, 8, color=p["muted"]
         )
         self._add_label("delay", "", x + 16, top - 342, 8, color=p["muted"])
@@ -1316,6 +1319,8 @@ class UnifiedReceiverWindow:
             info = self.obs_video_bridge.endpoint
             if video.last_error:
                 info = "Błąd wyjścia: " + video.last_error
+            elif self.video_output != "bridge":
+                info += " | " + ("nadaje" if video.publish_fps > 0 else "oczekuje na obraz")
             self.ui_labels["camera_status"].text = info[:100]
         if self.ui_labels.get("obs_metrics") is not None:
             self.ui_labels["obs_metrics"].text = obs_metrics[:115]
@@ -1414,6 +1419,11 @@ class UnifiedReceiverWindow:
             if key is not None and symbol == key.F8:
                 self.export_diagnostics()
                 return
+            if key is not None and symbol == key.F9:
+                if sys.platform == "win32":
+                    import ctypes
+                    ctypes.windll.user32.MessageBoxW(None, "Rozłącz odbiornik, wybierz Kamera OBS lub Unity, ustaw profil i połącz USB. W OBS dodaj Urządzenie do przechwytywania wideo. Kamera OBS wymaga sterownika OBS Virtual Camera; nie uruchamiaj jednocześnie wyjścia Virtual Camera w OBS. Unity wymaga osobnego sterownika. Kamera przesyła tylko obraz.", APP_TITLE, 0x40)
+                return
             if key is not None and symbol == key.F1:
                 self.controls_visible = not self.controls_visible
                 self._ui_dirty = True
@@ -1445,10 +1455,13 @@ class UnifiedReceiverWindow:
         stats = dict(vars(self.last_stats))
         last_frame = stats.pop("last_frame_at", 0)
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
+        output_stats = self.obs_video_bridge.snapshot_stats()
         report = {
             "schema": 1,
-            "version": "0.6.27",
-            "video_output": {"mode": self.video_output, "profile": list(PROFILES[self.virtual_profile])},
+            "version": "0.6.28",
+            "video_output": {"mode": self.video_output, "profile": list(PROFILES[self.virtual_profile]),
+                             "published": output_stats.frames_published, "skipped": output_stats.frames_dropped,
+                             "fps": output_stats.publish_fps, "error": bool(output_stats.last_error)},
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
@@ -1528,6 +1541,9 @@ class UnifiedReceiverWindow:
         self.last_stats = RuntimeStats()
         self.audio_router.reset()
         if self.obs_video_bridge._closed:
+            if not self.obs_video_bridge.close(wait=0.0):
+                self.status_text = "Poprzednie wyjście jeszcze się zamyka. Spróbuj ponownie."
+                return
             self.obs_video_bridge = self._new_video_output()
         self.obs_video_bridge.reset()
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)

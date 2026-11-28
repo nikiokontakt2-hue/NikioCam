@@ -131,6 +131,6 @@ class VirtualCameraBridge(ObsVideoBridge):
                         break
                     if item is not None and item[0] == generation:
                         self._publish_frame(item[1])
-                item = None
+                    item = None
         finally:
             self._release_device()

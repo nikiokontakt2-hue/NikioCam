@@ -8,3 +8,6 @@
 7. Kamera przesyła obraz, nie tworzy mikrofonu Windows. Dotychczasowy mostek audio jest oddzielny.
 8. Po rozłączeniu nadajnik zwalnia urządzenie. Odbiornik pokazuje rzeczywiste wysłane FPS, nie gwarantuje 60 FPS przy 30 FPS z telefonu.
 9. Wersja testowa: zweryfikuj OBS, inne aplikacje, reconnect, portret, obciążenie i brak sterownika. Nazwa urządzenia nadal należy do sterownika; to nie jest własny podpisany sterownik NikioCam.
+
+## Aktualizacja samego Windows
+Zamknij odbiornik, pobierz aktualizację (`git pull`) i uruchom `Aktualizuj-i-zbuduj-Windows.bat`. Nie trzeba ponownie budować APK dla zmian 0.6.27–28. F9 pokazuje pomoc w aplikacji, F8 zapisuje diagnostykę.

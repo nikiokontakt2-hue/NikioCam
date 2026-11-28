@@ -1,4 +1,4 @@
-# NikioCam — v0.6.27-nikio
+# NikioCam — v0.6.28-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.27-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.28-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -106,3 +106,6 @@ The existing OBS plugin reopens quiet shared memory after three seconds, resets 
 
 ## v0.6.27 — Windows virtual webcam output
 Exclusive selectable output: native OBS shared memory (default), installed OBS Virtual Camera driver, or installed Unity Capture driver. pyvirtualcam 0.14.0 source verified: Windows supports both backends and I420; no OBS app required for producer. Fixed canvas profiles 1080p/720p 60/30, fit preserving aspect, no fake FPS, newest-frame only, paced upper bound, reusable I420 canvas, no RGB intermediate or native ring in webcam mode. Drivers not installed silently; actual device names depend on driver, not NikioCam. OBS virtual camera cannot be both input and output of OBS simultaneously; use Unity or native bridge for that. Video only; existing audio bridge separate. Device released on reset/stop on writer thread; errors retry after 5 s and are visible. No Android capture change. Windows build and real webcam validation pending.
+
+## v0.6.28 — Windows-only build and webcam verification
+Add output diagnostics, F9 help, mode-switch teardown guard and Windows-only update/build entry point. Add policy tests and simulated camera driver tests including padded planar frame conversion, aspect fit, queue teardown and error recovery; driver integration remains pending. Existing Android APK can be reused (no capture/protocol changes in 0.6.27–28).
