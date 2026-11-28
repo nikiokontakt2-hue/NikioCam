@@ -40,6 +40,7 @@ import com.pedro.common.VideoCodec;
 import com.pedro.encoder.input.video.CameraHelper;
 import com.pedro.encoder.utils.gl.AspectRatioMode;
 import com.pedro.encoder.input.sources.audio.MicrophoneSource;
+import com.pedro.encoder.input.sources.audio.NoAudioSource;
 import com.pedro.encoder.input.sources.video.Camera2Source;
 import com.pedro.encoder.input.video.CameraOpenException;
 import com.pedro.library.view.OpenGlView;
@@ -92,6 +93,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch micSwitch;
     private Switch dimScreenSwitch;
     private Switch fixed60Switch;
+    private Switch manualExposureSwitch;
+    private Switch noPreviewSwitch;
+    private Spinner isoSpinner;
+    private Spinner exposureSpinner;
+    private Spinner codecSpinner;
+    private static final int[] ISO_VALUES = {100, 200, 400, 800, 1600, 3200};
+    private static final long[] EXPOSURE_NS = {4_000_000L, 8_000_000L, 10_000_000L, 12_500_000L, 15_000_000L};
     private Spinner micDeviceSpinner;
     private TextView micDeviceStatusText;
     private Button streamButton;
@@ -186,6 +194,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         micSwitch = findViewById(R.id.micSwitch);
         dimScreenSwitch = findViewById(R.id.dimScreenSwitch);
         fixed60Switch = findViewById(R.id.fixed60Switch);
+        manualExposureSwitch = findViewById(R.id.manualExposureSwitch);
+        noPreviewSwitch = findViewById(R.id.noPreviewSwitch);
+        isoSpinner = findViewById(R.id.isoSpinner);
+        exposureSpinner = findViewById(R.id.exposureSpinner);
+        codecSpinner = findViewById(R.id.codecSpinner);
         micDeviceSpinner = findViewById(R.id.micDeviceSpinner);
         micDeviceStatusText = findViewById(R.id.micDeviceStatusText);
         streamButton = findViewById(R.id.streamButton);
@@ -200,7 +213,22 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             bitrateLabels[i] = BITRATE_MBPS[i] + " Mbps";
         }
         setSpinnerStrings(bitrateSpinner, bitrateLabels);
-        bitrateSpinner.setSelection(DEFAULT_BITRATE_INDEX);
+        android.content.SharedPreferences prefs = getSharedPreferences("nikio_stream", MODE_PRIVATE);
+        int savedBitrate = prefs.getInt("bitrate", 20);
+        int bitrateIndex = DEFAULT_BITRATE_INDEX;
+        for (int i = 0; i < BITRATE_MBPS.length; i++) if (BITRATE_MBPS[i] == savedBitrate) bitrateIndex = i;
+        bitrateSpinner.setSelection(bitrateIndex);
+        setSpinnerStrings(isoSpinner, new String[]{"ISO 100", "ISO 200", "ISO 400", "ISO 800", "ISO 1600", "ISO 3200"});
+        setSpinnerStrings(exposureSpinner, new String[]{"4 ms", "8 ms", "10 ms", "12,5 ms", "15 ms"});
+        setSpinnerStrings(codecSpinner, new String[]{"H.264 (zgodny)", "H.265 / HEVC (test)"});
+        isoSpinner.setSelection(Math.max(0, Math.min(ISO_VALUES.length - 1, prefs.getInt("iso_index", 3))));
+        exposureSpinner.setSelection(Math.max(0, Math.min(EXPOSURE_NS.length - 1, prefs.getInt("exposure_index", 4))));
+        codecSpinner.setSelection(prefs.getBoolean("hevc", false) ? 1 : 0);
+        fixed60Switch.setChecked(prefs.getBoolean("fixed60", false));
+        manualExposureSwitch.setChecked(prefs.getBoolean("manual", false));
+        noPreviewSwitch.setChecked(prefs.getBoolean("no_preview", false));
+        micSwitch.setChecked(prefs.getBoolean("mic", false));
+        updateExposureControls(false);
     }
 
     private void setControlsVisible(boolean visible) {
@@ -417,6 +445,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
         highSpeedTestButton.setOnClickListener(v -> runHighSpeedProbe());
         dimScreenSwitch.setOnCheckedChangeListener((button, checked) -> applyScreenDim());
+        manualExposureSwitch.setOnCheckedChangeListener((button, checked) -> updateExposureControls(isStreamingNow()));
 
         cameraSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -471,6 +500,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     if (usingStreamBase && highSpeedStream != null) highSpeedStream.setVideoBitrateOnFly(bitrateMbps * 1_000_000);
                     else rtspCamera.setVideoBitrateOnFly(bitrateMbps * 1_000_000);
                     activeBitrateMbps = bitrateMbps;
+                    getSharedPreferences("nikio_stream", MODE_PRIVATE).edit().putInt("bitrate", bitrateMbps).apply();
                     updateLiveControlsStatus();
                     status("Bitrate zmieniony na " + bitrateMbps + " Mbps bez rozłączania odbiornika.");
                 } catch (Exception e) {
@@ -840,6 +870,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (cameraOptions.isEmpty()) throw new IllegalStateException("Brak dostępnych aparatów");
 
         selectedCameraId = preferredBackId != null ? preferredBackId : cameraOptions.get(0).id;
+        String savedCamera = getSharedPreferences("nikio_stream", MODE_PRIVATE).getString("camera", selectedCameraId);
+        for (CameraOption option : cameraOptions) if (option.id.equals(savedCamera)) selectedCameraId = savedCamera;
         List<String> labels = new ArrayList<>();
         int selectedIndex = 0;
         for (int i = 0; i < cameraOptions.size(); i++) {
@@ -893,10 +925,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
         List<String> labels = new ArrayList<>();
         int defaultIndex = 0;
+        String savedResolution = getSharedPreferences("nikio_stream", MODE_PRIVATE).getString("resolution", "1920×1080");
         for (int i = 0; i < resolutionOptions.size(); i++) {
             ResolutionOption r = resolutionOptions.get(i);
             labels.add(r.width + " × " + r.height);
-            if (r.width == 1280 && r.height == 720) defaultIndex = i;
+            if (r.toString().equals(savedResolution)) defaultIndex = i;
         }
 
         ignoreResolutionSelection = true;
@@ -909,7 +942,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void refreshFpsOptions() {
         if (selectedCameraId == null) return;
-        int previous = selectedFpsOrDefault();
+        int previous = fpsOptions.isEmpty() ? getSharedPreferences("nikio_stream", MODE_PRIVATE).getInt("fps", 60) : selectedFpsOrDefault();
         ResolutionOption resolution = selectedResolutionOrNull();
         fpsOptions.clear();
         fpsOptions.add(30);
@@ -1392,7 +1425,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         int bitrate = bitrateMbps * 1_000_000;
         boolean wantsAudio = micSwitch.isChecked() && hasAudioPermission();
         AudioInputOption selectedAudioInput = selectedAudioInputOrAutomatic();
-        boolean explicitAudioDevice = selectedAudioInput != null && !selectedAudioInput.isAutomatic();
+        getSharedPreferences("nikio_stream", MODE_PRIVATE).edit()
+                .putString("camera", selectedCameraId).putString("resolution", resolution.toString())
+                .putInt("fps", fps).putInt("bitrate", bitrateMbps)
+                .putBoolean("fixed60", fixed60Switch.isChecked()).putBoolean("manual", manualExposureSwitch.isChecked())
+                .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
+                .putBoolean("hevc", codecSpinner.getSelectedItemPosition() == 1)
+                .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
 
         if (fps >= 60 && cameraSupportsHighSpeed(selectedCameraId, resolution)) {
             startHighSpeedStreaming(resolution, bitrateMbps, bitrate, wantsAudio, 60, selectedAudioInput);
@@ -1416,9 +1455,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 normalStreamSource.switchCamera();
             }
 
-            highSpeedMicSource = new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT);
-            highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, normalStreamSource, highSpeedMicSource);
-            highSpeedStream.setVideoCodec(VideoCodec.H264);
+            highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
+            highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, normalStreamSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
+            highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
             highSpeedStream.getStreamClient().setClientListener(this);
             highSpeedStream.getStreamClient().setLogs(false);
             highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> onMeasuredFps(fpsValue)));
@@ -1427,21 +1466,21 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             boolean videoPrepared = highSpeedStream.prepareVideo(
                     resolution.width, resolution.height, bitrate, 30, 1, rotation
             );
-            if (!videoPrepared) throw new IllegalStateException("Koder H.264 odrzucił 30 FPS");
+            if (!videoPrepared) throw new IllegalStateException("Koder odrzucił 30 FPS");
 
             // Key orientation fix: GlStreamInterface updates camera rotation AND portrait state.
             highSpeedStream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust);
             highSpeedStream.getGlInterface().setAutoHandleOrientation(true);
 
             audioWasPrepared = false;
-            if (hasAudioPermission()) {
-                boolean audioPrepared = highSpeedStream.prepareAudio(44100, false, 128000);
-                if (audioPrepared) {
-                    audioWasPrepared = true;
-                    applyPreferredAudioDevice(selectedAudioInput, false);
-                    if (wantsAudio) highSpeedMicSource.unMute();
-                    else highSpeedMicSource.mute();
-                }
+            // StreamBase 2.8.0 always starts its audio encoder. NoAudioSource avoids opening
+            // the physical microphone while keeping its required encoder initialization valid.
+            boolean audioPrepared = highSpeedStream.prepareAudio(44100, false, 128000);
+            if (!audioPrepared) throw new IllegalStateException("Nie udało się przygotować kodera audio");
+            if (wantsAudio) {
+                audioWasPrepared = true;
+                applyPreferredAudioDevice(selectedAudioInput, false);
+                highSpeedMicSource.unMute();
             }
             highSpeedStream.getStreamClient().setOnlyVideo(!audioWasPrepared);
 
@@ -1454,7 +1493,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             usingHighSpeedStream = false;
 
             highSpeedStream.startStream();
-            highSpeedStream.startPreview(previewView, true);
+            if (!noPreviewSwitch.isChecked()) highSpeedStream.startPreview(previewView, true);
 
             if (selectedCameraId != null) {
                 final String targetId = selectedCameraId;
@@ -1493,10 +1532,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         try {
             if (rtspCamera.isOnPreview()) rtspCamera.stopPreview();
 
-            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked());
-            highSpeedMicSource = new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT);
-            highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, highSpeedMicSource);
-            highSpeedStream.setVideoCodec(VideoCodec.H264);
+            int iso = manualExposureSwitch.isChecked() ? ISO_VALUES[Math.max(0, isoSpinner.getSelectedItemPosition())] : 0;
+            long exposureNs = manualExposureSwitch.isChecked() ? EXPOSURE_NS[Math.max(0, exposureSpinner.getSelectedItemPosition())] : 0L;
+            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs);
+            highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
+            highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
+            highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
             highSpeedStream.getStreamClient().setClientListener(this);
             highSpeedStream.getStreamClient().setLogs(false);
             highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> onMeasuredFps(fpsValue)));
@@ -1505,20 +1546,20 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             boolean videoPrepared = highSpeedStream.prepareVideo(
                     resolution.width, resolution.height, bitrate, 60, 1, rotation
             );
-            if (!videoPrepared) throw new IllegalStateException("Koder H.264 odrzucił 60 FPS");
+            if (!videoPrepared) throw new IllegalStateException("Koder odrzucił 60 FPS");
 
             highSpeedStream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust);
             highSpeedStream.getGlInterface().setAutoHandleOrientation(true);
 
             audioWasPrepared = false;
-            if (hasAudioPermission()) {
-                boolean audioPrepared = highSpeedStream.prepareAudio(44100, false, 128000);
-                if (audioPrepared) {
-                    audioWasPrepared = true;
-                    applyPreferredAudioDevice(selectedAudioInput, false);
-                    if (wantsAudio) highSpeedMicSource.unMute();
-                    else highSpeedMicSource.mute();
-                }
+            // StreamBase 2.8.0 always starts its audio encoder. NoAudioSource avoids opening
+            // the physical microphone while keeping its required encoder initialization valid.
+            boolean audioPrepared = highSpeedStream.prepareAudio(44100, false, 128000);
+            if (!audioPrepared) throw new IllegalStateException("Nie udało się przygotować kodera audio");
+            if (wantsAudio) {
+                audioWasPrepared = true;
+                applyPreferredAudioDevice(selectedAudioInput, false);
+                highSpeedMicSource.unMute();
             }
             highSpeedStream.getStreamClient().setOnlyVideo(!audioWasPrepared);
 
@@ -1532,7 +1573,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             // autoHandle=true keeps the preview resolution synchronized across Activity rotation.
             highSpeedStream.startStream();
-            highSpeedStream.startPreview(previewView, true);
+            if (!noPreviewSwitch.isChecked()) highSpeedStream.startPreview(previewView, true);
             highSpeedStream.getGlInterface().forceFpsLimit(outputFps);
 
             setStreamingUi(true);
@@ -1605,12 +1646,30 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         fpsSpinner.setEnabled(!streaming || usingHighSpeedStream);
         bitrateSpinner.setEnabled(cameraReady);
         micSwitch.setEnabled(hasAudioPermission() && (!streaming || audioWasPrepared));
-        micDeviceSpinner.setEnabled(hasAudioPermission() && (!streaming || usingStreamBase));
+        micDeviceSpinner.setEnabled(hasAudioPermission() && (!streaming || (usingStreamBase && audioWasPrepared)));
         highSpeedTestButton.setEnabled(!streaming && !highSpeedProbeRunning && cameraReady);
         fixed60Switch.setEnabled(!streaming);
+        noPreviewSwitch.setEnabled(!streaming);
+        codecSpinner.setEnabled(!streaming);
+        updateExposureControls(streaming);
         dimScreenSwitch.setEnabled(streaming);
         if (!streaming) dimScreenSwitch.setChecked(false);
         applyScreenDim();
+    }
+
+    private void updateExposureControls(boolean streaming) {
+        manualExposureSwitch.setEnabled(!streaming);
+        isoSpinner.setEnabled(!streaming && manualExposureSwitch.isChecked());
+        exposureSpinner.setEnabled(!streaming && manualExposureSwitch.isChecked());
+    }
+
+    private String thermalStatusText() {
+        if (Build.VERSION.SDK_INT < 29) return "";
+        android.os.PowerManager manager = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (manager == null) return "";
+        int level = manager.getCurrentThermalStatus();
+        String[] labels = {"normalny", "lekki", "umiarkowany", "poważny", "krytyczny", "awaryjny", "wyłączenie"};
+        return " | termika: " + (level >= 0 && level < labels.length ? labels[level] : level);
     }
 
     private void applyScreenDim() {
@@ -1682,9 +1741,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
                     + (highSpeedSource != null ? (highSpeedSource.isSamsungNative60Active()
                         ? " | tryb natywny Samsunga" : " | tryb natywny Samsunga nieaktywny") : "")
-                    + verdict
+                    + verdict + thermalStatusText()
                     + (highSpeedSource != null ? "\n" + highSpeedSource.getSensorTelemetry()
-                        + (fixed60Switch.isChecked() ? " | priorytet 60 (test)" : " | tryb standardowy") : ""));
+                        + (fixed60Switch.isChecked() ? " | priorytet 60 (test)" : " | tryb standardowy")
+                        + (manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getManualStatus() : "") : ""));
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean normal60 = resolution != null && cameraSupportsFpsForResolution(selectedCameraId, resolution, 60);

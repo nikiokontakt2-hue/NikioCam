@@ -1,4 +1,4 @@
-# NikioCam — v0.6.5-nikio
+# NikioCam — v0.6.6-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.5-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.6-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -27,3 +27,10 @@ User confirmed USB works and latency disappeared at 20 Mbps; encoder FPS still v
 - Native capture result sensor cadence (timestamps), exposure ms, ISO, frame duration and AE range shown once per second; unavailable/stale labeled. Focus replacement requests retain native vendor metadata.
 - Default bitrate 20 Mbps; verbose stream logging disabled. Existing RTSP/OBS compatibility unchanged.
 - Manual ISO/exposure, true screen-off, H.265 still pending. Local build and hardware validation of v0.6.5 pending.
+
+## v0.6.6 — manual exposure, performance and saved settings
+- Manual ISO 100–3200 and exposure 4–15 ms on native Samsung 60 FPS, capability/range checked; sensor metadata remains the truth. Manual mode experimental, opt-in; restart to change. HAL may ignore or reject; disable to recover.
+- H.265 opt-in through verified RootEncoder 2.8.0 / RTSP-Server 1.4.2 codec API; H.264 default. No physical HEVC validation yet.
+- Optional no local preview (headless encoder during foreground Activity); does NOT implement lock-screen operation. NoAudioSource avoids physical microphone when disabled; audio encoder initialized as required by StreamBase but no audio track sent. Enabling microphone requires restart.
+- Persist last started camera, resolution, FPS, bitrate, codec, exposure and preview settings; thermal status reported by Android, not degrees Celsius. Default 1080p60 where available, 20 Mbps.
+- Local build and physical validation pending; verify manual, HEVC, video-only and no-preview independently. Keep true screen-off foreground service/lifecycle work separate.

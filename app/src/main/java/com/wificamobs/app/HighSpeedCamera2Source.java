@@ -108,6 +108,12 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private volatile boolean samsungNative60Active = false;
     private volatile boolean forceLegacyNextOpen = false;
     private final boolean preferFixed60;
+    private final int manualIso;
+    private final long manualExposureNs;
+    private Range<Integer> manualIsoRange;
+    private Range<Long> manualExposureRange;
+    private boolean manualSensorSupported;
+    private volatile String manualStatus = "";
     // Camera callbacks run on cameraHandler. Only the compact published snapshot crosses threads.
     private int telemetryGeneration = -1;
     private long telemetryStartNs = 0L;
@@ -119,11 +125,17 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private SurfaceTexture inputTexture;
 
     public HighSpeedCamera2Source(Context context, String cameraId) {
-        this(context, cameraId, false);
+        this(context, cameraId, false, 0, 0L);
     }
 
     public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60) {
+        this(context, cameraId, preferFixed60, 0, 0L);
+    }
+
+    public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs) {
         this.preferFixed60 = preferFixed60;
+        this.manualIso = manualIso;
+        this.manualExposureNs = manualExposureNs;
         this.context = context.getApplicationContext();
         this.cameraManager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
         this.cameraId = cameraId;
@@ -148,6 +160,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
     public boolean isSamsungNative60Active() {
         return samsungNative60Active;
     }
+
+    public String getManualStatus() { return manualStatus; }
 
     public String getSensorTelemetry() {
         if (!samsungNative60Active || sensorTelemetryAtMs == 0L
@@ -542,6 +556,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 + " reason=" + reason + " -> reopening legacy 120fps");
 
         samsungNative60Active = false;
+        if (manualIso > 0) manualStatus = "Ręczna ekspozycja nieaktywna w trybie zastępczym";
         selectedRange = fallbackHighSpeedRange;
 
         try {
@@ -937,7 +952,25 @@ public final class HighSpeedCamera2Source extends VideoSource {
         if (afMode != CaptureRequest.CONTROL_AF_MODE_OFF) {
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, afTrigger);
         }
+        if (samsungNative60Active && manualIso > 0 && manualExposureNs > 0L) {
+            applyManualExposure(builder);
+        }
         return builder;
+    }
+
+    private void applyManualExposure(CaptureRequest.Builder builder) {
+        if (!manualSensorSupported || manualIsoRange == null || manualExposureRange == null
+                || manualExposureRange.getLower() > 15_000_000L) {
+            manualStatus = "Ręczna ekspozycja niedostępna; pozostawiono automatykę";
+            return;
+        }
+        int iso = manualIsoRange.clamp(manualIso);
+        long exposure = manualExposureRange.clamp(Math.min(15_000_000L, manualExposureNs));
+        builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure);
+        builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso);
+        builder.set(CaptureRequest.SENSOR_FRAME_DURATION, 16_666_666L);
+        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+        manualStatus = "Ręczne żądanie: ISO " + iso + " / " + (exposure / 1_000_000.0) + " ms";
     }
 
     private MeteringRectangle buildMeteringRegion(float nx, float ny) {
@@ -1009,6 +1042,19 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private void refreshCameraCharacteristics(String id) {
         try {
             CameraCharacteristics c = cameraManager.getCameraCharacteristics(id);
+            manualSensorSupported = false;
+            int[] capabilities = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+            if (capabilities != null) {
+                for (int capability : capabilities) {
+                    if (capability == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) {
+                        manualSensorSupported = true;
+                        break;
+                    }
+                }
+            }
+            manualIsoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+            manualExposureRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+            manualStatus = manualIso > 0 ? "Ręczna ekspozycja: oczekiwanie na sesję natywną" : "";
             activeArray = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
             Integer af = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF);
             Integer ae = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE);
@@ -1020,6 +1066,9 @@ public final class HighSpeedCamera2Source extends VideoSource {
             availableAfModes = modes == null ? new int[0] : modes;
             meteringCrop = null;
         } catch (Throwable t) {
+            manualSensorSupported = false;
+            manualIsoRange = null;
+            manualExposureRange = null;
             activeArray = null;
             maxRegionsAf = 0;
             maxRegionsAe = 0;
