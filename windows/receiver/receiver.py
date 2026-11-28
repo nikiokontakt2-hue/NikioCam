@@ -34,6 +34,7 @@ except ImportError:
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb
 from hardware_decode import hardware_options, active_decoder
+from stream_health import VideoWatchdog, frame_state
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -86,6 +87,7 @@ class RuntimeStats:
     decoder_threads: int = 0
     decoder_backend: str = "—"
     latency_recoveries: int = 0
+    stall_recoveries: int = 0
 
 
 class AudioMonitor:
@@ -241,6 +243,10 @@ class LatencyReconnect(Exception):
     """Intentional reconnect; not a decoder failure."""
 
 
+class VideoStallReconnect(Exception):
+    """No fresh decoded video despite incoming packets."""
+
+
 class ReceiverWorker(threading.Thread):
     def __init__(self, config: ReceiverConfig, slot: LatestFrameSlot, events: queue.Queue, audio_router: AudioPcmRouter, video_bridge: ObsVideoBridge):
         super().__init__(name="wifi-cam-rtsp-receiver", daemon=True)
@@ -283,6 +289,13 @@ class ReceiverWorker(threading.Thread):
                 self._receive_once()
                 if not self.stop_event.is_set():
                     raise RuntimeError("Strumień zakończony")
+            except VideoStallReconnect:
+                if self.stop_event.is_set():
+                    break
+                self.stats.reconnects += 1
+                self.stats.stall_recoveries += 1
+                self.emit("stats", RuntimeStats(**vars(self.stats)))
+                self.emit("status", "Brak nowych klatek: odświeżam RTSP…")
             except LatencyReconnect:
                 if self.stop_event.is_set():
                     break
@@ -309,6 +322,11 @@ class ReceiverWorker(threading.Thread):
                     except Exception:
                         pass
             if not self.stop_event.is_set():
+                self.stats.last_frame_at = 0.0
+                self.stats.decode_fps = 0.0
+                self.stats.obs_video_fps = 0.0
+                self.stats.relative_delay_ms = None
+                self.emit("stats", RuntimeStats(**vars(self.stats)))
                 self.stop_event.wait(1.0 if self.config.auto_usb else 0.5)
         self.emit("status", "Odbiornik zatrzymany")
 
@@ -360,6 +378,7 @@ class ReceiverWorker(threading.Thread):
 
         count_window = 0
         window_started = time.monotonic()
+        watchdog = VideoWatchdog(window_started)
         streams = [video_stream] + ([audio_stream] if audio_stream is not None else [])
 
         for packet in self.container.demux(streams):
@@ -379,6 +398,7 @@ class ReceiverWorker(threading.Thread):
                     self.stats.width = frame.width
                     self.stats.height = frame.height
                     self.stats.last_frame_at = time.monotonic()
+                    watchdog.frame(self.stats.last_frame_at)
                     self.stats.relative_delay_ms = delay.observe(frame.time, self.stats.last_frame_at)
                     if self.latency_recovery is not None:
                         self.latency_recovery.observe(self.stats.relative_delay_ms)
@@ -393,6 +413,8 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_drops = bridge_stats.drops
 
             now = time.monotonic()
+            if not self.stop_event.is_set() and watchdog.stalled(now):
+                raise VideoStallReconnect()
             elapsed = now - window_started
             if elapsed >= 1.0:
                 self.stats.decode_fps = count_window / elapsed
@@ -460,6 +482,8 @@ class UnifiedReceiverWindow:
             self.theme_name = "dark"
         self.url_text = self.settings.get("url", "rtsp://192.168.0.5:8554/")
         self.preview_enabled = bool(self.settings.get("preview_enabled", True))
+        self.eco_preview = bool(self.settings.get("eco_preview", False))
+        self._last_preview_at = 0.0
         self.auto_usb = bool(self.settings.get("auto_usb", False))
         self.hardware_decode = bool(self.settings.get("hardware_decode", False))
         self.latency_recovery_enabled = bool(self.settings.get("latency_recovery", False))
@@ -560,6 +584,7 @@ class UnifiedReceiverWindow:
                     {
                         "theme": self.theme_name,
                         "preview_enabled": self.preview_enabled,
+                        "eco_preview": self.eco_preview,
                         "auto_usb": self.auto_usb,
                         "hardware_decode": self.hardware_decode,
                         "latency_recovery": self.latency_recovery_enabled,
@@ -590,7 +615,11 @@ class UnifiedReceiverWindow:
             # Ignore any queued events from the retiring connection.
         else:
             self._poll_events()
-        frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.stopping_worker else False
+        now = time.monotonic()
+        preview_due = not self.eco_preview or now - self._last_preview_at >= 1 / 30.0
+        frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.stopping_worker and preview_due else False
+        if frame_changed:
+            self._last_preview_at = now
         ui_changed = False
 
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error
@@ -1081,12 +1110,14 @@ class UnifiedReceiverWindow:
                          "GPU: WŁ. (test)" if self.hardware_decode else "GPU: WYŁ.", active=self.hardware_decode)
         self._add_button("latency_recovery", x + 176, top - 219, 200, 30,
                          "Antylag: WŁ." if self.latency_recovery_enabled else "Antylag: WYŁ.", active=self.latency_recovery_enabled)
+        self._add_button("eco", x + 386, top - 219, 100, 30,
+                         "ECO 30" if self.eco_preview else "ECO: WYŁ.", active=self.eco_preview)
         self._add_label("status", "", x + 16, top - 241, 9, emphasis=True)
         self._add_label("metrics", "", x + 16, top - 262, 8, color=p["muted"])
         self._add_label("obs_metrics", "", x + 16, top - 282, 8, color=p["muted"])
         self._add_label(
             "help",
-            "Podgląd można wyłączyć bez zatrzymywania źródła OBS.",
+            "ECO ogranicza tylko podgląd; F8 zapisuje diagnostykę.",
             x + 16, top - 321, 8, color=p["muted"]
         )
         self._add_label("delay", "", x + 16, top - 302, 8, color=p["muted"])
@@ -1116,7 +1147,8 @@ class UnifiedReceiverWindow:
             self.ui_labels["url"].text = shown + caret
 
         if self.ui_labels.get("status") is not None:
-            self.ui_labels["status"].text = self.status_text[:105]
+            health = frame_state(time.monotonic(), self.last_stats.last_frame_at, bool(self.worker and self.worker.is_alive() and not self.stopping_worker))
+            self.ui_labels["status"].text = (self.status_text + " | " + health)[:105]
 
         stats = self.last_stats
         audio = "bez audio"
@@ -1131,7 +1163,7 @@ class UnifiedReceiverWindow:
 
         if self.ui_labels.get("delay") is not None:
             relative = "—" if stats.relative_delay_ms is None else f"{stats.relative_delay_ms:.0f} ms"
-            self.ui_labels["delay"].text = f"Przyrost: {relative} | {stats.decoder_backend} | wątki: {stats.decoder_threads or '-'} | antylag: {stats.latency_recoveries}/3"
+            self.ui_labels["delay"].text = f"Przyrost: {relative} | {stats.decoder_backend} | wątki: {stats.decoder_threads or '-'} | lag: {stats.latency_recoveries}/3 | zacięcia: {stats.stall_recoveries}"
         obs_state = "WŁ." if self.obs_audio_bridge.enabled else "WYŁ."
         bridge = self.obs_audio_bridge.stats
         video = self.obs_video_bridge.snapshot_stats()
@@ -1181,6 +1213,11 @@ class UnifiedReceiverWindow:
                 self._fps_started = time.perf_counter()
                 self._save_settings()
                 self._ui_dirty = True
+            elif name == "eco":
+                self.eco_preview = not self.eco_preview
+                self._last_preview_at = 0.0
+                self._save_settings()
+                self._ui_dirty = True
             elif name == "decoder":
                 self.decoder_threads = {1: 2, 2: 4, 4: 1}[self.decoder_threads]
                 self.status_text = "Zmieniono liczbę wątków. Rozłącz i połącz ponownie."
@@ -1222,6 +1259,9 @@ class UnifiedReceiverWindow:
 
     def on_key_press(self, symbol: int, modifiers: int):
         if not self.editing_url or key is None:
+            if key is not None and symbol == key.F8:
+                self.export_diagnostics()
+                return
             if key is not None and symbol == key.F1:
                 self.controls_visible = not self.controls_visible
                 self._ui_dirty = True
@@ -1245,6 +1285,35 @@ class UnifiedReceiverWindow:
         elif symbol == key.A and (modifiers & key.MOD_CTRL):
             self.url_text = ""
         self._last_ui_refresh = 0.0
+        self.window.invalid = True
+
+    def export_diagnostics(self) -> None:
+        # Explicit export only. Exclude URLs, credentials, addresses and error text.
+        from datetime import datetime, timezone
+        stats = dict(vars(self.last_stats))
+        last_frame = stats.pop("last_frame_at", 0)
+        stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
+        report = {
+            "schema": 1,
+            "version": "0.6.16",
+            "utc": datetime.now(timezone.utc).isoformat(),
+            "receiver": stats,
+            "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
+                        "fps": self.display_fps, "handoff_ms": self.handoff_ms,
+                        "upload_ms": self.upload_ms, "overwritten": self.overwritten},
+            "requested": {"gpu": self.hardware_decode, "cpu_threads": self.decoder_threads,
+                          "antylag": self.latency_recovery_enabled},
+        }
+        try:
+            folder = Path.home() / "NikioCam-diagnostyka"
+            folder.mkdir(exist_ok=True)
+            name = datetime.now(timezone.utc).strftime("NikioCam-%Y%m%d-%H%M%S-%f.json")
+            with (folder / name).open("x", encoding="utf-8") as out:
+                json.dump(report, out, ensure_ascii=False, indent=2, allow_nan=False)
+            self.status_text = "Zapisano: " + name
+        except (OSError, ValueError) as exc:
+            self.status_text = "Nie zapisano diagnostyki: " + type(exc).__name__
+        self._ui_dirty = True
         self.window.invalid = True
 
     def toggle_obs_audio(self) -> None:
@@ -1295,6 +1364,7 @@ class UnifiedReceiverWindow:
         self.slot = LatestFrameSlot()
         self.events = queue.Queue(maxsize=100)
         self.last_seq = 0
+        self._last_preview_at = 0.0
         self.texture = None
         self._preview_texture = None
         self.display_fps = 0.0

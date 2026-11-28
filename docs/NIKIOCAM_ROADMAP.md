@@ -1,4 +1,4 @@
-# NikioCam — v0.6.15-nikio
+# NikioCam — v0.6.16-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.15-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.16-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -64,3 +64,6 @@ Native Samsung 60 only: white balance presets, bounded digital crop zoom 1/1.5/2
 
 ## v0.6.15 — bounded receiver latency recovery
 Opt-in Antylag (reconnect after changing). Observe relative decoded PTS backlog in existing one-second stats windows, require >=8 valid samples and >=80% at >=750 ms for three consecutive windows. Reconnect through the decode owner's existing cleanup, without disabling GPU or dropping arbitrary H.264/H.265 packets. Minimum 30 s between policy reconnects, maximum three per manually started receiver session. Unknown timestamps do not trigger recovery. Not a measurement or guarantee of absolute latency; can interrupt OBS briefly, and reconnect may not fix upstream or constant lag. Default off. Android version aligned only; no capture changes. Added four policy tests. Local Windows/Android builds and real streaming tests pending.
+
+## v0.6.16 — receiver health, preview ECO and diagnostic export
+Actual HEAD at start was v0.6.15 (bounded Antylag already present). Watchdog detects no decoded video for 8 seconds at startup or 5 seconds after a frame when packets still arrive; existing 4 s RTSP read timeout handles silent transport. Reconnect on decoder owner thread, retain GPU selection on watchdog reconnect. This detects lack of fresh decoded frames, not identical image content. Reset stale receiver FPS/lag on reconnect. ECO limits only local RGB conversion/upload to at most 30 FPS; OBS bridge stays unchanged. F8 explicitly exports a JSON snapshot under ~/NikioCam-diagnostyka without RTSP URL, errors or credentials. No automatic uploads. Added unit tests; full builds and physical validation pending.
