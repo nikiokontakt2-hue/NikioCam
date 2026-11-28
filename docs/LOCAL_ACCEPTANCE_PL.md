@@ -1,0 +1,27 @@
+# NikioCam — lokalna weryfikacja v0.6.20
+
+Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Nie używać GitHub Actions.
+
+## Budowanie
+- Uruchomić Aktualizuj-i-zbuduj-wszystko.bat z repozytorium.
+- Zapisać pełny komunikat błędu, jeśli którykolwiek etap nie przejdzie.
+- APK w release, EXE w windows/receiver/dist/CamDroid. Wtyczka OBS pozostaje bez zmian.
+
+## Test bazowy
+- 1080p60, H.264, 20 Mbps, USB, wyłączony mikrofon, stock Samsung.
+- Zmierzyć FPS matrycy, kodera, dekodera i OBS po 1 i 10 minutach, osobno w jasnym i słabym świetle.
+- Porównać rzeczywiste opóźnienie filmując zegar lub ruch, nie używać wewnętrznego czasu przekazania jako opóźnienia całej kamery.
+
+## Testy A/B (zmieniać jedną opcję)
+- Priorytet 60 FPS, adaptacyjna ekspozycja, ręczne ISO/ekspozycja.
+- H.265, GPU D3D11VA, ECO Windows, wyłączenie podglądu telefonu.
+- Ręczna ostrość, EV, WB, EIS, zoom.
+- Blokada ekranu, odblokowanie, STOP z powiadomienia i aplikacji.
+- Automatyczny bitrate: porównać żądany i aktywny bitrate oraz zatory przy problemach połączenia; nie uznawać spadku FPS od światła za zator.
+- Rozłączenie USB, ponowne połączenie, wyłączenie odbiornika, ponowne uruchomienie, OBS.
+
+## Diagnostyka
+- Android: Kopiuj diagnostykę JSON.
+- Windows: F8, plik w katalogu użytkownika NikioCam-diagnostyka.
+- Zaznaczyć, która opcja była aktywna i kiedy wystąpił błąd.
+- Ochrony termicznej nie testować przez celowe przegrzewanie telefonu. W razie krytycznego stanu przerwać test.

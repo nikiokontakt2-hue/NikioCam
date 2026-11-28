@@ -73,6 +73,27 @@ Se seu Android Studio estiver em outro local, defina JAVA_HOME antes de executar
 
 Configure-Java
 
+# Run pure Java policy tests before packaging; no emulator or CI needed.
+$Javac = Join-Path $env:JAVA_HOME "bin\javac.exe"
+$Java = Join-Path $env:JAVA_HOME "bin\java.exe"
+if (-not (Test-Path $Javac)) { throw "Brak javac. Wybierz pelne JDK Android Studio." }
+$PolicyOutput = Join-Path $Repo "build\nikio-policy-tests"
+New-Item -ItemType Directory -Force -Path $PolicyOutput | Out-Null
+$PolicySource = Join-Path $Repo "app\src\main\java\com\wificamobs\app"
+$PolicyTests = Join-Path $Repo "tests\java\com\wificamobs\app"
+$Classes = @("AdaptiveExposure", "ThermalPolicy", "CongestionPolicy")
+$SourceFiles = @()
+foreach ($Class in $Classes) {
+    $SourceFiles += (Join-Path $PolicySource ($Class + ".java"))
+    $SourceFiles += (Join-Path $PolicyTests ($Class + "Test.java"))
+}
+& $Javac -encoding UTF-8 -d $PolicyOutput @SourceFiles
+if ($LASTEXITCODE -ne 0) { throw "Kompilacja testow polityk Android nie powiodla sie." }
+foreach ($Class in $Classes) {
+    & $Java -cp $PolicyOutput ("com.wificamobs.app." + $Class + "Test")
+    if ($LASTEXITCODE -ne 0) { throw "Nieudany test: $Class" }
+}
+
 # Repos limpos normalmente nao carregam local.properties. Se o Android Studio
 # ainda nao criou o arquivo, tente o SDK padrao do usuario atual.
 $LocalProperties = Join-Path $Repo "local.properties"

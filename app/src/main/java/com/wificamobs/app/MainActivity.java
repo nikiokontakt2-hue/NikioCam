@@ -1733,6 +1733,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             return;
         }
 
+        if (fps >= 60) {
+            toast("Ta konfiguracja nie obsługuje ścieżki NikioCam 60 FPS. Uruchamiam 30 FPS.");
+            revertFpsSpinner(30);
+        }
         // 30 FPS now uses the same StreamBase renderer as 60 FPS. StreamBase is the RootEncoder
         // path intended for runtime Activity rotation and keeps aspect state synchronized.
         startNormalStreamBaseStreaming(resolution, bitrateMbps, bitrate, wantsAudio, selectedAudioInput);
