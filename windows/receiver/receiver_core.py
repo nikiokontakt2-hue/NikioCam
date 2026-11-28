@@ -106,8 +106,9 @@ class LatencyRecovery:
 class LatestFrameSlot:
     """Single-frame handoff: freshness wins over completeness."""
 
-    def __init__(self) -> None:
+    def __init__(self, enabled: bool = True) -> None:
         self._lock = Lock()
+        self._enabled = bool(enabled)
         self._frame: Optional[Any] = None
         self._seq = 0
         self._decoded_at = 0.0
@@ -117,12 +118,28 @@ class LatestFrameSlot:
     def publish(self, frame: Any) -> int:
         now = monotonic()
         with self._lock:
+            if not self._enabled:
+                return self._seq
             if self._seq > self._last_taken_seq:
                 self._overwritten_total += 1
             self._seq += 1
             self._frame = frame
             self._decoded_at = now
             return self._seq
+
+    def clear(self) -> None:
+        with self._lock:
+            self._frame = None
+            self._decoded_at = 0.0
+            self._last_taken_seq = self._seq
+
+    def set_enabled(self, enabled: bool) -> None:
+        with self._lock:
+            self._enabled = bool(enabled)
+            if not self._enabled:
+                self._frame = None
+                self._decoded_at = 0.0
+                self._last_taken_seq = self._seq
 
     def take_if_new(self, after_seq: int) -> Optional[Tuple[int, Any, float, int]]:
         with self._lock:

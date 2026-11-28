@@ -325,6 +325,9 @@ class ReceiverWorker(threading.Thread):
                 suffix = f": {detail}" if detail else ""
                 self.emit("status", f"Ponowne łączenie RTSP… {type(exc).__name__}{suffix}")
             finally:
+                # Drop retained decoded surfaces before destroying the hardware decoder.
+                self.slot.clear()
+                self.video_bridge.reset()
                 container, self.container = self.container, None
                 if container is not None:
                     try:
@@ -332,6 +335,8 @@ class ReceiverWorker(threading.Thread):
                     except Exception:
                         pass
             if not self.stop_event.is_set():
+                self.emit("audio_track", False)
+                self.emit("reset_preview", None)
                 self.stats.last_frame_at = 0.0
                 self.stats.decode_fps = 0.0
                 self.stats.input_video_mbps = 0.0
@@ -537,7 +542,7 @@ class UnifiedReceiverWindow:
         self.window.set_minimum_size(520, 390)
         self.window.push_handlers(self)
 
-        self.slot = LatestFrameSlot()
+        self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events: queue.Queue = queue.Queue(maxsize=100)
         self.audio_monitor = AudioMonitor()
         self.obs_audio_bridge = ObsAudioBridge(port=DEFAULT_PORT)
@@ -547,6 +552,7 @@ class UnifiedReceiverWindow:
         self.audio_router = AudioPcmRouter(self.audio_monitor, self.obs_audio_bridge)
         self.worker: Optional[ReceiverWorker] = None
         self.stopping_worker = False
+        self.closing = False
         self.last_stats = RuntimeStats()
         self.has_audio_track = False
 
@@ -622,11 +628,24 @@ class UnifiedReceiverWindow:
         return self.PALETTES[self.theme_name]
 
     def update(self, _dt: float) -> None:
+        if self.closing:
+            if self.worker is not None and self.worker.is_alive():
+                return
+            if not self.obs_video_bridge.close(wait=0.0):
+                return
+            self.audio_monitor.stop()
+            self.obs_audio_bridge.close()
+            pyglet.clock.unschedule(self.update)
+            self.window.close()
+            pyglet.app.exit()
+            return
         if self.stopping_worker:
             if self.worker is None or not self.worker.is_alive():
                 self.worker = None
                 self.stopping_worker = False
                 self.status_text = "Rozłączono"
+                self._clear_preview()
+                self.has_audio_track = False
                 self.last_stats = RuntimeStats()
                 self._ui_dirty = True
             # Ignore any queued events from the retiring connection.
@@ -677,9 +696,21 @@ class UnifiedReceiverWindow:
                 self.last_stats = payload
             elif kind == "audio_track":
                 self.has_audio_track = bool(payload)
+            elif kind == "reset_preview":
+                self._clear_preview()
             elif kind == "fatal":
                 self.status_text = str(payload)
                 self.stop_receiver()
+
+    def _clear_preview(self) -> None:
+        self.texture = None
+        self._preview_texture = None
+        self.texture_w = self.texture_h = 0
+        self.display_fps = self.handoff_ms = self.upload_ms = 0.0
+        self._frame_count = 0
+        self._fps_started = time.perf_counter()
+        self._last_preview_at = 0.0
+        self.window.invalid = True
 
     def _consume_latest_frame(self) -> bool:
         item = self.slot.take_if_new(self.last_seq)
@@ -730,10 +761,12 @@ class UnifiedReceiverWindow:
 
     def on_hide(self):
         self.window_hidden = True
-        self.display_fps = 0.0
+        self.slot.set_enabled(False)
+        self._clear_preview()
 
     def on_show(self):
         self.window_hidden = False
+        self.slot.set_enabled(self.preview_enabled)
         self._last_preview_at = 0.0
         self._frame_count = 0
         self._fps_started = time.perf_counter()
@@ -1246,9 +1279,9 @@ class UnifiedReceiverWindow:
                 self._ui_dirty = True
             elif name == "preview":
                 self.preview_enabled = not self.preview_enabled
+                self.slot.set_enabled(self.preview_enabled and not self.window_hidden)
                 if not self.preview_enabled:
-                    self._preview_texture = None
-                    self.texture = None
+                    self._clear_preview()
                 self.display_fps = 0.0
                 self._frame_count = 0
                 self._fps_started = time.perf_counter()
@@ -1336,7 +1369,7 @@ class UnifiedReceiverWindow:
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         report = {
             "schema": 1,
-            "version": "0.6.20",
+            "version": "0.6.22",
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
@@ -1385,7 +1418,7 @@ class UnifiedReceiverWindow:
             self.status_text = "Odsłuch wyłączony."
 
     def toggle_receiver(self) -> None:
-        if self.stopping_worker:
+        if self.closing or self.stopping_worker:
             return
         if self.worker and self.worker.is_alive():
             self.stop_receiver()
@@ -1393,7 +1426,7 @@ class UnifiedReceiverWindow:
             self.start_receiver()
 
     def start_receiver(self) -> None:
-        if self.worker and self.worker.is_alive():
+        if self.closing or (self.worker and self.worker.is_alive()):
             return
         self.stopping_worker = False
         config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb,
@@ -1404,7 +1437,7 @@ class UnifiedReceiverWindow:
             self.status_text = str(exc)
             return
         self._save_settings()
-        self.slot = LatestFrameSlot()
+        self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events = queue.Queue(maxsize=100)
         self.last_seq = 0
         self._last_preview_at = 0.0
@@ -1431,20 +1464,22 @@ class UnifiedReceiverWindow:
             self.worker = None
             self.stopping_worker = False
             self.status_text = "Rozłączono"
+        self.slot.clear()
+        self._clear_preview()
+        self.has_audio_track = False
         self.last_stats = RuntimeStats()
         self._ui_dirty = True
 
     def on_close(self):
-        self._save_settings()
-        self.stop_receiver()
-        # No competing receiver may publish after the bridges are closed.
-        if self.worker and self.worker.is_alive():
-            self.worker.join(timeout=16.0)
-        self.audio_monitor.stop()
-        self.obs_audio_bridge.close()
-        self.obs_video_bridge.close()
-        pyglet.clock.unschedule(self.update)
-        return None
+        if not self.closing:
+            self.closing = True
+            self._save_settings()
+            self.stop_receiver()
+            self.status_text = "Zamykanie odbiornika…"
+            self._rebuild_ui_cache()
+            self.window.invalid = True
+        # Keep the event loop responsive while the decoder/bridge owner shuts down.
+        return pyglet.event.EVENT_HANDLED
 
 def main() -> int:
     _set_windows_app_identity()

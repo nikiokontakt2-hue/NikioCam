@@ -70,6 +70,9 @@ class ObsVideoBridge:
         self._window_frames = 0
         self._window_started = time.monotonic()
         self._lock = threading.Lock()
+        self._publish_lock = threading.Lock()
+        self._generation = 0
+        self._closed = False
         self._last_publish_at = 0.0
 
         # Visible-orientation state. Android can keep the encoded stream at 16:9
@@ -90,17 +93,20 @@ class ObsVideoBridge:
         return f"shm:{SHM_NAME}"
 
     def start(self) -> None:
-        if not self.enabled or (self._thread and self._thread.is_alive()):
+        if self._closed or not self.enabled or (self._thread and self._thread.is_alive()):
             return
         self._stop.clear()
         self._ensure_shared_memory()
         self._thread = threading.Thread(target=self._run, name="camdroid-video-bridge", daemon=True)
         self._thread.start()
 
-    def close(self) -> None:
+    def close(self, wait: float = 1.5) -> bool:
+        self._closed = True
         self._stop.set()
         if self._thread and self._thread is not threading.current_thread():
-            self._thread.join(timeout=1.5)
+            self._thread.join(timeout=wait)
+        if self._thread and self._thread.is_alive():
+            return False
         self._thread = None
         self._clear_queue()
         shm = self._shm
@@ -118,15 +124,23 @@ class ObsVideoBridge:
                 # Windows removes a named mapping when the final handle closes;
                 # unlink can be a no-op depending on Python/runtime version.
                 pass
+        return True
 
     def reset(self) -> None:
-        self._clear_queue()
-        self._visible_mode = "landscape"
-        self._aspect_candidate = None
-        self._aspect_candidate_hits = 0
-        self._aspect_source_size = (0, 0)
-        with self._lock:
-            self.stats.last_error = ""
+        # Serialize with the writer; a dequeued old frame carries its old generation.
+        with self._publish_lock:
+            self._generation += 1
+            self._clear_queue()
+            self._visible_mode = "landscape"
+            self._aspect_candidate = None
+            self._aspect_candidate_hits = 0
+            self._aspect_source_size = (0, 0)
+            self._window_frames = 0
+            self._window_started = time.monotonic()
+            with self._lock:
+                self._last_publish_at = 0.0
+                self.stats.publish_fps = 0.0
+                self.stats.last_error = ""
 
     def note_video_packet(self) -> None:
         """Record one demuxed video packet before decode.
@@ -135,7 +149,7 @@ class ObsVideoBridge:
         RTSP/server stalls from decoder/bridge stalls without changing the OBS
         shared-memory ABI.
         """
-        if not self.enabled:
+        if self._closed or not self.enabled:
             return
         self.start()
         with self._lock:
@@ -145,7 +159,7 @@ class ObsVideoBridge:
             struct.pack_into("<I", self._shm.buf, 28, value)
 
     def submit_frame(self, frame) -> None:
-        if not self.enabled or frame is None:
+        if self._closed or not self.enabled or frame is None:
             return
         self.start()
         with self._lock:
@@ -154,7 +168,7 @@ class ObsVideoBridge:
         if self._shm is not None:
             struct.pack_into("<I", self._shm.buf, 60, submitted)
         try:
-            self._queue.put_nowait(frame)
+            self._queue.put_nowait((self._generation, frame))
         except queue.Full:
             try:
                 self._queue.get_nowait()
@@ -163,7 +177,7 @@ class ObsVideoBridge:
             with self._lock:
                 self.stats.frames_dropped += 1
             try:
-                self._queue.put_nowait(frame)
+                self._queue.put_nowait((self._generation, frame))
             except queue.Full:
                 with self._lock:
                     self.stats.frames_dropped += 1
@@ -653,13 +667,19 @@ class ObsVideoBridge:
     def _run(self) -> None:
         while not self._stop.is_set():
             try:
-                frame = self._queue.get(timeout=0.2)
+                generation, frame = self._queue.get(timeout=0.2)
             except queue.Empty:
                 continue
             try:
-                self._publish_frame(frame)
-                with self._lock:
-                    self.stats.last_error = ""
+                with self._publish_lock:
+                    if generation != self._generation or self._stop.is_set():
+                        continue
+                    self._publish_frame(frame)
+                    with self._lock:
+                        self.stats.last_error = ""
             except Exception as exc:
                 with self._lock:
                     self.stats.last_error = str(exc)
+            finally:
+                # Do not retain the last decoder surface while waiting for another frame.
+                frame = None

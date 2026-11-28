@@ -80,6 +80,27 @@ class ReceiverCoreTests(unittest.TestCase):
     def test_latency_recovery_disabled_by_default(self):
         self.assertFalse(ReceiverConfig("127.0.0.1").latency_recovery)
 
+    def test_clear_preserves_sequence(self):
+        slot = LatestFrameSlot()
+        first = slot.publish("old")
+        slot.clear()
+        self.assertIsNone(slot.take_if_new(0))
+        second = slot.publish("new")
+        self.assertGreater(second, first)
+        self.assertEqual(slot.take_if_new(first)[1], "new")
+        self.assertEqual(slot.overwritten_total, 0)
+
+    def test_disabled_preview_releases_frame(self):
+        slot = LatestFrameSlot()
+        slot.publish("old")
+        slot.set_enabled(False)
+        self.assertIsNone(slot.take_if_new(0))
+        slot.publish("ignored")
+        self.assertIsNone(slot.take_if_new(0))
+        slot.set_enabled(True)
+        self.assertEqual(slot.publish("new"), 2)
+        self.assertEqual(slot.take_if_new(1)[1], "new")
+
     def test_latest_frame_overwrites(self):
         slot = LatestFrameSlot()
         slot.publish("a")

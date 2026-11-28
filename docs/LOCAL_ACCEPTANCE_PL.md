@@ -1,4 +1,4 @@
-# NikioCam — lokalna weryfikacja v0.6.20
+# NikioCam — lokalna weryfikacja v0.6.22
 
 Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Nie używać GitHub Actions.
 
@@ -25,3 +25,8 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Windows: F8, plik w katalogu użytkownika NikioCam-diagnostyka.
 - Zaznaczyć, która opcja była aktywna i kiedy wystąpił błąd.
 - Ochrony termicznej nie testować przez celowe przegrzewanie telefonu. W razie krytycznego stanu przerwać test.
+
+## Stabilność sesji
+- Szybko START / STOP / START, zmiana obiektywu podczas uruchamiania, utrata USB podczas zamykania odbiornika.
+- Zwykły tryb: opuszczenie aplikacji powinno zatrzymać kamerę. Tryb ekranu wyłączonego: kontrola powiadomienia, STOP, zablokowanie/odblokowanie.
+- Wyłącz podgląd Windows i zminimalizuj okno; OBS powinien nadal odbierać obraz, po rozłączeniu podgląd Windows powinien być pusty.

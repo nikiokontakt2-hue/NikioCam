@@ -21,6 +21,27 @@ _SLOT = struct.Struct("<QQQIIIIIIIIQ")
 
 
 class VideoBridgeTests(unittest.TestCase):
+    def test_close_prevents_restart(self):
+        bridge = ObsVideoBridge(enabled=True)
+        self.assertTrue(bridge.close())
+        bridge.submit_frame(object())
+        bridge.start()
+        self.assertIsNone(bridge._thread)
+        self.assertIsNone(bridge._shm)
+        self.assertTrue(bridge.close())
+
+    def test_reset_invalidates_cadence(self):
+        bridge = ObsVideoBridge(enabled=True)
+        try:
+            bridge._publish_i420(2, 2, 123, b"\x10" * 4 + b"\x80" * 2)
+            generation = bridge._generation
+            bridge.reset()
+            self.assertGreater(bridge._generation, generation)
+            self.assertEqual(bridge.snapshot_stats().publish_fps, 0)
+            self.assertEqual(bridge.snapshot_stats().frames_published, 1)
+        finally:
+            bridge.close()
+
     def test_shared_memory_roundtrip(self):
         bridge = ObsVideoBridge(enabled=True)
         try:

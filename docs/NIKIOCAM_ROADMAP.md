@@ -1,4 +1,4 @@
-# NikioCam — v0.6.21-nikio
+# NikioCam — v0.6.22-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.21-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.22-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -85,3 +85,6 @@ CongestionPolicy.java and its test compiled and ran with javac/java; decrease, r
 
 ## v0.6.21 — Android session lifecycle hardening
 Generation-scoped RTSP and client callbacks, delayed lens/keyframe operations, invalidation before retiring stream release. Remove duplicate delayed camera reopen. Session health checks every 2s after 3s startup grace: terminal source error or stopped encoder ends session, no automatic camera restart. Stop non-background streams when Activity stops; opted-in foreground mode remains Activity-owned and must be tested on physical lock/unlock. Notification STOP PendingIntent identity bound to session token. Reset failed startup metrics, reject start during camera probe, no stale success claim from asynchronous native configuration. No changes to Samsung sensor request configuration. Android build/device tests pending.
+
+## v0.6.22 — receiver teardown and frame lifetime
+LatestFrameSlot can disable retaining preview surfaces; disabled/hidden preview releases texture and frame, OBS receives full-quality decoded frames unchanged. Clear old preview and audio-track state on RTSP retry/stop. Bridge writer uses a generation and serialization with reset, releases local frame reference after publish, invalidates cadence and drops pending old frames before decoder close. No ABI change; last published OBS ring image may remain until next fresh publication (existing plugin behavior). GUI close defers bridge cleanup until decoder and writer exit, no 16-second GUI join; if a native call hangs indefinitely, process may still need OS termination. Bridge close is terminal and never reopens. Four regression tests added. Full build and integration tests pending.
