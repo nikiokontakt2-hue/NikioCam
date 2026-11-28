@@ -42,6 +42,30 @@ class VideoBridgeTests(unittest.TestCase):
         finally:
             bridge.close()
 
+    def test_reset_clears_latest_sequence_without_reusing_ids(self):
+        bridge = ObsVideoBridge(enabled=True)
+        try:
+            payload = b"\x10" * 4 + b"\x80" * 2
+            bridge._publish_i420(2, 2, 123, payload)
+            self.assertEqual(_GLOBAL.unpack_from(bridge._shm.buf, 0)[8], 1)
+            bridge.reset()
+            self.assertEqual(_GLOBAL.unpack_from(bridge._shm.buf, 0)[8], 0)
+            bridge._publish_i420(2, 2, 456, payload)
+            self.assertEqual(_GLOBAL.unpack_from(bridge._shm.buf, 0)[8], 2)
+        finally:
+            bridge.close()
+
+    def test_close_invalidates_existing_reader(self):
+        bridge = ObsVideoBridge(enabled=True)
+        reader = shared_memory.SharedMemory(name=SHM_NAME, create=False)
+        try:
+            bridge._publish_i420(2, 2, 123, b"\x10" * 4 + b"\x80" * 2)
+            self.assertTrue(bridge.close())
+            self.assertEqual(_GLOBAL.unpack_from(reader.buf, 0)[8], 0)
+        finally:
+            reader.close()
+            bridge.close()
+
     def test_shared_memory_roundtrip(self):
         bridge = ObsVideoBridge(enabled=True)
         try:

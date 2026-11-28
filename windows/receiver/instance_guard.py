@@ -9,6 +9,8 @@ class InstanceGuard:
         self.kernel = None
 
     def acquire(self) -> bool:
+        if self.handle is not None:
+            return True
         if sys.platform != "win32":
             return True
         import ctypes

@@ -1,4 +1,4 @@
-# NikioCam — lokalna weryfikacja v0.6.25
+# NikioCam — lokalna weryfikacja v0.6.26
 
 Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Nie używać GitHub Actions.
 
@@ -36,3 +36,5 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Poprzedni EXE znajduje się w windows/receiver/dist/CamDroid.previous, jeśli istniał przed pomyślną podmianą.
 - --self-test sprawdza podstawowe zależności w spakowanym EXE, nie sprawdza prawdziwej kamery, OBS ani GPU.
 - Sprawdź zminimalizowane okno, przywrócenie i ECO; upewnij się, że podgląd działa po powrocie. Porównaj CPU/RAM z wcześniejszym wydaniem.
+
+- Po STOP odczekaj ponad 3 s: OBS nie powinien ponownie pokazać starego obrazu. Następne połączenie powinno wznowić obraz bez ponownej instalacji wtyczki.

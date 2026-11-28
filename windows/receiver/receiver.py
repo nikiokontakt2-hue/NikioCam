@@ -800,7 +800,7 @@ class UnifiedReceiverWindow:
     def on_show(self):
         self.window_hidden = False
         self.window.invalid = True
-        self.slot.set_enabled(self.preview_enabled)
+        self.slot.set_enabled(self.preview_enabled and not self.stopping_worker and not self.closing)
         self._last_preview_at = 0.0
         self._frame_count = 0
         self._fps_started = time.perf_counter()
@@ -1313,7 +1313,7 @@ class UnifiedReceiverWindow:
                 self._ui_dirty = True
             elif name == "preview":
                 self.preview_enabled = not self.preview_enabled
-                self.slot.set_enabled(self.preview_enabled and not self.window_hidden)
+                self.slot.set_enabled(self.preview_enabled and not self.window_hidden and not self.stopping_worker and not self.closing)
                 if not self.preview_enabled:
                     self._clear_preview()
                 self.display_fps = 0.0
@@ -1403,7 +1403,7 @@ class UnifiedReceiverWindow:
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         report = {
             "schema": 1,
-            "version": "0.6.25",
+            "version": "0.6.26",
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
@@ -1498,7 +1498,7 @@ class UnifiedReceiverWindow:
             self.worker = None
             self.stopping_worker = False
             self.status_text = "Rozłączono"
-        self.slot.clear()
+        self.slot.set_enabled(False)
         self._clear_preview()
         self.has_audio_track = False
         self.last_stats = RuntimeStats()

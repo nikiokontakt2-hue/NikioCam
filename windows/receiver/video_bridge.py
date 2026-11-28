@@ -110,6 +110,7 @@ class ObsVideoBridge:
         self._thread = None
         self._clear_queue()
         shm = self._shm
+        self._invalidate_latest()
         self._shm = None
         if shm is not None:
             try:
@@ -126,11 +127,18 @@ class ObsVideoBridge:
                 pass
         return True
 
+    def _invalidate_latest(self) -> None:
+        # ABI v1 uses sequence zero for no published frame. Keep the internal
+        # counter monotonic so existing OBS readers recognize the next frame.
+        if self._shm is not None:
+            struct.pack_into("<Q", self._shm.buf, 32, 0)
+
     def reset(self) -> None:
         # Serialize with the writer; a dequeued old frame carries its old generation.
         with self._publish_lock:
             self._generation += 1
             self._clear_queue()
+            self._invalidate_latest()
             self._visible_mode = "landscape"
             self._aspect_candidate = None
             self._aspect_candidate_hits = 0
