@@ -8,3 +8,5 @@ Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
 - Camera operation requires explicit start, visible system camera indicators and a reliable stop control. No hidden recording.
 
 - User requests substantial multi-area batches rather than isolated tiny edits. Group coherent improvements across Android, receiver, diagnostics and local tests/build tools when feasible. Stop expanding unvalidated camera experiments if regression risk grows; report exact tests actually executed, never infer PASS from test source.
+
+- Persist explicit user configuration immediately by stable semantic keys, independent of session state. Never silently replace a user setting on adapter refresh, reconnect, rotation, stop, permission failure or unsupported mode. Show unavailable requested values and require explicit choice; runtime thermal protections may change actual bitrate or stop capture without overwriting the preference.

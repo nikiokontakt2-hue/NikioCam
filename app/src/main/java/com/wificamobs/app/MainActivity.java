@@ -350,6 +350,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private boolean ignoreMicToggle = false;
     private int activeBitrateMbps = 0;
     private String selectedCameraId = null;
+    private String desiredResolution = "1920×1080";
+    private int desiredFps = 60;
+    private boolean desiredResolutionAvailable;
+    private boolean desired60Available;
+    private String desiredCameraId;
+    private android.content.SharedPreferences streamPrefs;
+    private boolean settingsReady;
     private ResolutionOption activeResolution = null;
     private int activeFps = 0;
     private int preparedFps = 0;
@@ -399,6 +406,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         try { previewView.setAspectRatioMode(AspectRatioMode.Adjust); } catch (Exception ignored) { }
         setupStaticSpinners();
         setupUiActions();
+        setupPreferencePersistence();
         setupResponsivePanelLayout();
         rootLayout.post(this::updatePanelLayout);
 
@@ -468,6 +476,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
         setSpinnerStrings(bitrateSpinner, bitrateLabels);
         android.content.SharedPreferences prefs = getSharedPreferences("nikio_stream", MODE_PRIVATE);
+        streamPrefs = prefs;
+        desiredResolution = SelectionPolicy.resolutionKey(prefs.getString("resolution", "1920×1080"));
+        desiredFps = SelectionPolicy.fps(prefs.getInt("fps", 60));
+        desiredCameraId = prefs.getString("camera", null);
         int savedBitrate = prefs.getInt("bitrate", 20);
         autoBitrateSwitch.setChecked(prefs.getBoolean("auto_bitrate", false));
         setSpinnerStrings(focusDistanceSpinner, new String[]{"Ostrość automatyczna", "Nieskończoność", "2 m", "1 m", "50 cm", "25 cm", "12,5 cm"});
@@ -506,7 +518,61 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalProtectionSwitch.setChecked(prefs.getBoolean("thermal_protection", true));
         thermalProtectionSwitch.setEnabled(Build.VERSION.SDK_INT >= 29);
         micSwitch.setChecked(prefs.getBoolean("mic", false));
+        dimScreenSwitch.setChecked(prefs.getBoolean("dim_screen", false));
         updateExposureControls(false);
+    }
+
+    private void persistSelection(String key, int value) {
+        if (settingsReady) streamPrefs.edit().putInt(key, value).apply();
+    }
+
+    private void persistSwitch(String key, boolean value) {
+        if (settingsReady) streamPrefs.edit().putBoolean(key, value).apply();
+    }
+
+    private void persistResolution(String key) {
+        desiredResolution = SelectionPolicy.resolutionKey(key);
+        if (settingsReady) streamPrefs.edit().putString("resolution", desiredResolution).apply();
+    }
+
+    private void persistFps(int fps) {
+        desiredFps = SelectionPolicy.fps(fps);
+        persistSelection("fps", desiredFps);
+    }
+
+    private void bindSavedSpinner(Spinner spinner, String key, int offset, boolean boolValue) {
+        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!SelectionPolicy.currentEvent(position, spinner.getSelectedItemPosition(), spinner.getCount())) return;
+                if (boolValue) persistSwitch(key, position != 0);
+                else persistSelection(key, position + offset);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
+
+    private void setupPreferencePersistence() {
+        // Android's positional view-state restore can conflict with stable persisted keys.
+        for (View v : new View[]{cameraSpinner, resolutionSpinner, fpsSpinner, bitrateSpinner, micDeviceSpinner,
+                isoSpinner, exposureSpinner, codecSpinner, evSpinner, whiteBalanceSpinner, zoomSpinner, focusDistanceSpinner,
+                profileSpinner, fixed60Switch, manualExposureSwitch, adaptiveExposureSwitch, noPreviewSwitch,
+                backgroundModeSwitch, thermalProtectionSwitch, autoBitrateSwitch, stabilizationSwitch, micSwitch,
+                dimScreenSwitch, usbControlSwitch}) v.setSaveEnabled(false);
+        bindSavedSpinner(isoSpinner, "iso_index", 0, false);
+        bindSavedSpinner(exposureSpinner, "exposure_index", 0, false);
+        bindSavedSpinner(codecSpinner, "hevc", 0, true);
+        bindSavedSpinner(evSpinner, "ev", -2, false);
+        bindSavedSpinner(whiteBalanceSpinner, "wb_index", 0, false);
+        bindSavedSpinner(zoomSpinner, "zoom_index", 0, false);
+        bindSavedSpinner(focusDistanceSpinner, "focus_index", 0, false);
+        fixed60Switch.setOnCheckedChangeListener((b,c) -> persistSwitch("fixed60", c));
+        adaptiveExposureSwitch.setOnCheckedChangeListener((b,c) -> persistSwitch("adaptive_ev", c));
+        noPreviewSwitch.setOnCheckedChangeListener((b,c) -> persistSwitch("no_preview", c));
+        backgroundModeSwitch.setOnCheckedChangeListener((b,c) -> persistSwitch("background", c));
+        thermalProtectionSwitch.setOnCheckedChangeListener((b,c) -> persistSwitch("thermal_protection", c));
+        autoBitrateSwitch.setOnCheckedChangeListener((b,c) -> persistSwitch("auto_bitrate", c));
+        stabilizationSwitch.setOnCheckedChangeListener((b,c) -> persistSwitch("eis", c));
+        settingsReady = true;
     }
 
     private void applyQualityProfile() {
@@ -528,12 +594,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             status("Wybrany aparat nie udostępnia rozdzielczości profilu.");
             return;
         }
-        ignoreResolutionSelection = true;
-        resolutionSpinner.setSelection(index);
-        ignoreResolutionSelection = false;
+        if (fps == 60 && !cameraSupportsHighSpeed(selectedCameraId, resolutionOptions.get(index))) {
+            status("Profil 60 FPS jest niedostępny. Nie zmieniono ustawień.");
+            return;
+        }
+        persistResolution(resolutionOptions.get(index).toString());
+        persistFps(fps);
+        refreshResolutionOptions();
         refreshFpsOptions();
-        if (!fpsOptions.contains(fps)) fps = 30;
-        revertFpsSpinner(fps);
         for (int i = 0; i < BITRATE_MBPS.length; i++) {
             if (BITRATE_MBPS[i] == bitrate) { bitrateSpinner.setSelection(i); break; }
         }
@@ -560,7 +628,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("streaming", isStreamingNow());
             report.put("uptime_s", isStreamingNow() && streamStartedAt > 0 ? (now - streamStartedAt) / 1000 : 0);
             report.put("resolution", activeResolution == null ? "" : activeResolution.toString());
-            report.put("requested_fps", activeFps);
+            report.put("requested_fps", desiredFps);
+            report.put("active_fps", activeFps);
+            report.put("requested_resolution", desiredResolution);
             report.put("encoder_fps", measuredFpsAt > 0 && now - measuredFpsAt < 3000 ? measuredFps : org.json.JSONObject.NULL);
             report.put("encoder_samples", sessionFpsSamples);
             report.put("encoder_min", sessionFpsSamples > 0 ? sessionMinFps : org.json.JSONObject.NULL);
@@ -802,7 +872,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         });
 
         highSpeedTestButton.setOnClickListener(v -> runHighSpeedProbe());
-        dimScreenSwitch.setOnCheckedChangeListener((button, checked) -> applyScreenDim());
+        dimScreenSwitch.setOnCheckedChangeListener((button, checked) -> { persistSwitch("dim_screen", checked); applyScreenDim(); });
         blackScreenButton.setOnClickListener(v -> {
             if (highSpeedProbeRunning || foregroundPending) return;
             new android.app.AlertDialog.Builder(this)
@@ -824,12 +894,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             detector.onTouchEvent(event);
             return true;
         });
-        manualExposureSwitch.setOnCheckedChangeListener((button, checked) -> updateExposureControls(isStreamingNow()));
+        manualExposureSwitch.setOnCheckedChangeListener((button, checked) -> { persistSwitch("manual", checked); updateExposureControls(isStreamingNow()); });
 
         cameraSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, android.view.View view, int position, long id) {
-                if (ignoreCameraSelection || position < 0 || position >= cameraOptions.size()) return;
+                if (ignoreCameraSelection || !SelectionPolicy.currentEvent(position, cameraSpinner.getSelectedItemPosition(), cameraOptions.size())) return;
                 handleCameraSelection(cameraOptions.get(position));
             }
 
@@ -841,7 +911,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         resolutionSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, android.view.View view, int position, long id) {
-                if (ignoreResolutionSelection || rtspCamera == null || isStreamingNow()) return;
+                if (ignoreResolutionSelection || rtspCamera == null || isStreamingNow() || !SelectionPolicy.currentEvent(position, resolutionSpinner.getSelectedItemPosition(), resolutionOptions.size())) return;
+                String key = resolutionOptions.get(position).toString();
+                if (!key.equals(desiredResolution)) {
+                    persistResolution(key);
+                    refreshResolutionOptions();
+                }
                 refreshFpsOptions();
                 updateCameraDiagnostics();
             }
@@ -854,8 +929,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         fpsSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, android.view.View view, int position, long id) {
-                if (ignoreFpsSelection || position < 0 || position >= fpsOptions.size()) return;
+                if (ignoreFpsSelection || !SelectionPolicy.currentEvent(position, fpsSpinner.getSelectedItemPosition(), fpsOptions.size())) return;
                 int requested = fpsOptions.get(position);
+                if (requested == desiredFps) return;
+                persistFps(requested);
                 if (isStreamingNow()) {
                     handleLiveFpsChange(requested);
                 } else {
@@ -872,10 +949,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         bitrateSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, android.view.View view, int position, long id) {
-                if (!isStreamingNow()) return;
+                if (!SelectionPolicy.currentEvent(position, bitrateSpinner.getSelectedItemPosition(), bitrateSpinner.getCount())) return;
                 int bitrateMbps = bitrateMbpsForPosition(position);
+                persistSelection("bitrate", bitrateMbps);
+                if (!isStreamingNow()) return;
                 if (bitrateMbps == requestedBitrateMbps) return;
-                int previous = requestedBitrateMbps;
                 requestedBitrateMbps = bitrateMbps;
                 try {
                     if (thermalPolicy == null && congestionPolicy == null) {
@@ -889,14 +967,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     updateLiveControlsStatus();
                     status("Żądany bitrate: " + bitrateMbps + " Mbps. Ochrona termiczna może go ograniczyć.");
                 } catch (Exception e) {
-                    requestedBitrateMbps = previous;
-                    for (int i = 0; i < BITRATE_MBPS.length; i++) {
-                        if (BITRATE_MBPS[i] == previous) {
-                            bitrateSpinner.setSelection(i);
-                            break;
-                        }
-                    }
-                    status("Nie udało się zmienić bitrate: " + safeMessage(e));
+                    status("Zapisano bitrate na następną sesję; bieżący enkoder odrzucił zmianę: " + safeMessage(e));
                 }
             }
 
@@ -906,12 +977,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         });
 
         micSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (ignoreMicToggle || !isStreamingNow()) return;
+            if (ignoreMicToggle) return;
+            persistSwitch("mic", isChecked);
+            if (!isStreamingNow()) return;
             if (!audioWasPrepared) {
-                ignoreMicToggle = true;
-                micSwitch.setChecked(false);
-                ignoreMicToggle = false;
-                status("Dźwięk nie został przygotowany. Zatrzymaj i ponownie uruchom kamerę.");
+                status("Zapisano mikrofon na następną sesję. Zatrzymaj i ponownie uruchom kamerę.");
                 return;
             }
             try {
@@ -1128,6 +1198,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     status("Aparat ID " + target.id + " wybrany.");
                 }
             }
+            desiredCameraId = target.id;
+            streamPrefs.edit().putString("camera", desiredCameraId).apply();
         } catch (Exception e) {
             revertCameraSpinner(previousId);
             selectedCameraId = previousId;
@@ -1168,8 +1240,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
                 status("Powiadomienia włączone. Naciśnij URUCHOM KAMERĘ ponownie.");
             } else {
-                backgroundModeSwitch.setChecked(false);
-                status("Brak zgody na powiadomienia. Tryb ekranu wyłączonego nieaktywny.");
+                status("Brak zgody na powiadomienia. Ustawienie zachowane, ale tryb wymaga zgody.");
             }
             return;
         }
@@ -1177,7 +1248,6 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                micSwitch.setChecked(false);
                 micSwitch.setEnabled(false);
                 if (micDeviceSpinner != null) micDeviceSpinner.setEnabled(false);
                 toast("Brak zgody na mikrofon; obraz będzie nadal działać");
@@ -1255,8 +1325,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (cameraOptions.isEmpty()) throw new IllegalStateException("Brak dostępnych aparatów");
 
         selectedCameraId = preferredBackId != null ? preferredBackId : cameraOptions.get(0).id;
-        String savedCamera = getSharedPreferences("nikio_stream", MODE_PRIVATE).getString("camera", selectedCameraId);
-        for (CameraOption option : cameraOptions) if (option.id.equals(savedCamera)) selectedCameraId = savedCamera;
+        if (desiredCameraId == null) desiredCameraId = selectedCameraId;
+        boolean foundDesired = false;
+        for (CameraOption option : cameraOptions) if (option.id.equals(desiredCameraId)) foundDesired = true;
+        if (!foundDesired) cameraOptions.add(new CameraOption(desiredCameraId, "ID " + desiredCameraId + " (niedostępny)", "Niedostępny", null, Collections.emptySet(), null));
+        selectedCameraId = desiredCameraId;
+        streamPrefs.edit().putString("camera", desiredCameraId).apply();
         List<String> labels = new ArrayList<>();
         int selectedIndex = 0;
         for (int i = 0; i < cameraOptions.size(); i++) {
@@ -1303,18 +1377,18 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         } catch (Exception ignored) {
         }
 
-        if (resolutionOptions.isEmpty()) {
-            resolutionOptions.add(new ResolutionOption(1280, 720));
-            resolutionOptions.add(new ResolutionOption(640, 480));
+        List<String> keys = new ArrayList<>();
+        for (ResolutionOption r : resolutionOptions) keys.add(r.toString());
+        int defaultIndex = SelectionPolicy.selectedIndex(keys, desiredResolution);
+        desiredResolutionAvailable = defaultIndex >= 0;
+        if (!desiredResolutionAvailable) {
+            String[] parts = desiredResolution.split("×");
+            defaultIndex = resolutionOptions.size();
+            resolutionOptions.add(new ResolutionOption(Integer.parseInt(parts[0]), Integer.parseInt(parts[1])));
         }
-
         List<String> labels = new ArrayList<>();
-        int defaultIndex = 0;
-        String savedResolution = getSharedPreferences("nikio_stream", MODE_PRIVATE).getString("resolution", "1920×1080");
-        for (int i = 0; i < resolutionOptions.size(); i++) {
-            ResolutionOption r = resolutionOptions.get(i);
-            labels.add(r.width + " × " + r.height);
-            if (r.toString().equals(savedResolution)) defaultIndex = i;
+        for (ResolutionOption r : resolutionOptions) {
+            labels.add(r.width + " × " + r.height + (!desiredResolutionAvailable && r.toString().equals(desiredResolution) ? " (niedostępna)" : ""));
         }
 
         ignoreResolutionSelection = true;
@@ -1327,22 +1401,19 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void refreshFpsOptions() {
         if (selectedCameraId == null) return;
-        int previous = fpsOptions.isEmpty() ? getSharedPreferences("nikio_stream", MODE_PRIVATE).getInt("fps", 60) : selectedFpsOrDefault();
+        int previous = desiredFps;
         ResolutionOption resolution = selectedResolutionOrNull();
         fpsOptions.clear();
         fpsOptions.add(30);
 
-        boolean supports60 = resolution != null && (
-                cameraSupportsFpsForResolution(selectedCameraId, resolution, 60) ||
-                cameraSupportsHighSpeed(selectedCameraId, resolution)
-        );
-        if (supports60) fpsOptions.add(60);
+        desired60Available = resolution != null && desiredResolutionAvailable && cameraSupportsHighSpeed(selectedCameraId, resolution);
+        fpsOptions.add(60);
 
         List<String> labels = new ArrayList<>();
         int selection = 0;
         for (int i = 0; i < fpsOptions.size(); i++) {
             int value = fpsOptions.get(i);
-            labels.add(value == 60 ? "60 FPS" : "30 FPS");
+            labels.add(value == 60 ? (desired60Available ? "60 FPS" : "60 FPS (niedostępne)") : "30 FPS");
             if (value == previous) selection = i;
         }
         ignoreFpsSelection = true;
@@ -1360,9 +1431,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private int selectedFpsOrDefault() {
-        int pos = fpsSpinner == null ? -1 : fpsSpinner.getSelectedItemPosition();
-        if (pos >= 0 && pos < fpsOptions.size()) return fpsOptions.get(pos);
-        return 30;
+        return desiredFps;
     }
 
     private boolean aeRangeIncludes(CameraOption option, int fps) {
@@ -1756,11 +1825,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 return;
             }
 
-            revertFpsSpinner(activeFps);
-            status("Sesję Camera2 uruchomiono w 30 FPS. Aby zmieniać 60↔30 na żywo, uruchom tryb 60 FPS high-speed.");
+            status("Zapisano FPS na następną sesję. Aktualna sesja pozostaje bez zmian.");
         } catch (Exception e) {
-            revertFpsSpinner(activeFps);
-            status("Nie udało się zmienić FPS: " + safeMessage(e));
+            status("Zapisano FPS na następną sesję. Bieżąca zmiana nieudana: " + safeMessage(e));
         }
     }
 
@@ -1880,29 +1947,18 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private void startStreamingInternal() {
         if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || highSpeedProbeRunning || isStreamingNow()) return;
 
-        int resolutionIndex = Math.max(0, resolutionSpinner.getSelectedItemPosition());
-        if (resolutionIndex >= resolutionOptions.size()) resolutionIndex = 0;
-        ResolutionOption resolution = resolutionOptions.get(resolutionIndex);
+        ResolutionOption resolution = selectedResolutionOrNull();
+        if (resolution == null || !resolution.toString().equals(desiredResolution) || !desiredResolutionAvailable) {
+            stopBackgroundSupport();
+            status("Wybrana rozdzielczość niedostępna. Ustawienia pozostają bez zmian.");
+            return;
+        }
         int fps = selectedFpsOrDefault();
         int bitrateMbps = bitrateMbpsForPosition(bitrateSpinner.getSelectedItemPosition());
         int bitrate = bitrateMbps * 1_000_000;
         boolean wantsAudio = micSwitch.isChecked() && hasAudioPermission();
         AudioInputOption selectedAudioInput = selectedAudioInputOrAutomatic();
-        getSharedPreferences("nikio_stream", MODE_PRIVATE).edit()
-                .putString("camera", selectedCameraId).putString("resolution", resolution.toString())
-                .putInt("fps", fps).putInt("bitrate", bitrateMbps)
-                .putBoolean("fixed60", fixed60Switch.isChecked()).putBoolean("manual", manualExposureSwitch.isChecked())
-                .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
-                .putBoolean("adaptive_ev", adaptiveExposureSwitch.isChecked())
-                .putBoolean("thermal_protection", thermalProtectionSwitch.isChecked())
-                .putBoolean("auto_bitrate", autoBitrateSwitch.isChecked())
-                .putInt("focus_index", focusDistanceSpinner.getSelectedItemPosition())
-                .putInt("wb_index", whiteBalanceSpinner.getSelectedItemPosition())
-                .putInt("zoom_index", zoomSpinner.getSelectedItemPosition())
-                .putBoolean("eis", stabilizationSwitch.isChecked())
-                .putInt("ev", evSpinner.getSelectedItemPosition() - 2)
-                .putBoolean("hevc", codecSpinner.getSelectedItemPosition() == 1)
-                .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("background", backgroundModeSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
+
 
         if (fps >= 60 && cameraSupportsHighSpeed(selectedCameraId, resolution)) {
             startHighSpeedStreaming(resolution, bitrateMbps, bitrate, wantsAudio, 60, selectedAudioInput);
@@ -1910,8 +1966,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
 
         if (fps >= 60) {
-            toast("Ta konfiguracja nie obsługuje ścieżki NikioCam 60 FPS. Uruchamiam 30 FPS.");
-            revertFpsSpinner(30);
+            stopBackgroundSupport();
+            status("Wybrane 60 FPS jest niedostępne. Nie zmieniam ustawienia ani nie uruchamiam 30 FPS.");
+            return;
         }
         // 30 FPS now uses the same StreamBase renderer as 60 FPS. StreamBase is the RootEncoder
         // path intended for runtime Activity rotation and keeps aspect state synchronized.
@@ -2186,8 +2243,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         focusDistanceSpinner.setEnabled(!streaming);
         autoBitrateSwitch.setEnabled(!streaming);
         updateExposureControls(streaming);
-        dimScreenSwitch.setEnabled(streaming);
-        if (!streaming) dimScreenSwitch.setChecked(false);
+        dimScreenSwitch.setEnabled(true);
         applyScreenDim();
         updateKeepScreenOn();
         thermalHandler.removeCallbacks(thermalTick);
@@ -2327,7 +2383,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void updateFpsDiagnostics() {
         if (fpsDiagnosticsText == null) return;
-        int requested = activeFps > 0 ? activeFps : selectedFpsOrDefault();
+        int requested = activeFps > 0 ? activeFps : desiredFps;
         if (isStreamingNow()) {
             boolean fresh = encoderFpsFresh();
             String measured = !fresh ? "—" : String.format(Locale.US, "%.1f", measuredFpsAverage);
@@ -2340,7 +2396,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     verdict = measuredFpsAverage >= 27.0 ? " • ✅ 30 FPS" : " • ⚠ poniżej 30 FPS";
                 }
             }
-            fpsDiagnosticsText.setText("Cel: " + requested + " FPS | koder: "
+            fpsDiagnosticsText.setText("Wybrane: " + desiredFps + " FPS | sesja: " + requested + " FPS | koder: "
                     + (!fresh ? "—" : Integer.toString(measuredFps))
                     + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
                     + (requestedBitrateMbps != activeBitrateMbps ? " (cel " + requestedBitrateMbps + ")" : "")

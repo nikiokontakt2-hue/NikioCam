@@ -52,3 +52,7 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Wejdź w czarny ekran bez transmisji i podczas transmisji; sprawdź czerń, podwójne dotknięcie, Wstecz, powrót po opuszczeniu aplikacji.
 - Przy aktywnym czarnym ekranie wykonaj STOP z PC, odczekaj dłużej niż limit wygaszania, wykonaj START z PC. Sprawdź obraz i zachowanie kadru. Nie pomijaj systemowych wskaźników prywatności.
 - Sprawdź, czy czarny ekran nie zmienia obrazu wyjściowego i czy podgląd po powrocie działa. Nie doprowadzaj celowo do przegrzania.
+
+## Trwałość konfiguracji
+- Zmień rozdzielczość, FPS, obiektyw, bitrate, kodek, ekspozycję i przełączniki bez START. Zamknij i otwórz aplikację, obróć ekran, START/STOP/START, reconnect USB. Wartości powinny pozostać.
+- Wybierz 60 FPS i rozdzielczość, dla której jest niedostępne; START powinien odmówić zamiast zamienić na 30 FPS. Zmień świadomie na obsługiwany tryb.
