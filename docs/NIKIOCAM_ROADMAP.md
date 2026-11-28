@@ -109,3 +109,6 @@ Exclusive selectable output: native OBS shared memory (default), installed OBS V
 
 ## v0.6.28 — Windows-only build and webcam verification
 Add output diagnostics, F9 help, mode-switch teardown guard and Windows-only update/build entry point. Add policy tests and simulated camera driver tests including padded planar frame conversion, aspect fit, queue teardown and error recovery; driver integration remains pending. Existing Android APK can be reused (no capture/protocol changes in 0.6.27–28).
+
+### v0.6.28 verified tests
+Executed four isolated virtual_policy tests in Python, 4/4 PASS. Exact Git blobs matched virtual_policy.py ba27a61cff27279fb61260436e7fb3cc54b98b37 and test_virtual_policy.py 39cbfe9bcce2d655fa41f78c90872ae0ed3860ab. Three simulated-driver integration tests added but not run here; Windows EXE and physical virtual camera remain unverified. No GitHub Actions.
