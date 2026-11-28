@@ -1,4 +1,4 @@
-# NikioCam — v0.6.3-nikio
+# NikioCam — v0.6.4-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,6 +14,9 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.3-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.4-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
+
+## v0.6.4-nikio — Polish UI
+Translated Android controls and main diagnostic/status texts, Windows receiver controls and metrics, RTSP validation and OBS source display name. Polish installer language selected; legacy package names, OBS source ID and bridge names remain unchanged for compatibility. Existing compiled binaries are unchanged until rebuilt locally. Camera/encoder behavior unchanged. Build/device validation pending.

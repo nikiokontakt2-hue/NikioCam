@@ -22,9 +22,9 @@ class ReceiverConfig:
         url = self.normalized_url
         parsed = urlparse(url)
         if parsed.scheme.lower() != "rtsp" or not parsed.hostname:
-            raise ValueError("URL RTSP inválida. Exemplo: rtsp://192.168.0.5:8554/")
+            raise ValueError("Nieprawidłowy adres RTSP. Przykład: rtsp://192.168.0.5:8554/")
         if parsed.port is not None and not 1 <= parsed.port <= 65535:
-            raise ValueError("Porta RTSP inválida")
+            raise ValueError("Nieprawidłowy port RTSP")
 
     @property
     def ffmpeg_options(self) -> dict[str, str]:

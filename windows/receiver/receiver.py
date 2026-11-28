@@ -35,7 +35,7 @@ from receiver_core import LatestFrameSlot, ReceiverConfig
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
-APP_TITLE = "CamDroid"
+APP_TITLE = "NikioCam"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -260,10 +260,10 @@ class ReceiverWorker(threading.Thread):
 
     def run(self) -> None:
         if av is None:
-            self.emit("fatal", "PyAV ausente. Execute o script de setup do seu sistema primeiro.")
+            self.emit("fatal", "Brak PyAV. Najpierw uruchom skrypt instalacyjny.")
             return
 
-        self.emit("status", f"Conectando a {self.config.normalized_url} via RTSP/TCP…")
+        self.emit("status", f"Łączenie z {self.config.normalized_url} via RTSP/TCP…")
         while not self.stop_event.is_set():
             try:
                 self._receive_once()
@@ -275,9 +275,9 @@ class ReceiverWorker(threading.Thread):
                 if len(detail) > 110:
                     detail = detail[:107] + "..."
                 suffix = f": {detail}" if detail else ""
-                self.emit("status", f"Reconectando RTSP… {type(exc).__name__}{suffix}")
+                self.emit("status", f"Ponowne łączenie RTSP… {type(exc).__name__}{suffix}")
                 self.stop_event.wait(0.5)
-        self.emit("status", "Receiver parado")
+        self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
         self.container = av.open(
@@ -290,7 +290,7 @@ class ReceiverWorker(threading.Thread):
         video_stream = next((s for s in self.container.streams if s.type == "video"), None)
         audio_stream = next((s for s in self.container.streams if s.type == "audio"), None)
         if video_stream is None:
-            raise RuntimeError("RTSP conectado, mas sem trilha de vídeo")
+            raise RuntimeError("RTSP połączone, ale brak ścieżki wideo")
 
         try:
             video_stream.codec_context.thread_count = 1
@@ -308,13 +308,13 @@ class ReceiverWorker(threading.Thread):
                 channels = getattr(layout, "nb_channels", 0) if layout is not None else 0
             self.stats.audio_channels = int(channels or 0)
             self.emit("audio_track", True)
-            self.emit("status", "RTSP/TCP conectado • vídeo + áudio AAC")
+            self.emit("status", "RTSP/TCP połączone • obraz + dźwięk AAC")
         else:
             self.stats.audio_codec = "-"
             self.stats.audio_rate = 0
             self.stats.audio_channels = 0
             self.emit("audio_track", False)
-            self.emit("status", "RTSP/TCP conectado • somente vídeo")
+            self.emit("status", "RTSP/TCP połączone • tylko obraz")
 
         count_window = 0
         window_started = time.monotonic()
@@ -400,9 +400,9 @@ class UnifiedReceiverWindow:
 
     def __init__(self) -> None:
         if pyglet is None:
-            raise RuntimeError("pyglet ausente. Execute o script de setup do seu sistema.")
+            raise RuntimeError("Brak pyglet. Uruchom skrypt instalacyjny.")
         if av is None:
-            raise RuntimeError("PyAV ausente. Execute o script de setup do seu sistema.")
+            raise RuntimeError("Brak PyAV. Uruchom skrypt instalacyjny.")
 
         self.settings = self._load_settings()
         self.theme_name = self.settings.get("theme", "dark")
@@ -450,7 +450,7 @@ class UnifiedReceiverWindow:
 
         self.controls_visible = True
         self.editing_url = False
-        self.status_text = "Pronto para conectar"
+        self.status_text = "Gotowy do połączenia"
         self.hitboxes: dict[str, tuple[int, int, int, int]] = {}
 
         self.texture = None
@@ -525,7 +525,7 @@ class UnifiedReceiverWindow:
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error
         if audio_error and audio_error != self._last_audio_error:
             self._last_audio_error = audio_error
-            self.status_text = "Áudio: " + audio_error[:100]
+            self.status_text = "Dźwięk: " + audio_error[:100]
             self._ui_dirty = True
             ui_changed = True
 
@@ -589,7 +589,7 @@ class UnifiedReceiverWindow:
                 rgb.width, rgb.height, raw_rgb, line_size, force=texture_changed
             )
         except Exception as exc:
-            self.status_text = f"Falha no preview OpenGL: {exc}"
+            self.status_text = f"Błąd podglądu OpenGL: {exc}"
             self._ui_dirty = True
             return False
 
@@ -975,11 +975,11 @@ class UnifiedReceiverWindow:
         y = top - panel_h
         self._add_rect("panel", x, y, panel_w, panel_h, p["panel"], p["panel_alpha"])
 
-        self._add_label("title", "CamDroid", x + 16, top - 24, 17, emphasis=True)
-        self._add_label("subtitle", "Receiver local · RTSP/TCP · H.264 + AAC", x + 16, top - 49, 9, color=p["muted"])
+        self._add_label("title", "NikioCam", x + 16, top - 24, 17, emphasis=True)
+        self._add_label("subtitle", "Odbiornik lokalny · RTSP/TCP · H.264 + AAC", x + 16, top - 49, 9, color=p["muted"])
 
-        self._add_button("theme", x + panel_w - 196, top - 42, 86, 30, "Tema")
-        self._add_button("hide", x + panel_w - 102, top - 42, 86, 30, "Ocultar")
+        self._add_button("theme", x + panel_w - 196, top - 42, 86, 30, "Motyw")
+        self._add_button("hide", x + panel_w - 102, top - 42, 86, 30, "Ukryj")
 
         field_x = x + 16
         field_y = top - 99
@@ -991,20 +991,20 @@ class UnifiedReceiverWindow:
         button_y = top - 143
         connected = bool(self.worker and self.worker.is_alive())
         self._add_button("connect", x + 16, button_y, 118, 32,
-                         "Desconectar" if connected else "Conectar", accent=not connected, active=connected)
+                         "Rozłącz" if connected else "Połącz", accent=not connected, active=connected)
         obs_on = self.obs_audio_bridge.enabled
         monitor_on = self.audio_monitor.enabled
         self._add_button("obs_audio", x + 144, button_y, 166, 32,
-                         "Enviar OBS: ON" if obs_on else "Enviar OBS: OFF", active=obs_on)
+                         "Audio OBS: WŁ." if obs_on else "Audio OBS: WYŁ.", active=obs_on)
         self._add_button("pc_monitor", x + 320, button_y, 166, 32,
-                         "Monitor PC: ON" if monitor_on else "Monitor PC: OFF", active=monitor_on)
+                         "Odsłuch PC: WŁ." if monitor_on else "Odsłuch PC: WYŁ.", active=monitor_on)
 
         self._add_label("status", "", x + 16, top - 173, 9, emphasis=True)
         self._add_label("metrics", "", x + 16, top - 195, 8, color=p["muted"])
         self._add_label("obs_metrics", "", x + 16, top - 216, 8, color=p["muted"])
         self._add_label(
             "help",
-            f"OBS: áudio UDP 127.0.0.1:{DEFAULT_PORT} + vídeo shared memory · Monitor PC fica OFF para evitar microfonia.",
+            f"OBS: audio UDP 127.0.0.1:{DEFAULT_PORT} + obraz SHM · Wyłącz odsłuch, aby uniknąć sprzężeń.",
             x + 16, top - 237, 8, color=p["muted"]
         )
 
@@ -1023,7 +1023,7 @@ class UnifiedReceiverWindow:
 
         theme_label = self.ui_labels.get("theme_label")
         if theme_label is not None:
-            theme_label.text = "Claro" if self.theme_name == "dark" else "Escuro"
+            theme_label.text = "Jasny" if self.theme_name == "dark" else "Ciemny"
 
         shown = self.url_text
         if len(shown) > 70:
@@ -1036,23 +1036,23 @@ class UnifiedReceiverWindow:
             self.ui_labels["status"].text = self.status_text[:105]
 
         stats = self.last_stats
-        audio = "sem áudio"
+        audio = "bez audio"
         if stats.audio_codec != "-":
             audio = f"{stats.audio_codec} {stats.audio_rate or '?'} Hz"
         metrics = (
-            f"{stats.width or '-'}×{stats.height or '-'} · {stats.codec} · decode {stats.decode_fps:.1f} FPS · "
-            f"tela {self.display_fps:.1f} FPS · {self.handoff_ms:.0f} ms · {audio} · reconexões {stats.reconnects}"
+            f"{stats.width or '-'}×{stats.height or '-'} · {stats.codec} · dek. {stats.decode_fps:.1f} FPS · "
+            f"podgląd {self.display_fps:.1f} FPS · {self.handoff_ms:.0f} ms · {audio} · wznowienia {stats.reconnects}"
         )
         if self.ui_labels.get("metrics") is not None:
             self.ui_labels["metrics"].text = metrics[:115]
 
-        obs_state = "ON" if self.obs_audio_bridge.enabled else "OFF"
+        obs_state = "WŁ." if self.obs_audio_bridge.enabled else "WYŁ."
         bridge = self.obs_audio_bridge.stats
         video = self.obs_video_bridge.snapshot_stats()
         obs_metrics = (
-            f"OBS áudio {obs_state} · UDP {self.obs_audio_bridge.endpoint} · "
-            f"vídeo {video.last_width or '-'}×{video.last_height or '-'} {video.publish_fps:.1f} FPS · "
-            f"shm {self.obs_video_bridge.endpoint} · drops A/V {bridge.drops}/{video.frames_dropped}"
+            f"Audio OBS {obs_state} · UDP {self.obs_audio_bridge.endpoint} · "
+            f"obraz {video.last_width or '-'}×{video.last_height or '-'} {video.publish_fps:.1f} FPS · "
+            f"shm {self.obs_video_bridge.endpoint} · straty A/V {bridge.drops}/{video.frames_dropped}"
         )
         if self.ui_labels.get("obs_metrics") is not None:
             self.ui_labels["obs_metrics"].text = obs_metrics[:115]
@@ -1136,25 +1136,25 @@ class UnifiedReceiverWindow:
         self.obs_audio_bridge.set_enabled(enabled)
         self._save_settings()
         if enabled and not self.has_audio_track:
-            self.status_text = "Enviar OBS ligado; aguardando trilha AAC do celular."
+            self.status_text = "Audio OBS włączone; oczekiwanie na AAC z telefonu."
         elif enabled:
-            self.status_text = f"Enviar OBS ligado em {self.obs_audio_bridge.endpoint}."
+            self.status_text = f"Audio OBS włączone na {self.obs_audio_bridge.endpoint}."
         else:
-            self.status_text = "Enviar OBS desligado."
+            self.status_text = "Audio OBS wyłączone."
 
     def toggle_pc_monitor(self) -> None:
         if not self.audio_monitor.available:
-            self.status_text = "Monitor PC indisponível: sounddevice/PortAudio não encontrado."
+            self.status_text = "Odsłuch niedostępny: brak sounddevice/PortAudio."
             return
         enabled = not self.audio_monitor.enabled
         self.audio_monitor.set_enabled(enabled)
         self._save_settings()
         if enabled and not self.has_audio_track:
-            self.status_text = "Monitor PC ligado; aguardando trilha AAC do celular."
+            self.status_text = "Odsłuch włączony; oczekiwanie na AAC z telefonu."
         elif enabled:
-            self.status_text = "Monitor PC ligado. Use fones para evitar microfonia."
+            self.status_text = "Odsłuch włączony. Użyj słuchawek, aby uniknąć sprzężenia."
         else:
-            self.status_text = "Monitor PC desligado."
+            self.status_text = "Odsłuch wyłączony."
 
     def toggle_receiver(self) -> None:
         if self.worker and self.worker.is_alive():
@@ -1178,7 +1178,7 @@ class UnifiedReceiverWindow:
         self.obs_video_bridge.reset()
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         self.worker.start()
-        self.status_text = "Conectando RTSP/TCP…"
+        self.status_text = "Łączenie RTSP/TCP…"
         self._ui_dirty = True
 
     def stop_receiver(self) -> None:
@@ -1204,12 +1204,12 @@ class UnifiedReceiverWindow:
 def main() -> int:
     _set_windows_app_identity()
     if pyglet is None:
-        print("pyglet não instalado. Execute o script de setup do seu sistema.", file=sys.stderr)
+        print("Brak pyglet. Uruchom skrypt instalacyjny.", file=sys.stderr)
         return 2
     try:
         UnifiedReceiverWindow()
     except Exception as exc:
-        print(f"Falha ao iniciar {APP_TITLE}: {exc}", file=sys.stderr)
+        print(f"Nie udało się uruchomić {APP_TITLE}: {exc}", file=sys.stderr)
         return 2
     pyglet.app.run(interval=1 / 120.0)
     return 0

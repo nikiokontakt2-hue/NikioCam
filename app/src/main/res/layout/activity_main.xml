@@ -34,7 +34,7 @@
             android:paddingTop="6dp"
             android:paddingEnd="10dp"
             android:paddingBottom="6dp"
-            android:text="PREVIEW"
+            android:text="PODGLĄD"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -65,7 +65,7 @@
                 android:text="━"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="26sp"
-                android:contentDescription="Arraste para recolher os controles" />
+                android:contentDescription="Przeciągnij, aby zwinąć ustawienia" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -82,7 +82,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="CamDroid"
+                        android:text="NikioCam"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="22sp"
                         android:textStyle="bold" />
@@ -93,7 +93,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:maxLines="2"
-                        android:text="Preparando câmera…"
+                        android:text="Przygotowywanie aparatu…"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -104,7 +104,7 @@
                     android:layout_height="44dp"
                     android:layout_marginStart="8dp"
                     android:minWidth="84dp"
-                    android:text="☀  Claro"
+                    android:text="☀  Jasny"
                     android:textAllCaps="false" />
             </LinearLayout>
 
@@ -112,7 +112,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="Câmera"
+                android:text="Aparat"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textStyle="bold" />
 
@@ -125,7 +125,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Resolução"
+                android:text="Rozdzielczość"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textStyle="bold" />
 
@@ -170,7 +170,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Qualidade"
+                        android:text="Bitrate"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textStyle="bold" />
 
@@ -187,14 +187,14 @@
                 android:layout_height="48dp"
                 android:layout_marginTop="8dp"
                 android:checked="false"
-                android:text="Usar microfone"
+                android:text="Używaj mikrofonu"
                 android:textColor="?android:attr/textColorPrimary" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Entrada de áudio"
+                android:text="Wejście audio"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textStyle="bold" />
 
@@ -209,7 +209,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:maxLines="2"
-                android:text="Entrada de áudio: automático"
+                android:text="Wejście audio: automatyczne"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="11sp" />
 
@@ -226,14 +226,14 @@
                 android:layout_height="54dp"
                 android:layout_marginTop="16dp"
                 android:enabled="false"
-                android:text="INICIAR CÂMERA"
+                android:text="URUCHOM KAMERĘ"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="Conectar receiver"
+                android:text="Połącz odbiornik"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textStyle="bold" />
 
@@ -254,14 +254,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="46dp"
                 android:layout_marginTop="8dp"
-                android:text="COPIAR URL" />
+                android:text="KOPIUJ ADRES" />
 
             <TextView
                 android:id="@+id/clientText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Receiver conectado: não"
+                android:text="Odbiornik niepołączony"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="12sp" />
 
@@ -298,5 +298,5 @@
         android:text="☰"
         android:textSize="22sp"
         android:visibility="gone"
-        android:contentDescription="Mostrar controles" />
+        android:contentDescription="Pokaż ustawienia" />
 </FrameLayout>

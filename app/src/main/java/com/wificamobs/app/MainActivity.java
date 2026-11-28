@@ -373,10 +373,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private void updateChromeLabels() {
         if (controlsToggleButton != null) {
             controlsToggleButton.setText("☰");
-            controlsToggleButton.setContentDescription("Mostrar controles");
+            controlsToggleButton.setContentDescription("Pokaż ustawienia");
         }
         if (themeToggleButton != null) {
-            themeToggleButton.setText(darkTheme ? "☀  Claro" : "☾  Escuro");
+            themeToggleButton.setText(darkTheme ? "☀  Jasny" : "☾  Ciemny");
         }
     }
 
@@ -391,7 +391,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setupPanelDragGesture();
         themeToggleButton.setOnClickListener(v -> {
             if (isStreamingNow()) {
-                toast("Pare a câmera para trocar o tema.");
+                toast("Zatrzymaj kamerę, aby zmienić motyw.");
                 return;
             }
             darkTheme = !darkTheme;
@@ -410,7 +410,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             String url = urlText.getText().toString().trim();
             ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("RTSP URL", url));
-            toast("URL copiada");
+            toast("Skopiowano adres URL");
         });
 
         highSpeedTestButton.setOnClickListener(v -> runHighSpeedProbe());
@@ -470,7 +470,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     else rtspCamera.setVideoBitrateOnFly(bitrateMbps * 1_000_000);
                     activeBitrateMbps = bitrateMbps;
                     updateLiveControlsStatus();
-                    status("Bitrate alterado para " + bitrateMbps + " Mbps sem desconectar o receiver.");
+                    status("Bitrate zmieniony na " + bitrateMbps + " Mbps bez rozłączania odbiornika.");
                 } catch (Exception e) {
                     for (int i = 0; i < BITRATE_MBPS.length; i++) {
                         if (BITRATE_MBPS[i] == activeBitrateMbps) {
@@ -493,7 +493,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 ignoreMicToggle = true;
                 micSwitch.setChecked(false);
                 ignoreMicToggle = false;
-                status("Áudio não foi preparado nesta sessão. Pare e inicie a câmera novamente.");
+                status("Dźwięk nie został przygotowany. Zatrzymaj i ponownie uruchom kamerę.");
                 return;
             }
             try {
@@ -504,10 +504,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     if (isChecked) rtspCamera.enableAudio();
                     else rtspCamera.disableAudio();
                 }
-                status(isChecked ? "Microfone ligado sem desconectar o receiver." : "Microfone silenciado. O vídeo continua conectado.");
+                status(isChecked ? "Mikrofon włączony bez rozłączania odbiornika." : "Mikrofon wyciszony. Transmisja obrazu trwa.");
                 updateLiveControlsStatus();
             } catch (Exception e) {
-                status("Não foi possível alterar o microfone: " + safeMessage(e));
+                status("Nie udało się zmienić mikrofonu: " + safeMessage(e));
             }
         });
 
@@ -516,13 +516,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             public void onItemSelected(AdapterView<?> parent, android.view.View view, int position, long id) {
                 if (ignoreMicDeviceSelection || position < 0 || position >= audioInputOptions.size()) return;
                 AudioInputOption option = audioInputOptions.get(position);
-                updateMicDeviceStatus("Selecionado: " + option.label);
+                updateMicDeviceStatus("Wybrano: " + option.label);
                 if (!isStreamingNow()) return;
 
                 if (usingStreamBase && highSpeedMicSource != null && audioWasPrepared) {
                     applyPreferredAudioDevice(option, true);
                 } else if (!option.isAutomatic()) {
-                    status("Para trocar um microfone físico durante 30 FPS, pare e inicie novamente; o app usará a rota compatível.");
+                    status("Aby zmienić fizyczny mikrofon przy 30 FPS, zatrzymaj i uruchom kamerę ponownie.");
                 }
             }
 
@@ -605,7 +605,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 } finally {
                     synthetic.recycle();
                 }
-                detail = accepted ? "Foco Camera2 solicitado" : "Foco por toque não suportado por esta câmera";
+                detail = accepted ? "Zażądano ustawienia ostrości Camera2" : "Ten aparat nie obsługuje ustawiania ostrości dotykiem";
             } else if (rtspCamera != null) {
                 // RootEncoder's standard path only exposes tapToFocus. Long press still performs
                 // the same Camera2 metering request; the stronger long-press sequence is for our
@@ -621,7 +621,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 } finally {
                     synthetic.recycle();
                 }
-                detail = accepted ? "Foco Camera2 solicitado" : "Foco por toque não suportado por esta câmera";
+                detail = accepted ? "Zażądano ustawienia ostrości Camera2" : "Ten aparat nie obsługuje ustawiania ostrości dotykiem";
             }
         } catch (Exception e) {
             detail = safeMessage(e);
@@ -660,24 +660,24 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (streaming) {
             if (activeResolution == null) {
                 revertCameraSpinner(previousId);
-                status("Troca de câmera bloqueada: resolução ativa desconhecida.");
+                status("Nie można zmienić aparatu: nieznana aktywna rozdzielczość.");
                 return;
             }
             if (usingHighSpeedStream) {
                 if (!cameraSupportsHighSpeed(target.id, activeResolution)) {
                     revertCameraSpinner(previousId);
-                    status("A câmera ID " + target.id + " não suporta high-speed nessa resolução. A câmera atual foi mantida.");
+                    status("Aparat ID " + target.id + " nie obsługuje trybu high-speed w tej rozdzielczości. Pozostawiono obecny aparat.");
                     return;
                 }
             } else if (!cameraSupportsResolution(target.id, activeResolution)) {
                 revertCameraSpinner(previousId);
-                status("A câmera ID " + target.id + " não suporta " + activeResolution + ". A transmissão foi mantida na câmera atual.");
+                status("Aparat ID " + target.id + " nie obsługuje " + activeResolution + ". Transmisja trwa na obecnym aparacie.");
                 return;
             }
         }
 
         try {
-            status(streaming ? "Trocando câmera durante a transmissão…" : "Trocando câmera…");
+            status(streaming ? "Zmiana aparatu podczas transmisji…" : "Zmiana aparatu…");
             if (streaming && usingHighSpeedStream && highSpeedSource != null) {
                 highSpeedSource.switchCamera(target.id);
                 selectedCameraId = target.id;
@@ -692,7 +692,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     } catch (Exception ignored) { }
                 }, 450L);
                 updateCameraDiagnostics();
-                status("Câmera high-speed trocada para ID " + target.id + " sem parar o receiver.");
+                status("Zmieniono aparat high-speed na ID " + target.id + " bez zatrzymywania odbiornika.");
             } else if (streaming && usingStreamBase && normalStreamSource != null) {
                 normalStreamSource.openCameraId(target.id);
                 selectedCameraId = target.id;
@@ -708,26 +708,26 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     }, 450L);
                 }
                 updateCameraDiagnostics();
-                status("Câmera trocada para ID " + target.id + " sem parar o receiver.");
+                status("Zmieniono aparat na ID " + target.id + " bez zatrzymywania odbiornika.");
             } else {
                 rtspCamera.switchCamera(target.id);
                 selectedCameraId = target.id;
                 if (streaming) {
                     rtspCamera.requestKeyFrame();
                     updateCameraDiagnostics();
-                    status("Câmera trocada para ID " + target.id + " sem parar o receiver.");
+                    status("Zmieniono aparat na ID " + target.id + " bez zatrzymywania odbiornika.");
                 } else {
                     refreshResolutionOptions();
                     refreshFpsOptions();
                     updateCameraDiagnostics();
-                    status("Câmera ID " + target.id + " selecionada.");
+                    status("Aparat ID " + target.id + " wybrany.");
                 }
             }
         } catch (Exception e) {
             revertCameraSpinner(previousId);
             selectedCameraId = previousId;
             updateCameraDiagnostics();
-            status("Não foi possível trocar para a câmera ID " + target.id + ": " + safeMessage(e));
+            status("Nie udało się zmienić aparatu na ID " + target.id + ": " + safeMessage(e));
         }
     }
 
@@ -766,11 +766,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 micSwitch.setChecked(false);
                 micSwitch.setEnabled(false);
                 if (micDeviceSpinner != null) micDeviceSpinner.setEnabled(false);
-                toast("Microfone não autorizado; vídeo continuará funcionando");
+                toast("Brak zgody na mikrofon; obraz będzie nadal działać");
             }
             initializeCamera();
         } else {
-            status("A permissão da câmera é obrigatória para usar o app.");
+            status("Do używania aplikacji wymagane jest uprawnienie do aparatu.");
             streamButton.setEnabled(false);
         }
     }
@@ -794,11 +794,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             cameraReady = true;
             streamButton.setEnabled(true);
-            status("Pronto. CamDroid v" + BuildConfig.VERSION_NAME + ".");
+            status("Gotowe. NikioCam v" + BuildConfig.VERSION_NAME + ".");
 
             if (previewView.getHolder().getSurface().isValid()) startPreviewSafely();
         } catch (Exception e) {
-            status("Falha ao inicializar a câmera: " + safeMessage(e));
+            status("Nie udało się uruchomić aparatu: " + safeMessage(e));
             streamButton.setEnabled(false);
         }
     }
@@ -829,13 +829,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 label.append(" • ").append(formatFocals(focals));
             }
             if (!physicalIds.isEmpty()) {
-                label.append(" • física(s): ").append(String.join(",", physicalIds));
+                label.append(" • fizyczne: ").append(String.join(",", physicalIds));
             }
 
             cameraOptions.add(new CameraOption(cameraId, label.toString(), facingName, focals, physicalIds, aeRanges));
         }
 
-        if (cameraOptions.isEmpty()) throw new IllegalStateException("Nenhuma câmera disponível");
+        if (cameraOptions.isEmpty()) throw new IllegalStateException("Brak dostępnych aparatów");
 
         selectedCameraId = preferredBackId != null ? preferredBackId : cameraOptions.get(0).id;
         List<String> labels = new ArrayList<>();
@@ -1021,7 +1021,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private String highSpeedDiagnostics(String cameraId, ResolutionOption resolution) {
-        if (cameraId == null) return "High-Speed Camera2: câmera desconhecida";
+        if (cameraId == null) return "High-Speed Camera2: nieznany aparat";
         try {
             CameraManager manager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
             CameraCharacteristics c = manager.getCameraCharacteristics(cameraId);
@@ -1033,7 +1033,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if (map == null) {
-                return "High-Speed Camera2: StreamConfigurationMap indisponível";
+                return "High-Speed Camera2: brak StreamConfigurationMap";
             }
 
             Size[] highSpeedSizes;
@@ -1045,7 +1045,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             StringBuilder out = new StringBuilder();
             out.append("High-Speed Camera2: ")
-                    .append(constrainedHighSpeed ? "CAPABILITY exposta" : "capability não exposta");
+                    .append(constrainedHighSpeed ? "funkcja dostępna" : "funkcja niedostępna");
             out.append(" • tamanhos: ").append(formatSizes(highSpeedSizes, 6));
 
             if (resolution != null && highSpeedSizes != null) {
@@ -1073,18 +1073,18 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                             }
                         }
                         if (has120OrMore) {
-                            out.append(" • ✅ candidato para captura 120→60");
+                            out.append(" • ✅ możliwy tryb 120→60");
                         }
                     } catch (Exception e) {
-                        out.append("\nHigh-Speed ").append(resolution).append(": erro ao consultar ranges");
+                        out.append("\nHigh-Speed ").append(resolution).append(": błąd odczytu zakresów");
                     }
                 } else {
-                    out.append("\nHigh-Speed ").append(resolution).append(": não listado");
+                    out.append("\nHigh-Speed ").append(resolution).append(": brak na liście");
                 }
             }
             return out.toString();
         } catch (Exception e) {
-            return "High-Speed Camera2: erro " + safeMessage(e);
+            return "High-Speed Camera2: błąd " + safeMessage(e);
         }
     }
 
@@ -1125,7 +1125,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     audioInputOptions.add(new AudioInputOption(device, audioDeviceLabel(device)));
                 }
             } catch (Exception e) {
-                updateMicDeviceStatus("Não foi possível listar entradas: " + safeMessage(e));
+                updateMicDeviceStatus("Nie udało się odczytać wejść: " + safeMessage(e));
             }
         }
 
@@ -1145,7 +1145,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         ignoreMicDeviceSelection = false;
 
         AudioInputOption selected = selectedAudioInputOrAutomatic();
-        updateMicDeviceStatus(selected == null ? "Entrada de áudio: automático" : "Selecionado: " + selected.label);
+        updateMicDeviceStatus(selected == null ? "Wejście audio: automatyczne" : "Wybrano: " + selected.label);
     }
 
     private AudioInputOption selectedAudioInputOrAutomatic() {
@@ -1165,17 +1165,17 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         AudioDeviceInfo device = option == null ? null : option.device;
         try {
             boolean accepted = highSpeedMicSource.setPreferredDevice(device);
-            String route = device == null ? "Automático / sistema" : option.label;
-            updateMicDeviceStatus((accepted ? "✓ " : "⚠ ") + "Entrada solicitada: " + route);
+            String route = device == null ? "Automatyczne / systemowe" : option.label;
+            updateMicDeviceStatus((accepted ? "✓ " : "⚠ ") + "Żądane wejście: " + route);
             if (liveChange) {
                 status(accepted
-                        ? "Entrada de áudio alterada ao vivo para " + route + "."
-                        : "O Android não aceitou essa entrada; mantendo o roteamento disponível.");
+                        ? "Zmieniono wejście audio podczas transmisji na " + route + "."
+                        : "Android odrzucił to wejście; zachowano dostępną trasę audio.");
             }
             return accepted;
         } catch (Exception e) {
-            updateMicDeviceStatus("⚠ Falha ao selecionar entrada: " + safeMessage(e));
-            if (liveChange) status("Não foi possível trocar a entrada de áudio: " + safeMessage(e));
+            updateMicDeviceStatus("⚠ Nie udało się wybrać wejścia: " + safeMessage(e));
+            if (liveChange) status("Nie udało się zmienić wejścia audio: " + safeMessage(e));
             return false;
         }
     }
@@ -1202,27 +1202,27 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private String audioDeviceTypeName(int type) {
         switch (type) {
-            case AudioDeviceInfo.TYPE_BUILTIN_MIC: return "Microfone interno";
-            case AudioDeviceInfo.TYPE_WIRED_HEADSET: return "Headset com fio";
-            case AudioDeviceInfo.TYPE_USB_DEVICE: return "Áudio USB";
+            case AudioDeviceInfo.TYPE_BUILTIN_MIC: return "Mikrofon wbudowany";
+            case AudioDeviceInfo.TYPE_WIRED_HEADSET: return "Zestaw przewodowy";
+            case AudioDeviceInfo.TYPE_USB_DEVICE: return "Dźwięk USB";
             case AudioDeviceInfo.TYPE_USB_HEADSET: return "Headset USB";
             case AudioDeviceInfo.TYPE_BLUETOOTH_SCO: return "Bluetooth SCO";
             case AudioDeviceInfo.TYPE_TELEPHONY: return "Telefonia";
-            case AudioDeviceInfo.TYPE_LINE_ANALOG: return "Entrada analógica";
-            case AudioDeviceInfo.TYPE_LINE_DIGITAL: return "Entrada digital";
-            default: return "Entrada tipo " + type;
+            case AudioDeviceInfo.TYPE_LINE_ANALOG: return "Wejście analogowe";
+            case AudioDeviceInfo.TYPE_LINE_DIGITAL: return "Wejście cyfrowe";
+            default: return "Typ wejścia " + type;
         }
     }
 
     private void runHighSpeedProbe() {
         if (highSpeedProbeRunning || rtspCamera == null) return;
         if (isStreamingNow()) {
-            status("Pare a câmera/RTSP antes de executar a prova high-speed.");
+            status("Zatrzymaj kamerę/RTSP przed testem high-speed.");
             return;
         }
         ResolutionOption resolution = selectedResolutionOrNull();
         if (selectedCameraId == null || resolution == null) {
-            status("Selecione uma câmera e resolução antes do teste high-speed.");
+            status("Wybierz aparat i rozdzielczość przed testem high-speed.");
             return;
         }
 
@@ -1232,8 +1232,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
         highSpeedProbeRunning = true;
         setProbeUi(true);
-        fpsDiagnosticsText.setText("Prova real high-speed: preparando Camera2 + MediaCodec…");
-        status("Testando " + resolution + " no ID " + selectedCameraId + " por 5 segundos. O preview ficará parado durante o teste.");
+        fpsDiagnosticsText.setText("Test high-speed: przygotowywanie Camera2 + MediaCodec…");
+        status("Testowanie " + resolution + " na ID " + selectedCameraId + " przez 5 sekund. Podgląd zatrzyma się na czas testu.");
 
         highSpeedProbe = new HighSpeedProbe(
                 this,
@@ -1244,8 +1244,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     @Override
                     public void onStarted(Range<Integer> cameraRange, int encoderFps) {
                         runOnUiThread(() -> {
-                            fpsDiagnosticsText.setText("High-Speed REAL em execução • Camera2 " + cameraRange.getLower() + "–" + cameraRange.getUpper() + " • encoder alvo " + encoderFps + " FPS");
-                            status("Sessão constrained high-speed abriu. Medindo frames realmente codificados…");
+                            fpsDiagnosticsText.setText("Trwa test high-speed • Camera2 " + cameraRange.getLower() + "–" + cameraRange.getUpper() + " • cel kodera " + encoderFps + " FPS");
+                            status("Uruchomiono sesję high-speed. Pomiar zakodowanych klatek…");
                         });
                     }
 
@@ -1256,11 +1256,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                             highSpeedProbe = null;
                             setProbeUi(false);
                             String verdict = result.encodedFps >= 105.0
-                                    ? "✅ HIGH-SPEED REAL CONFIRMADO"
-                                    : "⚠ high-speed abriu, mas o encoder ficou abaixo de 120";
+                                    ? "✅ POTWIERDZONO HIGH-SPEED"
+                                    : "⚠ high-speed działa, ale koder osiąga mniej niż 120 FPS";
                             fpsDiagnosticsText.setText(String.format(
                                     Locale.US,
-                                    "%s • %.1f FPS codificados • %d frames em %.2f s • Camera2 %d–%d",
+                                    "%s • %.1f FPS kodera • %d klatek w %.2f s • Camera2 %d–%d",
                                     verdict,
                                     result.encodedFps,
                                     result.encodedFrames,
@@ -1268,7 +1268,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                                     result.cameraRange.getLower(),
                                     result.cameraRange.getUpper()
                             ));
-                            status(String.format(Locale.US, "Teste high-speed concluído: %.1f FPS reais no encoder.", result.encodedFps));
+                            status(String.format(Locale.US, "Test high-speed zakończony: %.1f FPS kodera.", result.encodedFps));
                             startPreviewSafely();
                         });
                     }
@@ -1279,8 +1279,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                             highSpeedProbeRunning = false;
                             highSpeedProbe = null;
                             setProbeUi(false);
-                            fpsDiagnosticsText.setText("❌ Prova high-speed falhou: " + safeMessage(error));
-                            status("High-Speed REAL falhou: " + safeMessage(error));
+                            fpsDiagnosticsText.setText("❌ Test high-speed nieudany: " + safeMessage(error));
+                            status("Test high-speed nieudany: " + safeMessage(error));
                             startPreviewSafely();
                         });
                     }
@@ -1301,7 +1301,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         micSwitch.setEnabled(!running && hasAudioPermission());
         micDeviceSpinner.setEnabled(!running && hasAudioPermission());
         highSpeedTestButton.setEnabled(!running && cameraReady);
-        highSpeedTestButton.setText(running ? "TESTANDO HIGH-SPEED…" : "TESTAR HIGH-SPEED REAL (5 s)");
+        highSpeedTestButton.setText(running ? "TESTOWANIE HIGH-SPEED…" : "TEST HIGH-SPEED (5 s)");
     }
 
     private void handleLiveFpsChange(int requestedFps) {
@@ -1319,15 +1319,15 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 updateCameraDiagnostics();
                 updateFpsDiagnostics();
                 updateLiveControlsStatus();
-                status("FPS alterado ao vivo para " + requestedFps + " sem desconectar o receiver.");
+                status("FPS zmieniono podczas transmisji na " + requestedFps + " bez rozłączania odbiornika.");
                 return;
             }
 
             revertFpsSpinner(activeFps);
-            status("A sessão normal Camera2 foi iniciada em 30 FPS. Para 60↔30 ao vivo, inicie em 60 FPS High-Speed.");
+            status("Sesję Camera2 uruchomiono w 30 FPS. Aby zmieniać 60↔30 na żywo, uruchom tryb 60 FPS high-speed.");
         } catch (Exception e) {
             revertFpsSpinner(activeFps);
-            status("Não foi possível alterar o FPS ao vivo: " + safeMessage(e));
+            status("Nie udało się zmienić FPS: " + safeMessage(e));
         }
     }
 
@@ -1375,7 +1375,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             else rtspCamera.startPreview();
             updateMinimalPreviewBadge();
         } catch (Exception e) {
-            status("Preview indisponível: " + safeMessage(e));
+            status("Podgląd niedostępny: " + safeMessage(e));
         }
     }
 
@@ -1409,7 +1409,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             normalStreamSource = new Camera2Source(this);
             CameraOption selectedOption = findCameraOption(selectedCameraId);
-            if (selectedOption != null && "Frontal".equals(selectedOption.facingName)) {
+            if (selectedOption != null && "Przedni".equals(selectedOption.facingName)) {
                 // Camera2Source defaults to BACK. Toggle its initial facing before prepare/start.
                 normalStreamSource.switchCamera();
             }
@@ -1425,7 +1425,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             boolean videoPrepared = highSpeedStream.prepareVideo(
                     resolution.width, resolution.height, bitrate, 30, 1, rotation
             );
-            if (!videoPrepared) throw new IllegalStateException("Encoder H.264 recusou 30 FPS");
+            if (!videoPrepared) throw new IllegalStateException("Koder H.264 odrzucił 30 FPS");
 
             // Key orientation fix: GlStreamInterface updates camera rotation AND portrait state.
             highSpeedStream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust);
@@ -1461,18 +1461,18 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             }
 
             setStreamingUi(true);
-            streamButton.setText("PARAR CÂMERA");
+            streamButton.setText("ZATRZYMAJ KAMERĘ");
             updateMinimalPreviewBadge();
             updateRtspUrl();
             updateClientCount();
             updateCameraDiagnostics();
             updateFpsDiagnostics();
             updateLiveControlsStatus();
-            status("30 FPS ativo com rotação automática e proporção preservada.");
+            status("Tryb 30 FPS aktywny, automatyczny obrót i zachowane proporcje.");
         } catch (Exception e) {
             cleanupHighSpeedStream();
             activeResolution = null; activeFps = 0; preparedFps = 0;
-            status("Falha ao iniciar 30 FPS: " + safeMessage(e));
+            status("Nie udało się uruchomić 30 FPS: " + safeMessage(e));
             setStreamingUi(false);
             startPreviewSafely();
         }
@@ -1503,7 +1503,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             boolean videoPrepared = highSpeedStream.prepareVideo(
                     resolution.width, resolution.height, bitrate, 60, 1, rotation
             );
-            if (!videoPrepared) throw new IllegalStateException("Encoder H.264 recusou 60 FPS");
+            if (!videoPrepared) throw new IllegalStateException("Koder H.264 odrzucił 60 FPS");
 
             highSpeedStream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust);
             highSpeedStream.getGlInterface().setAutoHandleOrientation(true);
@@ -1534,26 +1534,26 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             highSpeedStream.getGlInterface().forceFpsLimit(outputFps);
 
             setStreamingUi(true);
-            streamButton.setText("PARAR CÂMERA");
+            streamButton.setText("ZATRZYMAJ KAMERĘ");
             updateMinimalPreviewBadge();
             updateRtspUrl();
             updateClientCount();
             updateCameraDiagnostics();
             updateFpsDiagnostics();
             updateLiveControlsStatus();
-            status(outputFps + " FPS: iniciando pipeline de câmera otimizado.");
+            status(outputFps + " FPS: uruchamianie aparatu.");
             previewView.postDelayed(() -> {
                 if (highSpeedSource == null || !isStreamingNow()) return;
                 if (highSpeedSource.isSamsungNative60Active()) {
-                    status("✅ 60 FPS nativo Samsung ativo.");
+                    status("✅ Natywny tryb Samsung 60 FPS aktywny.");
                 } else {
-                    status("60 FPS ativo via fallback Camera2 high-speed.");
+                    status("60 FPS aktywne w zastępczym trybie Camera2 high-speed.");
                 }
             }, 1200L);
         } catch (Exception e) {
             cleanupHighSpeedStream();
             activeResolution = null; activeFps = 0; preparedFps = 0;
-            status("Falha ao iniciar " + outputFps + " FPS High-Speed: " + safeMessage(e));
+            status("Nie udało się uruchomić " + outputFps + " FPS High-Speed: " + safeMessage(e));
             setStreamingUi(false);
             startPreviewSafely();
         }
@@ -1573,14 +1573,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         activeBitrateMbps = 0;
         resetFpsMeasurement();
         audioWasPrepared = false;
-        streamButton.setText("INICIAR CÂMERA");
+        streamButton.setText("URUCHOM KAMERĘ");
         updateMinimalPreviewBadge();
         setStreamingUi(false);
         updateClientCount();
         refreshResolutionOptions();
         refreshFpsOptions();
         updateCameraDiagnostics();
-        status("Câmera parada. Ajuste as opções ou inicie novamente.");
+        status("Kamera zatrzymana. Zmień ustawienia lub uruchom ponownie.");
         startPreviewSafely();
     }
 
@@ -1640,23 +1640,23 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             text.append(" • focal(is) ").append(formatFocals(option.focals));
         }
         if (!option.physicalIds.isEmpty()) {
-            text.append("\nPhysical IDs: ").append(String.join(", ", option.physicalIds));
+            text.append("\nFizyczne ID: ").append(String.join(", ", option.physicalIds));
         } else {
-            text.append("\nPhysical IDs: nenhum exposto");
+            text.append("\nFizyczne ID: brak");
         }
         text.append("\nAE FPS: ").append(formatRanges(option.aeRanges));
         ResolutionOption diagResolution = activeResolution != null ? activeResolution : selectedResolutionOrNull();
         if (diagResolution != null) {
             double maxFps = maxFpsFromMinFrameDuration(option.id, diagResolution);
-            text.append("\n").append(diagResolution).append(" • limite do stream ≈ ")
-                    .append(maxFps > 0.0 ? String.format(Locale.US, "%.1f FPS", maxFps) : "não informado");
+            text.append("\n").append(diagResolution).append(" • limit transmisji ≈ ")
+                    .append(maxFps > 0.0 ? String.format(Locale.US, "%.1f FPS", maxFps) : "brak danych");
             text.append(" • 60 FPS normal ")
-                    .append(cameraSupportsFpsForResolution(option.id, diagResolution, 60) ? "DISPONÍVEL" : "não disponível");
-            if (cameraSupportsHighSpeed(option.id, diagResolution)) text.append(" • ✅ High-Speed 120→60 DISPONÍVEL");
+                    .append(cameraSupportsFpsForResolution(option.id, diagResolution, 60) ? "DOSTĘPNE" : "niedostępne");
+            if (cameraSupportsHighSpeed(option.id, diagResolution)) text.append(" • ✅ High-Speed 120→60 DOSTĘPNE");
         }
         text.append("\n").append(highSpeedDiagnostics(option.id, diagResolution));
         if (activeResolution != null) {
-            text.append("\nSessão: base ").append(preparedFps).append(" FPS • saída selecionada ").append(activeFps).append(" FPS");
+            text.append("\nSesja bazowa: ").append(preparedFps).append(" FPS • wybrana wartość ").append(activeFps).append(" FPS");
         }
         cameraDiagnosticsText.setText(text.toString());
     }
@@ -1669,24 +1669,24 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             String verdict = "";
             if (recentFpsSamples.size() >= 3) {
                 if (requested >= 60) {
-                    verdict = measuredFpsAverage >= 55.0 ? " • ✅ 60 FPS confirmado" : " • ⚠ abaixo de 60 real";
+                    verdict = measuredFpsAverage >= 55.0 ? " • ✅ potwierdzone 60 FPS" : " • ⚠ poniżej 60 FPS";
                 } else if (requested == 30) {
-                    verdict = measuredFpsAverage >= 27.0 ? " • ✅ 30 FPS" : " • ⚠ abaixo de 30";
+                    verdict = measuredFpsAverage >= 27.0 ? " • ✅ 30 FPS" : " • ⚠ poniżej 30 FPS";
                 }
             }
             fpsDiagnosticsText.setText("Cel: " + requested + " FPS | koder: "
                     + (recentFpsSamples.isEmpty() ? "…" : Integer.toString(measuredFps))
                     + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
                     + (highSpeedSource != null ? (highSpeedSource.isSamsungNative60Active()
-                        ? " | Samsung native" : " | Samsung native nieaktywny") : "")
+                        ? " | tryb natywny Samsunga" : " | tryb natywny Samsunga nieaktywny") : "")
                     + verdict);
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean normal60 = resolution != null && cameraSupportsFpsForResolution(selectedCameraId, resolution, 60);
             boolean hs60 = resolution != null && cameraSupportsHighSpeed(selectedCameraId, resolution);
-            if (normal60) fpsDiagnosticsText.setText("60 FPS disponível na sessão Camera2 normal.");
-            else if (hs60) fpsDiagnosticsText.setText("✅ 60 FPS disponível via High-Speed real 120→60.");
-            else fpsDiagnosticsText.setText("30 FPS disponível; esta câmera/resolução não expõe rota High-Speed.");
+            if (normal60) fpsDiagnosticsText.setText("60 FPS dostępne w standardowej sesji Camera2.");
+            else if (hs60) fpsDiagnosticsText.setText("✅ 60 FPS dostępne w trybie high-speed 120→60.");
+            else fpsDiagnosticsText.setText("Dostępne 30 FPS; ten aparat/rozdzielczość nie obsługuje high-speed.");
         }
     }
 
@@ -1699,9 +1699,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private String facingName(Integer facing) {
-        if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) return "Frontal";
-        if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) return "Traseira";
-        if (facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL) return "Externa";
+        if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) return "Przedni";
+        if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) return "Tylny";
+        if (facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL) return "Zewnętrzny";
         return "Desconhecida";
     }
 
@@ -1716,12 +1716,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private String formatRanges(Range<Integer>[] ranges) {
-        if (ranges == null || ranges.length == 0) return "não informado";
+        if (ranges == null || ranges.length == 0) return "brak danych";
         List<String> values = new ArrayList<>();
         for (Range<Integer> range : ranges) {
             if (range != null) values.add(range.getLower() + "–" + range.getUpper());
         }
-        return values.isEmpty() ? "não informado" : String.join(", ", values);
+        return values.isEmpty() ? "brak danych" : String.join(", ", values);
     }
 
     private void updateRtspUrl() {
@@ -1785,7 +1785,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void updateClientCount() {
         int clients = currentClientCount();
-        clientText.setText("Clientes conectados: " + clients);
+        clientText.setText("Połączeni klienci: " + clients);
     }
 
     private void status(String message) {
@@ -1903,7 +1903,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             super.onBackPressed();
         } else {
             lastBackAtMs = now;
-            toast("Volte novamente para sair.");
+            toast("Naciśnij Wstecz ponownie, aby wyjść.");
         }
     }
 
@@ -1929,18 +1929,18 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     @Override
     public void onConnectionStarted(String url) {
-        status("Servidor RTSP iniciando…");
+        status("Uruchamianie serwera RTSP…");
     }
 
     @Override
     public void onConnectionSuccess() {
-        status("Servidor RTSP ativo. Aguardando o WiFi Cam Receiver conectar.");
+        status("Serwer RTSP aktywny. Oczekiwanie na odbiornik.");
     }
 
     @Override
     public void onConnectionFailed(String reason) {
         runOnUiThread(() -> {
-            statusText.setText("Falha RTSP: " + reason);
+            statusText.setText("Błąd RTSP: " + reason);
             if (usingStreamBase) cleanupHighSpeedStream();
             else if (rtspCamera != null && rtspCamera.isStreaming()) {
                 try { rtspCamera.stopStream(); } catch (Exception ignored) { }
@@ -1951,7 +1951,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             activeBitrateMbps = 0;
             resetFpsMeasurement();
             audioWasPrepared = false;
-            streamButton.setText("INICIAR CÂMERA");
+            streamButton.setText("URUCHOM KAMERĘ");
             updateMinimalPreviewBadge();
             setStreamingUi(false);
             updateFpsDiagnostics();
@@ -1966,12 +1966,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     @Override
     public void onAuthError() {
-        status("Erro de autenticação RTSP");
+        status("Błąd uwierzytelniania RTSP");
     }
 
     @Override
     public void onAuthSuccess() {
-        status("Autenticação RTSP aceita");
+        status("Uwierzytelnianie RTSP zaakceptowane");
     }
 
     @Override
@@ -1985,7 +1985,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     public void onClientConnected(ServerClient client) {
         runOnUiThread(() -> {
             updateClientCount();
-            statusText.setText("Receiver conectado: " + client.getAddress());
+            statusText.setText("Połączony odbiornik: " + client.getAddress());
         });
     }
 
@@ -1993,7 +1993,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     public void onClientDisconnected(ServerClient client) {
         runOnUiThread(() -> {
             updateClientCount();
-            statusText.setText("Cliente desconectado. O servidor continua ativo.");
+            statusText.setText("Klient rozłączony. Serwer nadal aktywny.");
         });
     }
 
@@ -2003,7 +2003,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             updateClientCount();
             clientText.setText(String.format(
                     Locale.US,
-                    "Clientes conectados: %d • saída %.1f Mbps",
+                    "Połączeni klienci: %d • wyjście %.1f Mbps",
                     currentClientCount(),
                     bitrate / 1_000_000.0
             ));
@@ -2038,7 +2038,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
 
         static AudioInputOption automatic() {
-            return new AudioInputOption(null, "Automático / sistema");
+            return new AudioInputOption(null, "Automatyczne / systemowe");
         }
 
         boolean isAutomatic() {

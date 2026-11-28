@@ -34,11 +34,11 @@ VersionInfoProductName=CamDroid
 VersionInfoProductVersion=0.6.2
 
 [Languages]
-Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Criar atalho na Area de Trabalho"; GroupDescription: "Atalhos adicionais:"; Flags: unchecked
+Name: "desktopicon"; Description: "Utworz skrot na pulpicie"; GroupDescription: "Dodatkowe skroty:"; Flags: unchecked
 
 [InstallDelete]
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\wifi-cam-obs-audio"
@@ -54,7 +54,7 @@ Name: "{autoprograms}\CamDroid"; Filename: "{app}\CamDroid.exe"; WorkingDir: "{a
 Name: "{autodesktop}\CamDroid"; Filename: "{app}\CamDroid.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\CamDroid.exe"; Description: "Abrir CamDroid"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CamDroid.exe"; Description: "Uruchom NikioCam"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\camdroid-audio"

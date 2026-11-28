@@ -38,18 +38,18 @@ OBS_MODULE_AUTHOR("CamDroid contributors")
 
 MODULE_EXPORT const char *obs_module_name(void)
 {
-    return "CamDroid";
+    return "NikioCam";
 }
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-    return "Receives CamDroid video and PCM audio from the local host.";
+    return "Odbiera obraz i dzwiek PCM z lokalnego odbiornika NikioCam.";
 }
 
 namespace {
 /* Keep the old source id so scenes created with CamDroid Audio keep working. */
 constexpr const char *SOURCE_ID = "wifi_cam_obs_audio";
-constexpr const char *SOURCE_NAME = "CamDroid";
+constexpr const char *SOURCE_NAME = "NikioCam";
 
 constexpr uint16_t AUDIO_BRIDGE_PORT = 44560;
 constexpr uint8_t AUDIO_BRIDGE_VERSION = 1;
