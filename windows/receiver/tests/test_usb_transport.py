@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from usb_transport import prepare_usb
+from usb_transport import prepare_usb, phone_command, PHONE_PACKAGE, PHONE_ACTIVITY
 
 
 class UsbTransportTests(unittest.TestCase):
@@ -29,3 +29,29 @@ class UsbTransportTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             prepare_usb(run)
         self.assertEqual(run.call_count, 1)
+
+
+class PhoneCommandTests(unittest.TestCase):
+    def test_start(self):
+        run = Mock(return_value="Broadcast completed: result=10")
+        self.assertIn("przyjął START", phone_command("start", run))
+        run.assert_called_once_with("-d", "shell", "am", "broadcast", "--receiver-foreground", "-a", PHONE_PACKAGE + ".USB_START", "-p", PHONE_PACKAGE)
+
+    def test_stop(self):
+        run = Mock(return_value="Broadcast completed: result=11")
+        self.assertIn("przyjął STOP", phone_command("stop", run))
+
+    def test_not_ready(self):
+        for code, expected in [(0, "Brak odpowiedzi"), (12, "Włącz sterowanie"), (13, "Odblokuj"), (14, "niegotowy"), (15, "powiadomienia")]:
+            self.assertIn(expected, phone_command("start", Mock(return_value=f"Broadcast completed: result={code}")))
+
+    def test_open(self):
+        run = Mock(return_value="Status: ok")
+        self.assertIn("otwarcia", phone_command("open", run))
+        run.assert_called_once_with("-d", "shell", "am", "start", "-W", "-f", "0x20000000", "-n", PHONE_ACTIVITY)
+
+    def test_no_unknown_command(self):
+        run = Mock()
+        with self.assertRaises(ValueError):
+            phone_command("reboot", run)
+        run.assert_not_called()

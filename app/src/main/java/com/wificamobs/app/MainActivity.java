@@ -100,6 +100,38 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch adaptiveExposureSwitch;
     private Switch noPreviewSwitch;
     private Switch backgroundModeSwitch;
+    private Switch usbControlSwitch;
+    private boolean usbControlRegistered;
+    private static final String USB_START = "com.wificamobs.app.USB_START";
+    private static final String USB_STOP = "com.wificamobs.app.USB_STOP";
+    private final BroadcastReceiver usbControlReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (activityDestroyed || usbControlSwitch == null || !usbControlSwitch.isChecked()) {
+                setResultCode(12); return;
+            }
+            String action = intent.getAction();
+            if (USB_STOP.equals(action)) {
+                if (foregroundPending) stopBackgroundSupport();
+                if (isStreamingNow() || highSpeedStream != null) stopStreaming();
+                setResultCode(11); return;
+            }
+            if (!USB_START.equals(action)) return;
+            if (isStreamingNow()) { setResultCode(10); return; }
+            android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (!activityResumed || lock == null || lock.isKeyguardLocked() || power == null || !power.isInteractive()) {
+                setResultCode(13); return;
+            }
+            if (!cameraReady || highSpeedProbeRunning || foregroundPending || !hasCameraPermission()) {
+                setResultCode(14); return;
+            }
+            if (backgroundModeSwitch.isChecked() && !StreamForegroundService.notificationsAvailable(MainActivity.this)) {
+                setResultCode(15); return;
+            }
+            startStreaming();
+            setResultCode(isStreamingNow() || foregroundPending ? 10 : 14);
+        }
+    };
     private Switch thermalProtectionSwitch;
     private final android.os.Handler thermalHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private ThermalPolicy thermalPolicy;
@@ -346,6 +378,15 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(foregroundReceiver, foregroundFilter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(foregroundReceiver, foregroundFilter);
         foregroundReceiverRegistered = true;
+        // Only ADB shell / privileged senders holding DUMP may issue these commands.
+        IntentFilter usbFilter = new IntentFilter(USB_START);
+        usbFilter.addAction(USB_STOP);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(usbControlReceiver, usbFilter, android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(usbControlReceiver, usbFilter, android.Manifest.permission.DUMP, null);
+        }
+        usbControlRegistered = true;
         // Samsung-like behavior: preserve camera aspect ratio across rotation.
         // The encoded canvas stays fixed; rotated content is letterboxed instead of stretched.
         try { previewView.setAspectRatioMode(AspectRatioMode.Adjust); } catch (Exception ignored) { }
@@ -383,6 +424,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         adaptiveExposureSwitch = findViewById(R.id.adaptiveExposureSwitch);
         noPreviewSwitch = findViewById(R.id.noPreviewSwitch);
         backgroundModeSwitch = findViewById(R.id.backgroundModeSwitch);
+        usbControlSwitch = findViewById(R.id.usbControlSwitch);
         thermalProtectionSwitch = findViewById(R.id.thermalProtectionSwitch);
         autoBitrateSwitch = findViewById(R.id.autoBitrateSwitch);
         focusDistanceSpinner = findViewById(R.id.focusDistanceSpinner);
@@ -447,6 +489,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         adaptiveExposureSwitch.setChecked(prefs.getBoolean("adaptive_ev", false));
         noPreviewSwitch.setChecked(prefs.getBoolean("no_preview", false));
         backgroundModeSwitch.setChecked(prefs.getBoolean("background", false));
+        usbControlSwitch.setChecked(prefs.getBoolean("usb_control", false));
+        usbControlSwitch.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("usb_control", checked).apply();
+            status(checked ? "Sterowanie z autoryzowanego komputera ADB włączone." : "Sterowanie z komputera wyłączone.");
+        });
         thermalProtectionSwitch.setChecked(prefs.getBoolean("thermal_protection", true));
         thermalProtectionSwitch.setEnabled(Build.VERSION.SDK_INT >= 29);
         micSwitch.setChecked(prefs.getBoolean("mic", false));
@@ -2509,6 +2556,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             } catch (Exception ignored) { }
         }
         stopBackgroundSupport();
+        if (usbControlRegistered) {
+            unregisterReceiver(usbControlReceiver);
+            usbControlRegistered = false;
+        }
         if (foregroundReceiverRegistered) {
             unregisterReceiver(foregroundReceiver);
             foregroundReceiverRegistered = false;

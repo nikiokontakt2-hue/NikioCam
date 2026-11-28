@@ -251,6 +251,12 @@
                 android:text="Praca przy wyłączonym ekranie (test, bez podglądu)"
                 android:textColor="?android:attr/textColorPrimary" />
 
+            <Switch android:id="@+id/usbControlSwitch"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                android:checked="false"
+                android:text="Sterowanie START/STOP z autoryzowanego komputera (ADB)"
+                android:textColor="?android:attr/textColorPrimary" />
+
             <Switch
                 android:id="@+id/micSwitch"
                 android:layout_width="match_parent"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import re
 from pathlib import Path
 from messages_pl import usb_error
 
@@ -63,3 +64,33 @@ def prepare_usb(run=None) -> str:
         raise UsbSetupError("Port USB 18554 jest już używany przez inne przekierowanie.")
     run("-s", serial, "forward", "--no-rebind", LOCAL, REMOTE)
     return serial
+
+
+PHONE_PACKAGE = "com.wificamobs.app"
+PHONE_ACTIVITY = PHONE_PACKAGE + "/.MainActivity"
+REMOTE_ACTIONS = {"start": PHONE_PACKAGE + ".USB_START", "stop": PHONE_PACKAGE + ".USB_STOP"}
+REMOTE_RESULTS = {
+    10: "Telefon przyjął START. Oczekuj na obraz.",
+    11: "Telefon przyjął STOP.",
+    12: "Włącz sterowanie ADB w aplikacji telefonu.",
+    13: "Odblokuj telefon i pozostaw NikioCam na ekranie.",
+    14: "Aparat niegotowy lub zbyt gorący. Sprawdź telefon.",
+    15: "Włącz powiadomienia NikioCam na telefonie.",
+}
+
+
+def phone_command(command, run=None):
+    if command not in ("open", "start", "stop"):
+        raise ValueError("Nieznane polecenie telefonu")
+    if run is None:
+        adb = find_adb()
+        run = lambda *args: _run(adb, *args)
+    if command == "open":
+        result = run("-d", "shell", "am", "start", "-W", "-f", "0x20000000", "-n", PHONE_ACTIVITY)
+        if "Error:" in result or "Exception" in result:
+            return "Nie można otworzyć NikioCam na telefonie."
+        return "Polecenie otwarcia wysłane. Telefon musi być odblokowany."
+    result = run("-d", "shell", "am", "broadcast", "--receiver-foreground", "-a", REMOTE_ACTIONS[command], "-p", PHONE_PACKAGE)
+    match = re.search(r"\bresult=(-?\d+)", result)
+    return REMOTE_RESULTS.get(int(match.group(1)) if match else 0,
+                              "Brak odpowiedzi NikioCam. Otwórz aplikację i sprawdź zgodę.")

@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 MIN_WIDTH = 780
 MIN_HEIGHT = 540
 SIDEBAR = 420
-TABS = ("connection", "settings", "diagnostics")
+TABS = ("connection", "usb", "settings", "diagnostics")
 
 
 def preview_bounds(width, height, controls):

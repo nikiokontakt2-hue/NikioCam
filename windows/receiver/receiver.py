@@ -32,7 +32,7 @@ except ImportError:
     mouse = None
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
-from usb_transport import USB_URL, prepare_usb
+from usb_transport import USB_URL, prepare_usb, phone_command
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
 from runtime_policy import RetryBackoff, save_json_atomic
@@ -48,7 +48,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.31"
+APP_VERSION = "0.6.32"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -535,6 +535,10 @@ class UnifiedReceiverWindow:
         self._last_preview_arrival = 0.0
         self.window_hidden = False
         self.auto_usb = saved_bool(self.settings, "auto_usb", False)
+        self.usb_on_launch = saved_bool(self.settings, "usb_on_launch", False)
+        self.phone_commands = queue.Queue(maxsize=1)
+        self.phone_command_busy = False
+        self.phone_status = "Sterowanie wymaga zgody w telefonie."
         self.hardware_decode = saved_bool(self.settings, "hardware_decode", False)
         self.latency_recovery_enabled = saved_bool(self.settings, "latency_recovery", False)
         self.decoder_threads = saved_threads(self.settings)
@@ -620,6 +624,8 @@ class UnifiedReceiverWindow:
         self._update_interval = 0.1
         if not self_test:
             pyglet.clock.schedule_interval(self.update, self._update_interval)
+            if self.usb_on_launch:
+                self.connect_usb()
 
     def _load_settings(self) -> dict:
         for path in (SETTINGS_PATH, LEGACY_SETTINGS_PATH):
@@ -646,6 +652,7 @@ class UnifiedReceiverWindow:
                         "preview_enabled": self.preview_enabled,
                         "eco_preview": self.eco_preview,
                         "auto_usb": self.auto_usb,
+                        "usb_on_launch": self.usb_on_launch,
                         "hardware_decode": self.hardware_decode,
                         "latency_recovery": self.latency_recovery_enabled,
                         "decoder_threads": self.decoder_threads,
@@ -691,6 +698,12 @@ class UnifiedReceiverWindow:
         return self.PALETTES[self.theme_name]
 
     def update(self, _dt: float) -> None:
+        try:
+            self.phone_status = self.phone_commands.get_nowait()
+            self.phone_command_busy = False
+            self._ui_dirty = True
+        except queue.Empty:
+            pass
         interval = update_interval(active=bool(self.worker and self.worker.is_alive()),
                                    preview=self.preview_enabled, hidden=self.window_hidden,
                                    eco=self.eco_preview, closing=self.closing or self.stopping_worker)
@@ -1229,8 +1242,8 @@ class UnifiedReceiverWindow:
         self._add_button("theme", x + 244, top - 45, 68, 32, "Motyw")
         self._add_button("hide", x + 320, top - 45, 68, 32, "Ukryj")
         self._add_label("subtitle", "Telefon jako kamera komputerowa", x, top - 63, 10, color=p["muted"])
-        for i, (tab, label) in enumerate(zip(TABS, ("Połączenie", "Ustawienia", "Diagnostyka"))):
-            self._add_button("tab_" + tab, x + i * 132, top - 110, 124, 32, label, active=self.active_tab == tab)
+        for i, (tab, label) in enumerate(zip(TABS, ("Połączenie", "USB", "Ustawienia", "Diagnostyka"))):
+            self._add_button("tab_" + tab, x + i * 98, top - 110, 94, 32, label, active=self.active_tab == tab)
         self._add_label("state", "", x, top - 132, 11, emphasis=True)
         if self.active_tab != "connection" and self.worker and self.worker.is_alive():
             self._add_button("connect", x + 282, top - 143, 106, 24, "Rozłącz", danger=True)
@@ -1258,6 +1271,18 @@ class UnifiedReceiverWindow:
             self._add_button("eco", x + 198, top - 445, 190, 32, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
             self._add_label("metrics", "", x, top - 469, 10)
             self._add_label("obs_metrics", "", x, top - 491, 9, color=p["muted"])
+        elif self.active_tab == "usb":
+            self._add_label("usb_heading", "POŁĄCZENIE PRZEWODOWE", x, top - 190, 10, emphasis=True)
+            self._add_button("usb_on_launch", x, top - 232, w, 34, "Automatyczne USB przy starcie: " + on(self.usb_on_launch), active=self.usb_on_launch)
+            self._add_label("usb_hint", "Po zerwaniu kabla odbiornik ponawia połączenie.", x, top - 251, 9, color=p["muted"])
+            self._add_button("usb", x, top - 293, w, 34, "Połącz przez USB (F3)", accent=True)
+            self._add_label("remote_heading", "STEROWANIE TELEFONEM (ADB)", x, top - 316, 10, emphasis=True)
+            self._add_button("phone_open", x, top - 357, w, 34, "Otwórz NikioCam na telefonie")
+            self._add_button("phone_start", x, top - 399, 190, 34, "Uruchom kamerę", accent=True)
+            self._add_button("phone_stop", x + 198, top - 399, 190, 34, "Zatrzymaj kamerę", danger=True)
+            self._add_label("phone_status", "", x, top - 420, 9, color=p["muted"])
+            self._add_label("phone_hint", "START wymaga odblokowanego telefonu i zgody ADB.", x, top - 444, 9, color=p["muted"])
+            self._add_label("phone_hint2", "Rozłączenie PC nie zatrzymuje kamery telefonu.", x, top - 466, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1319,6 +1344,7 @@ class UnifiedReceiverWindow:
             self.ui_labels["state"].color = self.palette[tone]
             changed = True
         put("status", self.status_text[:56])
+        put("phone_status", self.phone_status[:62])
         shown = display_address(self.url_text, self.editing_url)
         caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
         put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
@@ -1361,6 +1387,12 @@ class UnifiedReceiverWindow:
             if name.startswith("tab_"):
                 self.active_tab = name[4:]
                 self._ui_dirty = True
+            elif name == "usb_on_launch":
+                self.usb_on_launch = not self.usb_on_launch
+                self._save_settings()
+                self._ui_dirty = True
+            elif name in ("phone_open", "phone_start", "phone_stop"):
+                self.send_phone_command(name[6:])
             elif name == "export":
                 self.export_diagnostics()
             elif name == "folder":
@@ -1495,6 +1527,22 @@ class UnifiedReceiverWindow:
         self._last_ui_refresh = 0.0
         self.window.invalid = True
 
+    def send_phone_command(self, command):
+        if self.closing or self.phone_command_busy:
+            return
+        self.phone_command_busy = True
+        self.phone_status = "Wysyłanie polecenia do telefonu…"
+        self._ui_dirty = True
+        def work():
+            try:
+                result = phone_command(command)
+            except UsbSetupError as exc:
+                result = str(exc)
+            except Exception:
+                result = "Nie udało się wykonać polecenia ADB."
+            self.phone_commands.put_nowait(result)
+        threading.Thread(target=work, name="nikio-phone-command", daemon=True).start()
+
     def connect_usb(self):
         if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
             self.status_text = "Najpierw rozłącz bieżące połączenie."
@@ -1569,7 +1617,8 @@ class UnifiedReceiverWindow:
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,
                         "texture_width": self.texture_w if self.texture is not None else 0,
                         "texture_height": self.texture_h if self.texture is not None else 0},
-            "requested": {"gpu": self.hardware_decode, "cpu_threads": self.decoder_threads,
+            "requested": {"usb_on_launch": self.usb_on_launch, "usb": self.auto_usb,
+                          "gpu": self.hardware_decode, "cpu_threads": self.decoder_threads,
                           "antylag": self.latency_recovery_enabled},
         }
         try:
