@@ -1,4 +1,4 @@
-# NikioCam — v0.6.18-nikio
+# NikioCam — v0.6.19-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.18-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.19-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -73,3 +73,6 @@ Explicit apply-only profiles: 720p30/8, 1080p60/20, 1080p60/30; H.264 with stock
 
 ## v0.6.18 — receiver resource use, backoff and builder
 Backoff 0.5–8 seconds across failures, reset after 15 seconds since first decoded frame; USB minimum 1 second, no GPU fallback for ADB setup failure. Reset audio resampler each RTSP connection, avoid per-audio-packet stats copying. Skip RGB rendering when hidden; keep OBS bridge alive. Contiguous I420 regions use one bulk copy instead of per-row slices; ABI unchanged. Receiver settings are atomically replaced, non-dict JSON ignored. Wider minimum window to fit controls. Local Windows setup checks exit codes; EXE build runs tests after dependency installation. Added combined local builder and policy tests. Performance improvements not benchmarked. Builds and hardware tests pending.
+
+## v0.6.19 — sender congestion control, focus and simpler UI
+Opt-in network adaptation uses RTSP-Server 1.4.2 RtspServerStreamClient.hasCongestion(50f), sampled with the existing thermal handler every 5 s. Two congested samples reduce ceiling by 25%, floor min(4, requested); six clear samples increase by 2 Mbps, never above request. No clients resets network ceiling, unknown readings hold cap; thermal policy independently caps or stops. Manual bitrate lowering immediate; policy cadence not accelerated by spinner. No inference from FPS or bitrate throughput. Native Samsung manual focus presets use AF_OFF and clamped diopters, default AF unchanged, tap AF disabled while manual focus is supported. Nominal distances may differ on uncalibrated lenses; sensor result displays actual reported diopters. Advanced settings collapsed by default, START/STOP moved above them. All experiments remain optional. Android integration and device testing pending.

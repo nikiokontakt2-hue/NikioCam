@@ -103,15 +103,32 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch thermalProtectionSwitch;
     private final android.os.Handler thermalHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private ThermalPolicy thermalPolicy;
+    private CongestionPolicy congestionPolicy;
+    private Switch autoBitrateSwitch;
+    private int networkTargetMbps;
+    private Spinner focusDistanceSpinner;
+    private View advancedPanel;
+    private Button advancedButton;
+    private static final float[] FOCUS_DIOPTERS = {-1f, 0f, 0.5f, 1f, 2f, 4f, 8f};
     private boolean thermalStopped;
     private int requestedBitrateMbps;
     private int thermalLevel = -1;
     private String thermalAction = "";
     private final Runnable thermalTick = new Runnable() {
         @Override public void run() {
-            if (!isStreamingNow() || thermalPolicy == null) return;
+            if (!isStreamingNow() || (thermalPolicy == null && congestionPolicy == null)) return;
             thermalLevel = readThermalLevel();
-            int target = thermalPolicy.sample(thermalLevel, requestedBitrateMbps);
+            networkTargetMbps = requestedBitrateMbps;
+            if (congestionPolicy != null && highSpeedStream != null) {
+                boolean connected = currentClientCount() > 0;
+                Boolean busy = null;
+                if (connected) {
+                    try { busy = highSpeedStream.getStreamClient().hasCongestion(50f); }
+                    catch (Exception ignored) { }
+                }
+                networkTargetMbps = congestionPolicy.sample(requestedBitrateMbps, connected, busy);
+            }
+            int target = thermalPolicy == null ? networkTargetMbps : thermalPolicy.sample(thermalLevel, networkTargetMbps);
             if (target == 0) {
                 thermalStopped = true;
                 stopStreaming();
@@ -121,9 +138,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (target != activeBitrateMbps) {
                 try {
                     applyEncoderBitrate(target);
-                    thermalAction = target < requestedBitrateMbps ? "Ochrona: ograniczony bitrate" : "Ochrona: przywrócony bitrate";
+                    thermalAction = target < networkTargetMbps ? "Ochrona: ograniczony bitrate" : "";
                 } catch (Exception e) {
-                    thermalAction = "Ochrona: nie udało się zmienić bitrate";
+                    thermalAction = "Nie udało się zmienić bitrate";
                 }
             }
             if (activityResumed) updateFpsDiagnostics();
@@ -287,6 +304,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         noPreviewSwitch = findViewById(R.id.noPreviewSwitch);
         backgroundModeSwitch = findViewById(R.id.backgroundModeSwitch);
         thermalProtectionSwitch = findViewById(R.id.thermalProtectionSwitch);
+        autoBitrateSwitch = findViewById(R.id.autoBitrateSwitch);
+        focusDistanceSpinner = findViewById(R.id.focusDistanceSpinner);
+        advancedPanel = findViewById(R.id.advancedPanel);
+        advancedButton = findViewById(R.id.advancedButton);
         isoSpinner = findViewById(R.id.isoSpinner);
         exposureSpinner = findViewById(R.id.exposureSpinner);
         evSpinner = findViewById(R.id.evSpinner);
@@ -317,6 +338,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setSpinnerStrings(bitrateSpinner, bitrateLabels);
         android.content.SharedPreferences prefs = getSharedPreferences("nikio_stream", MODE_PRIVATE);
         int savedBitrate = prefs.getInt("bitrate", 20);
+        autoBitrateSwitch.setChecked(prefs.getBoolean("auto_bitrate", false));
+        setSpinnerStrings(focusDistanceSpinner, new String[]{"Ostrość automatyczna", "Nieskończoność", "2 m", "1 m", "50 cm", "25 cm", "12,5 cm"});
+        focusDistanceSpinner.setSelection(Math.max(0, Math.min(FOCUS_DIOPTERS.length - 1, prefs.getInt("focus_index", 0))));
+        advancedButton.setOnClickListener(v -> {
+            boolean show = advancedPanel.getVisibility() != View.VISIBLE;
+            advancedPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+            advancedButton.setText(show ? "Ukryj ustawienia zaawansowane" : "Pokaż ustawienia zaawansowane");
+        });
         int bitrateIndex = DEFAULT_BITRATE_INDEX;
         for (int i = 0; i < BITRATE_MBPS.length; i++) if (BITRATE_MBPS[i] == savedBitrate) bitrateIndex = i;
         bitrateSpinner.setSelection(bitrateIndex);
@@ -380,6 +409,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         zoomSpinner.setSelection(0);
         whiteBalanceSpinner.setSelection(0);
         stabilizationSwitch.setChecked(false);
+        focusDistanceSpinner.setSelection(0);
+        autoBitrateSwitch.setChecked(false);
         noPreviewSwitch.setChecked(profile == 0);
         status("Profil zastosowany: " + width + "×" + height + " / " + fps + " FPS / " + bitrate + " Mbps. Uruchom ręcznie.");
         updateFpsDiagnostics();
@@ -401,6 +432,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("encoder_mean", sessionFpsSamples > 0 ? (double) sessionFpsSum / sessionFpsSamples : org.json.JSONObject.NULL);
             report.put("target_mbps", requestedBitrateMbps);
             report.put("active_mbps", activeBitrateMbps);
+            report.put("network_target_mbps", networkTargetMbps);
+            report.put("auto_bitrate", autoBitrateSwitch.isChecked());
+            report.put("focus", highSpeedSource == null ? "" : highSpeedSource.getImageControlsStatus());
             report.put("thermal_level", readThermalLevel());
             report.put("native_samsung", highSpeedSource != null && highSpeedSource.isSamsungNative60Active());
             report.put("sensor", highSpeedSource == null ? "" : highSpeedSource.getSensorTelemetry());
@@ -682,10 +716,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 int previous = requestedBitrateMbps;
                 requestedBitrateMbps = bitrateMbps;
                 try {
-                    if (thermalPolicy == null) applyEncoderBitrate(bitrateMbps);
-                    else {
-                        thermalHandler.removeCallbacks(thermalTick);
-                        thermalHandler.post(thermalTick);
+                    if (thermalPolicy == null && congestionPolicy == null) {
+                        applyEncoderBitrate(bitrateMbps);
+                        networkTargetMbps = bitrateMbps;
+                    } else if (bitrateMbps < activeBitrateMbps) {
+                        // Lower immediately, but never accelerate the policy sampling cadence.
+                        applyEncoderBitrate(bitrateMbps);
                     }
                     getSharedPreferences("nikio_stream", MODE_PRIVATE).edit().putInt("bitrate", bitrateMbps).apply();
                     updateLiveControlsStatus();
@@ -1683,6 +1719,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
                 .putBoolean("adaptive_ev", adaptiveExposureSwitch.isChecked())
                 .putBoolean("thermal_protection", thermalProtectionSwitch.isChecked())
+                .putBoolean("auto_bitrate", autoBitrateSwitch.isChecked())
+                .putInt("focus_index", focusDistanceSpinner.getSelectedItemPosition())
                 .putInt("wb_index", whiteBalanceSpinner.getSelectedItemPosition())
                 .putInt("zoom_index", zoomSpinner.getSelectedItemPosition())
                 .putBoolean("eis", stabilizationSwitch.isChecked())
@@ -1750,6 +1788,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             preparedFps = 30;
             activeBitrateMbps = bitrateMbps;
             requestedBitrateMbps = bitrateMbps;
+            networkTargetMbps = bitrateMbps;
             usingStreamBase = true;
             usingHighSpeedStream = false;
 
@@ -1800,7 +1839,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             int iso = manualExposureSwitch.isChecked() ? ISO_VALUES[Math.max(0, isoSpinner.getSelectedItemPosition())] : 0;
             long exposureNs = manualExposureSwitch.isChecked() ? EXPOSURE_NS[Math.max(0, exposureSpinner.getSelectedItemPosition())] : 0L;
-            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2, adaptiveExposureSwitch.isChecked(), WB_MODES[Math.max(0, whiteBalanceSpinner.getSelectedItemPosition())], ZOOM_VALUES[Math.max(0, zoomSpinner.getSelectedItemPosition())], stabilizationSwitch.isChecked());
+            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2, adaptiveExposureSwitch.isChecked(), WB_MODES[Math.max(0, whiteBalanceSpinner.getSelectedItemPosition())], ZOOM_VALUES[Math.max(0, zoomSpinner.getSelectedItemPosition())], stabilizationSwitch.isChecked(), FOCUS_DIOPTERS[Math.max(0, focusDistanceSpinner.getSelectedItemPosition())]);
             highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
             highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
@@ -1838,6 +1877,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             preparedFps = 60;
             activeBitrateMbps = bitrateMbps;
             requestedBitrateMbps = bitrateMbps;
+            networkTargetMbps = bitrateMbps;
             usingStreamBase = true;
             usingHighSpeedStream = true;
 
@@ -1890,6 +1930,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         preparedFps = 0;
         activeBitrateMbps = 0;
         requestedBitrateMbps = 0;
+        networkTargetMbps = 0;
         streamStartedAt = 0;
         resetFpsMeasurement();
         audioWasPrepared = false;
@@ -1907,6 +1948,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private void cleanupHighSpeedStream() {
         thermalHandler.removeCallbacksAndMessages(null);
         thermalPolicy = null;
+        congestionPolicy = null;
         thermalAction = "";
         try { if (highSpeedStream != null && highSpeedStream.isOnPreview()) highSpeedStream.stopPreview(); } catch (Exception ignored) { }
         try { if (highSpeedStream != null && highSpeedStream.isStreaming()) highSpeedStream.stopStream(); } catch (Exception ignored) { }
@@ -1939,6 +1981,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         whiteBalanceSpinner.setEnabled(!streaming);
         zoomSpinner.setEnabled(!streaming);
         stabilizationSwitch.setEnabled(!streaming);
+        focusDistanceSpinner.setEnabled(!streaming);
+        autoBitrateSwitch.setEnabled(!streaming);
         updateExposureControls(streaming);
         dimScreenSwitch.setEnabled(streaming);
         if (!streaming) dimScreenSwitch.setChecked(false);
@@ -1947,7 +1991,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         thermalHandler.removeCallbacks(thermalTick);
         thermalPolicy = streaming && Build.VERSION.SDK_INT >= 29 && thermalProtectionSwitch.isChecked() ? new ThermalPolicy() : null;
-        if (thermalPolicy != null) thermalHandler.post(thermalTick);
+        congestionPolicy = streaming && autoBitrateSwitch.isChecked() ? new CongestionPolicy() : null;
+        if (thermalPolicy != null || congestionPolicy != null) thermalHandler.post(thermalTick);
     }
 
     private void updateExposureControls(boolean streaming) {
@@ -2047,6 +2092,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     + (recentFpsSamples.isEmpty() ? "…" : Integer.toString(measuredFps))
                     + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
                     + (requestedBitrateMbps != activeBitrateMbps ? " (cel " + requestedBitrateMbps + ")" : "")
+                    + (congestionPolicy != null && networkTargetMbps < requestedBitrateMbps ? " | limit kolejki RTSP " + networkTargetMbps : "")
                     + (highSpeedSource != null ? (highSpeedSource.isSamsungNative60Active()
                         ? " | tryb natywny Samsunga" : " | tryb natywny Samsunga nieaktywny") : "")
                     + verdict + thermalStatusText()

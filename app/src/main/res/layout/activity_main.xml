@@ -186,6 +186,17 @@
             <Button android:id="@+id/applyProfileButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Zastosuj profil" />
             <Button android:id="@+id/diagnosticButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kopiuj diagnostykę JSON" />
 
+            <Button
+                android:id="@+id/streamButton"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="16dp"
+                android:enabled="false"
+                android:text="URUCHOM KAMERĘ"
+                android:textStyle="bold" />
+
+            <Button android:id="@+id/advancedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pokaż ustawienia zaawansowane" />
+            <LinearLayout android:id="@+id/advancedPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
             <Switch
                 android:id="@+id/fixed60Switch"
                 android:layout_width="match_parent"
@@ -218,11 +229,14 @@
                 <Spinner android:id="@+id/whiteBalanceSpinner" android:layout_width="0dp" android:layout_weight="2" android:layout_height="48dp" />
                 <Spinner android:id="@+id/zoomSpinner" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" />
             </LinearLayout>
+            <Spinner android:id="@+id/focusDistanceSpinner" android:layout_width="match_parent" android:layout_height="48dp" />
             <Switch android:id="@+id/stabilizationSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
                 android:text="Stabilizacja elektroniczna EIS (test)" android:textColor="?android:attr/textColorPrimary" />
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kodek wideo" android:textColor="?android:attr/textColorPrimary" />
             <Spinner android:id="@+id/codecSpinner" android:layout_width="match_parent" android:layout_height="48dp" />
+            <Switch android:id="@+id/autoBitrateSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Automatyczny bitrate przy zatorach RTSP (test)" android:textColor="?android:attr/textColorPrimary" />
+            </LinearLayout>
 
             <Switch android:id="@+id/noPreviewSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
                 android:text="Wyłącz podgląd telefonu podczas transmisji" android:textColor="?android:attr/textColorPrimary" />
@@ -276,14 +290,7 @@
                 android:enabled="false"
                 android:text="Przyciemnij ekran podczas transmisji" />
 
-            <Button
-                android:id="@+id/streamButton"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="16dp"
-                android:enabled="false"
-                android:text="URUCHOM KAMERĘ"
-                android:textStyle="bold" />
+
 
             <TextView
                 android:layout_width="wrap_content"

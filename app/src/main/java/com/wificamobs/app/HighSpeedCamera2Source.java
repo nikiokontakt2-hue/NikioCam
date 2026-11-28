@@ -115,6 +115,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private final int requestedWhiteBalance;
     private final float requestedZoom;
     private final boolean requestedStabilization;
+    private final float requestedFocusDiopters;
     private int[] whiteBalanceModes = new int[0];
     private int[] stabilizationModes = new int[0];
     private float maxDigitalZoom = 1f;
@@ -163,6 +164,11 @@ public final class HighSpeedCamera2Source extends VideoSource {
     }
 
     public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs, int requestedEv, boolean adaptiveEnabled, int whiteBalance, float zoom, boolean stabilization) {
+        this(context, cameraId, preferFixed60, manualIso, manualExposureNs, requestedEv, adaptiveEnabled, whiteBalance, zoom, stabilization, -1f);
+    }
+
+    public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs, int requestedEv, boolean adaptiveEnabled, int whiteBalance, float zoom, boolean stabilization, float focusDiopters) {
+        this.requestedFocusDiopters = focusDiopters;
         this.requestedWhiteBalance = whiteBalance;
         this.requestedZoom = Math.max(1f, zoom);
         this.requestedStabilization = stabilization;
@@ -232,11 +238,13 @@ public final class HighSpeedCamera2Source extends VideoSource {
         Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
         Long duration = result.get(CaptureResult.SENSOR_FRAME_DURATION);
         Range<Integer> actualAe = result.get(CaptureResult.CONTROL_AE_TARGET_FPS_RANGE);
+        Float focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
         sensorTelemetry = String.format(java.util.Locale.US, "Matryca: %.1f FPS | ekspozycja: %s ms | ISO: %s | klatka: %s ms | AE: %s",
                 fps, exposure == null ? "—" : String.format(java.util.Locale.US, "%.1f", exposure / 1e6),
                 iso == null ? "—" : iso.toString(),
                 duration == null ? "—" : String.format(java.util.Locale.US, "%.1f", duration / 1e6),
-                actualAe == null ? "—" : actualAe.toString());
+                actualAe == null ? "—" : actualAe.toString())
+                + (focus == null ? "" : String.format(java.util.Locale.US, " | ostrość %.2f D", focus));
         sensorTelemetryAtMs = android.os.SystemClock.elapsedRealtime();
         telemetryStartNs = timestamp;
         telemetryIntervals = 0;
@@ -772,6 +780,10 @@ public final class HighSpeedCamera2Source extends VideoSource {
             lastFocusMessage = "Ostrość niedostępna podczas uruchamiania aparatu";
             return false;
         }
+        if (samsungNative60Active && manualFocusSupported()) {
+            lastFocusMessage = "Ostrość ręczna aktywna. Wybierz autofocus i uruchom kamerę ponownie.";
+            return false;
+        }
         if (activeArray == null || maxRegionsAf <= 0 || minimumFocusDistance <= 0f) {
             lastFocusMessage = "Ten obiektyw nie obsługuje ostrości obszarowej Camera2";
             return false;
@@ -1071,7 +1083,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
     }
 
     private boolean hasImageOverrides() {
-        return requestedWhiteBalance >= 0 || requestedZoom > 1f || requestedStabilization;
+        return requestedWhiteBalance >= 0 || requestedZoom > 1f || requestedStabilization || requestedFocusDiopters >= 0f;
     }
 
     private static boolean containsMode(int[] modes, int value) {
@@ -1087,6 +1099,11 @@ public final class HighSpeedCamera2Source extends VideoSource {
         int halfH = Math.max(2, Math.round(activeArray.height() / zoom / 2f));
         return new Rect(activeArray.centerX() - halfW, activeArray.centerY() - halfH,
                 activeArray.centerX() + halfW, activeArray.centerY() + halfH);
+    }
+
+    private boolean manualFocusSupported() {
+        return !imageControlsRejected && requestedFocusDiopters >= 0f && minimumFocusDistance > 0f
+                && supportsAfMode(CaptureRequest.CONTROL_AF_MODE_OFF);
     }
 
     private void applyImageControls(CaptureRequest.Builder builder) {
@@ -1105,6 +1122,15 @@ public final class HighSpeedCamera2Source extends VideoSource {
             boolean supported = containsMode(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
             if (supported) builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
             info.append(supported ? "EIS żądana" : "EIS niedostępna");
+        }
+        if (requestedFocusDiopters >= 0f) {
+            if (manualFocusSupported()) {
+                float distance = Math.min(requestedFocusDiopters, minimumFocusDistance);
+                builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
+                builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, distance);
+                info.append(" | ostrość ").append(distance).append(" D");
+            } else info.append(" | ręczna ostrość niedostępna");
         }
         imageControlsStatus = info.toString();
     }
