@@ -55,4 +55,4 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ""
 Write-Host "Build pronto em: dist\CamDroid\CamDroid.exe" -ForegroundColor Green
-Write-Host "Icone oficial e metadados v0.6.2 incorporados ao executavel." -ForegroundColor Green
+Write-Host "Metadane wersji NikioCam dolaczone do EXE." -ForegroundColor Green

@@ -52,3 +52,6 @@ Windows receiver opt-in D3D11VA via PyAV >=17, checks compiled devices, requests
 
 ## v0.6.12 — adaptive brightness experiment
 Opt-in native automatic AE feedback uses measured sensor cadence and exposure. After two slow windows with >=15 ms exposure it lowers requested EV by approximately 0.5, bounded to 2 EV below selected baseline and camera range. Three-window cooldown; gradual recovery after eight bright/fast windows. Disabled in manual exposure, suspended after tap AF until camera session restart, stops adapting if request rejected. Not a hard shutter cap; darker output and HAL ignoring EV possible. Physical tests and Android build pending.
+
+### Isolated Java verification
+AdaptiveExposure blob df0a648fe6626b71cf2337715277cb067f78f382 compiled with javac in a standalone test environment. 3/3 tests passed: drop/cooldown, bounds/recovery, unrelated/missing samples. Reproduce from repository root with `javac -d build/adaptive-test app/src/main/java/com/wificamobs/app/AdaptiveExposure.java tests/java/com/wificamobs/app/AdaptiveExposureTest.java` then `java -cp build/adaptive-test com.wificamobs.app.AdaptiveExposureTest`. This is not an Android build, camera test, or Windows decoder test. Windows resource version aligned to 0.6.12.
