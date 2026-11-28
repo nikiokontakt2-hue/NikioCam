@@ -598,6 +598,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 lastError = null;
             }
         } catch (Throwable t) {
+            if (token != generation.get() || !running) return;
             if (!imageControlsRejected && hasImageOverrides()) {
                 imageControlsRejected = true;
                 imageControlsStatus = "Aparat odrzucił ustawienia obrazu; użyto domyślnych";
@@ -692,7 +693,11 @@ public final class HighSpeedCamera2Source extends VideoSource {
         if (h != null) {
             h.postDelayed(() -> {
                 if (retryToken == generation.get() && running) {
-                    openCameraAsync(retryToken);
+                    try { openCameraAsync(retryToken); }
+                    catch (RuntimeException failure) {
+                        // openCameraAsync records the terminal source error; do not crash the HandlerThread.
+                        Log.w(TAG, "Camera reopen failed", failure);
+                    }
                 }
             }, 140L);
         }

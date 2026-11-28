@@ -1,4 +1,4 @@
-# NikioCam — v0.6.22-nikio
+# NikioCam — v0.6.23-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.22-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.23-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -91,3 +91,6 @@ LatestFrameSlot can disable retaining preview surfaces; disabled/hidden preview 
 
 ### v0.6.22 verification and final audit
 Receiver core test suite actually executed in isolated Linux Python: 12/12 passed, including two new frame-lifetime tests. Tested Git blob hashes exactly matched committed files (receiver_core.py b435622f411256b27e66ec685bb30639636bf4ee; test_receiver_core.py 28340bc5d412aa05d66aee465755d5c1e50e1f0a). Two added video bridge tests are not executed here; run via local Windows builder. Static check found no missing R.id references in activity_main.xml. Final audit: defer callbacks to handler to avoid synchronous reentrant cleanup during initialization, exclude idle preview FPS from stream metrics, reset button on start error, clear stale local texture after 2s, register Pyglet window handlers after state initialization. No integrated Android/Windows build or physical test. Do not infer stable 60fps or screen-off reliability from these tests.
+
+## v0.6.23 — Android startup, probe and health hardening
+Cancellable foreground startup, disallow competing probe/theme changes, cancel probe on leaving Activity and invalidate callbacks, no idle preview during probe/pending start. Notification channel availability checked before and during opt-in screen-off streaming; stop when blocked. Cancel retired STOP PendingIntent. Stale encoder readings visibly expire after 3s; health tick can request one keyframe after 6s without samples with client connected (no auto restart). Native fallback reopen catches terminal runtime failure on camera thread. Default Samsung capture metadata unchanged. Still Activity-owned, physical lock-screen verification required.

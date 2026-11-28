@@ -25,6 +25,18 @@ public final class StreamForegroundService extends Service {
     private static final int NOTIFICATION_ID = 8554;
     private String token;
     private PowerManager.WakeLock wakeLock;
+    private PendingIntent stopAction;
+
+    static boolean notificationsAvailable(Context context) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return false;
+        if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+            if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        return true;
+    }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -44,6 +56,7 @@ public final class StreamForegroundService extends Service {
         }
         token = incoming;
         try {
+            if (!notificationsAvailable(this)) throw new IllegalStateException("Powiadomienia kamery są wyłączone");
             boolean mic = intent.getBooleanExtra(EXTRA_MIC, false);
             if (Build.VERSION.SDK_INT >= 30) {
                 int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
@@ -80,7 +93,8 @@ public final class StreamForegroundService extends Service {
         PendingIntent content = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | immutable);
         Intent stop = new Intent(this, StreamForegroundService.class).setAction(ACTION_STOP)
                 .setData(android.net.Uri.parse("nikiocam://stop/" + token)).putExtra(EXTRA_TOKEN, token);
-        PendingIntent stopAction = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_CANCEL_CURRENT | immutable);
+        if (stopAction != null) stopAction.cancel();
+        stopAction = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_CANCEL_CURRENT | immutable);
         return builder.setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle("NikioCam – aktywna kamera")
                 .setContentText("Transmisja może działać przy zablokowanym ekranie.")
@@ -100,6 +114,8 @@ public final class StreamForegroundService extends Service {
         signal(ACTION_ENDED, null);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         wakeLock = null;
+        if (stopAction != null) stopAction.cancel();
+        stopAction = null;
         token = null;
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
         else stopForeground(true);
