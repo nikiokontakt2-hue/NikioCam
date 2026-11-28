@@ -479,6 +479,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setSpinnerStrings(bitrateSpinner, bitrateLabels);
         android.content.SharedPreferences prefs = getSharedPreferences("nikio_stream", MODE_PRIVATE);
         streamPrefs = prefs;
+        profileSpinner.setSelection(Math.max(0, Math.min(2, prefs.getInt("profile_index", 1))));
         desiredResolution = SelectionPolicy.resolutionKey(prefs.getString("resolution", "1920×1080"));
         desiredFps = SelectionPolicy.fps(prefs.getInt("fps", 60));
         desiredCameraId = prefs.getString("camera", null);
@@ -522,6 +523,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalProtectionSwitch.setEnabled(Build.VERSION.SDK_INT >= 29);
         micSwitch.setChecked(prefs.getBoolean("mic", false));
         dimScreenSwitch.setChecked(prefs.getBoolean("dim_screen", false));
+        dimScreenSwitch.setEnabled(true);
         updateExposureControls(false);
     }
 
@@ -561,6 +563,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 profileSpinner, fixed60Switch, manualExposureSwitch, adaptiveExposureSwitch, noPreviewSwitch,
                 backgroundModeSwitch, thermalProtectionSwitch, autoBitrateSwitch, stabilizationSwitch, micSwitch,
                 dimScreenSwitch, usbControlSwitch}) v.setSaveEnabled(false);
+        bindSavedSpinner(profileSpinner, "profile_index", 0, false);
         bindSavedSpinner(isoSpinner, "iso_index", 0, false);
         bindSavedSpinner(exposureSpinner, "exposure_index", 0, false);
         bindSavedSpinner(codecSpinner, "hevc", 0, true);
@@ -1377,6 +1380,17 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             addIfSupported(supported, 1920, 1080);
             addIfSupported(supported, 1280, 720);
             addIfSupported(supported, 640, 480);
+            // Preserve older/custom supported sizes even when the preferred list is nonempty.
+            boolean listed = false;
+            for (ResolutionOption option : resolutionOptions) if (option.toString().equals(desiredResolution)) listed = true;
+            if (!listed) {
+                for (Size size : supported) {
+                    if ((size.getWidth() + "×" + size.getHeight()).equals(desiredResolution)) {
+                        resolutionOptions.add(new ResolutionOption(size.getWidth(), size.getHeight()));
+                        break;
+                    }
+                }
+            }
 
             if (resolutionOptions.isEmpty()) {
                 Set<String> seen = new HashSet<>();
@@ -1406,11 +1420,23 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
 
         ignoreResolutionSelection = true;
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.spinner_item, labels);
-        adapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
-        resolutionSpinner.setAdapter(adapter);
-        resolutionSpinner.setSelection(defaultIndex);
+        updateSpinnerChoices(resolutionSpinner, labels, defaultIndex);
         ignoreResolutionSelection = false;
+    }
+
+    private void updateSpinnerChoices(Spinner spinner, List<String> labels, int selection) {
+        boolean same = spinner.getAdapter() != null && spinner.getCount() == labels.size();
+        if (same) {
+            for (int i = 0; i < labels.size(); i++) {
+                if (!labels.get(i).equals(spinner.getItemAtPosition(i))) { same = false; break; }
+            }
+        }
+        if (!same) {
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.spinner_item, labels);
+            adapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+            spinner.setAdapter(adapter);
+        }
+        if (spinner.getSelectedItemPosition() != selection) spinner.setSelection(selection);
     }
 
     private void refreshFpsOptions() {
@@ -1431,8 +1457,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (value == previous) selection = i;
         }
         ignoreFpsSelection = true;
-        setSpinnerStrings(fpsSpinner, labels.toArray(new String[0]));
-        fpsSpinner.setSelection(selection);
+        updateSpinnerChoices(fpsSpinner, labels, selection);
         ignoreFpsSelection = false;
         updateFpsDiagnostics();
     }
@@ -1645,10 +1670,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             labels.add(missing.label);
         }
         ignoreMicDeviceSelection = true;
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.spinner_item, labels);
-        adapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
-        micDeviceSpinner.setAdapter(adapter);
-        micDeviceSpinner.setSelection(selectedIndex);
+        updateSpinnerChoices(micDeviceSpinner, labels, selectedIndex);
         ignoreMicDeviceSelection = false;
 
         AudioInputOption selected = selectedAudioInputOrAutomatic();
@@ -1907,6 +1929,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             }
             thermalStopped = false;
         }
+        refreshResolutionOptions();
+        refreshFpsOptions();
         if (!backgroundModeSwitch.isChecked()) {
             startStreamingInternal();
             return;
