@@ -1637,7 +1637,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         text.append("Camera2: ID ").append(option.id)
                 .append(" • LENS_FACING=").append(option.facingName.toUpperCase(Locale.US));
         if (option.focals != null && option.focals.length > 0) {
-            text.append(" • focal(is) ").append(formatFocals(option.focals));
+            text.append(" • ogniskowe ").append(formatFocals(option.focals));
         }
         if (!option.physicalIds.isEmpty()) {
             text.append("\nFizyczne ID: ").append(String.join(", ", option.physicalIds));
@@ -1702,7 +1702,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) return "Przedni";
         if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) return "Tylny";
         if (facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL) return "Zewnętrzny";
-        return "Desconhecida";
+        return "Nieznany";
     }
 
     private String formatFocals(float[] focals) {

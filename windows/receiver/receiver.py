@@ -1188,7 +1188,7 @@ class UnifiedReceiverWindow:
             worker.stop()
             if worker is not threading.current_thread():
                 worker.join(timeout=1.5)
-        self.status_text = "Desconectado"
+        self.status_text = "Rozłączono"
         self.last_stats = RuntimeStats()
         self._ui_dirty = True
 

@@ -67,7 +67,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private volatile MeteringRectangle focusRegion;
     private volatile Rect meteringCrop;
     private volatile int focusLockIssuedToken = -1;
-    private volatile String lastFocusMessage = "Toque para focar • segure para AF insistente";
+    private volatile String lastFocusMessage = "Dotknij, aby ustawić ostrość • przytrzymaj, aby ponowić AF";
 
     // Samsung native 60 FPS path. The stock Camera app uses a NORMAL Camera2 session and
     // private video parameters; the repeating request is kept at [60,60] for webcam use.
@@ -146,7 +146,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         selectedRange = fallbackHighSpeedRange;
         if (selectedRange == null) {
             throw new IllegalArgumentException(
-                    "A câmera ID " + cameraId + " não expõe high-speed >=120 FPS em " + width + "x" + height
+                    "Aparat ID " + cameraId + " nie udostępnia high-speed >=120 FPS w " + width + "x" + height
             );
         }
         return true;
@@ -178,7 +178,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         Range<Integer> range = findHighSpeedRange(newCameraId, new Size(sourceWidth, sourceHeight));
         if (range == null) {
             throw new IllegalArgumentException(
-                    "A câmera ID " + newCameraId + " não suporta high-speed >=120 FPS em " + sourceWidth + "x" + sourceHeight
+                    "Aparat ID " + newCameraId + " nie obsługuje high-speed >=120 FPS w " + sourceWidth + "x" + sourceHeight
             );
         }
         cameraId = newCameraId;
@@ -189,7 +189,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         focusRegion = null;
         meteringCrop = null;
         focusLockIssuedToken = -1;
-        lastFocusMessage = "Toque para focar • segure para AF insistente";
+        lastFocusMessage = "Dotknij, aby ustawić ostrość • przytrzymaj, aby ponowić AF";
         lastError = null;
         samsungNative60Active = false;
         forceLegacyNextOpen = false;
@@ -257,7 +257,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                     camera.close();
                     if (token == generation.get()) {
                         running = false;
-                        lastError = "Camera2 high-speed desconectada";
+                        lastError = "Camera2 high-speed rozłączona";
                     }
                 }
 
@@ -273,7 +273,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         } catch (Throwable t) {
             running = false;
             lastError = safeMessage(t);
-            throw new IllegalStateException("Falha ao abrir high-speed: " + lastError, t);
+            throw new IllegalStateException("Nie udało się uruchomić high-speed: " + lastError, t);
         }
     }
 
@@ -529,7 +529,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 if (!(configured instanceof CameraConstrainedHighSpeedCaptureSession)) {
                     configured.close();
                     running = false;
-                    lastError = "Android não retornou CameraConstrainedHighSpeedCaptureSession";
+                    lastError = "Android nie zwrócił CameraConstrainedHighSpeedCaptureSession";
                     return;
                 }
                 session = (CameraConstrainedHighSpeedCaptureSession) configured;
@@ -541,7 +541,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 try { failedSession.close(); } catch (Throwable ignored) { }
                 if (token != generation.get()) return;
                 running = false;
-                lastError = "Falha ao configurar sessão Camera2 high-speed";
+                lastError = "Nie udało się skonfigurować sesji Camera2 high-speed";
             }
         };
     }
@@ -584,16 +584,16 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private synchronized boolean requestFocus(float normalizedX, float normalizedY, boolean deliberate) {
         if (!running || (session == null && nativeSession == null)
                 || cameraDevice == null || cameraHandler == null) {
-            lastFocusMessage = "Foco indisponível enquanto a câmera abre";
+            lastFocusMessage = "Ostrość niedostępna podczas uruchamiania aparatu";
             return false;
         }
         if (activeArray == null || maxRegionsAf <= 0 || minimumFocusDistance <= 0f) {
-            lastFocusMessage = "Esta lente não expõe foco por região no Camera2";
+            lastFocusMessage = "Ten obiektyw nie obsługuje ostrości obszarowej Camera2";
             return false;
         }
         if (!supportsAfMode(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                 && !supportsAfMode(CaptureRequest.CONTROL_AF_MODE_AUTO)) {
-            lastFocusMessage = "Esta lente não expõe autofocus utilizável";
+            lastFocusMessage = "Ten obiektyw nie udostępnia autofocusa";
             return false;
         }
 
@@ -605,7 +605,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         cameraHandler.post(() -> beginMeteredFocus(cameraToken, focusToken, region, deliberate, 0));
         lastFocusMessage = deliberate
                 ? "AF insistente: procurando e travando no ponto…"
-                : "Focando no ponto tocado…";
+                : "Ustawianie ostrości w wybranym punkcie…";
         return true;
     }
 
@@ -633,7 +633,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                     55L
             );
         } catch (Throwable t) {
-            lastFocusMessage = "Falha ao preparar AF: " + safeMessage(t);
+            lastFocusMessage = "Błąd przygotowania AF: " + safeMessage(t);
         }
     }
 
@@ -680,27 +680,27 @@ public final class HighSpeedCamera2Source extends VideoSource {
                             lastFocusMessage = deliberate ? "AF insistente procurando…" : "AF procurando…";
                             break;
                         case CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED:
-                            lastFocusMessage = "AF encontrou foco; travando…";
+                            lastFocusMessage = "AF ustawił ostrość; blokowanie…";
                             // Once continuous AF has actually converged on the requested region,
                             // lock that lens position instead of firing START too early.
                             lockFocus(cameraToken, focusToken, region, deliberate, attempt);
                             break;
                         case CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED:
                             lastFocusMessage = deliberate
-                                    ? "✓ Foco travado (toque e segure)"
-                                    : "✓ Foco travado no ponto tocado";
+                                    ? "✓ Ostrość zablokowana (dotknij i przytrzymaj)"
+                                    : "✓ Ostrość zablokowana w wybranym punkcie";
                             break;
                         case CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED:
                         case CaptureResult.CONTROL_AF_STATE_PASSIVE_UNFOCUSED:
                             if (deliberate && attempt < 1) {
-                                lastFocusMessage = "AF não fechou; tentando novamente…";
+                                lastFocusMessage = "AF nie ustawił ostrości; ponawianie…";
                                 focusLockIssuedToken = -1;
                                 cameraHandler.postDelayed(
                                         () -> beginMeteredFocus(cameraToken, focusToken, region, true, attempt + 1),
                                         180L
                                 );
                             } else {
-                                lastFocusMessage = "⚠ AF não encontrou foco nesse ponto";
+                                lastFocusMessage = "⚠ AF nie ustawił ostrości w tym punkcie";
                             }
                             break;
                         default:
@@ -717,7 +717,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                     settleMs
             );
         } catch (Throwable t) {
-            lastFocusMessage = "Falha ao aplicar região de foco: " + safeMessage(t);
+            lastFocusMessage = "Błąd ustawiania obszaru ostrości: " + safeMessage(t);
         }
     }
 
@@ -771,8 +771,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
                                     lastAfState = af;
                                     if (af == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED) {
                                         lastFocusMessage = deliberate
-                                                ? "✓ Foco travado (toque e segure)"
-                                                : "✓ Foco travado no ponto tocado";
+                                                ? "✓ Ostrość zablokowana (dotknij i przytrzymaj)"
+                                                : "✓ Ostrość zablokowana w wybranym punkcie";
                                     } else if (af == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED) {
                                         if (deliberate && attempt < 1) {
                                             lastFocusMessage = "AF falhou; repetindo varredura…";
@@ -782,7 +782,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                                                     180L
                                             );
                                         } else {
-                                            lastFocusMessage = "⚠ AF terminou sem encontrar foco";
+                                            lastFocusMessage = "⚠ AF zakończony bez ustawienia ostrości";
                                         }
                                     } else if (af == CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN
                                             || af == CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN) {
@@ -792,12 +792,12 @@ public final class HighSpeedCamera2Source extends VideoSource {
                             }
                     );
                 } catch (Throwable t) {
-                    lastFocusMessage = "Falha ao manter foco: " + safeMessage(t);
+                    lastFocusMessage = "Błąd utrzymania ostrości: " + safeMessage(t);
                 }
             }, 35L);
         } catch (Throwable t) {
             focusLockIssuedToken = -1;
-            lastFocusMessage = "Falha ao travar foco: " + safeMessage(t);
+            lastFocusMessage = "Błąd blokowania ostrości: " + safeMessage(t);
         }
     }
 
@@ -809,7 +809,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
             nativeSession.capture(request, callback, cameraHandler);
             return;
         }
-        if (session == null) throw new IllegalStateException("High-speed session indisponível");
+        if (session == null) throw new IllegalStateException("Sesja high-speed niedostępna");
         session.captureBurst(session.createHighSpeedRequestList(request), callback, cameraHandler);
     }
 
@@ -821,7 +821,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
             nativeSession.setRepeatingRequest(request, callback, cameraHandler);
             return;
         }
-        if (session == null) throw new IllegalStateException("High-speed session indisponível");
+        if (session == null) throw new IllegalStateException("Sesja high-speed niedostępna");
         session.setRepeatingBurst(
                 session.createHighSpeedRequestList(request),
                 callback,

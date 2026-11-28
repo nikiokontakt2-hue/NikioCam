@@ -88,12 +88,12 @@ public final class HighSpeedProbe {
 
     @SuppressLint("MissingPermission")
     public void start() {
-        if (cameraThread != null) throw new IllegalStateException("Probe já iniciado");
+        if (cameraThread != null) throw new IllegalStateException("Test już uruchomiony");
         try {
             CameraManager manager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
             CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraId);
             StreamConfigurationMap map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if (map == null) throw new IllegalStateException("StreamConfigurationMap indisponível");
+            if (map == null) throw new IllegalStateException("Brak StreamConfigurationMap");
 
             selectedRange = chooseRange(map.getHighSpeedVideoFpsRangesFor(size));
             if (selectedRange == null) {
@@ -116,7 +116,7 @@ public final class HighSpeedProbe {
 
                 @Override
                 public void onDisconnected(CameraDevice camera) {
-                    fail(new IllegalStateException("Câmera desconectada durante o teste high-speed"));
+                    fail(new IllegalStateException("Aparat rozłączony podczas testu high-speed"));
                 }
 
                 @Override
@@ -152,7 +152,7 @@ public final class HighSpeedProbe {
                         @Override
                         public void onConfigured(CameraCaptureSession configured) {
                             if (!(configured instanceof CameraConstrainedHighSpeedCaptureSession)) {
-                                fail(new IllegalStateException("Android não retornou CameraConstrainedHighSpeedCaptureSession"));
+                                fail(new IllegalStateException("Android nie zwrócił CameraConstrainedHighSpeedCaptureSession"));
                                 return;
                             }
                             session = (CameraConstrainedHighSpeedCaptureSession) configured;
@@ -161,7 +161,7 @@ public final class HighSpeedProbe {
 
                         @Override
                         public void onConfigureFailed(CameraCaptureSession failedSession) {
-                            fail(new IllegalStateException("Falha ao configurar sessão high-speed"));
+                            fail(new IllegalStateException("Błąd konfiguracji sesji high-speed"));
                         }
                     },
                     cameraHandler
