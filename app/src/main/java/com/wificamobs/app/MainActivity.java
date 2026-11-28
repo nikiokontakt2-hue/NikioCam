@@ -126,7 +126,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     thermalAction = "Ochrona: nie udało się zmienić bitrate";
                 }
             }
-            updateFpsDiagnostics();
+            if (activityResumed) updateFpsDiagnostics();
             thermalHandler.postDelayed(this, 5000L);
         }
     };
@@ -165,6 +165,16 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Spinner isoSpinner;
     private Spinner exposureSpinner;
     private Spinner evSpinner;
+    private Spinner profileSpinner;
+    private Button applyProfileButton;
+    private Button diagnosticButton;
+    private long streamStartedAt;
+    private long measuredFpsAt;
+    private long lastClientUiAt;
+    private int sessionMinFps = Integer.MAX_VALUE;
+    private int sessionMaxFps;
+    private long sessionFpsSamples;
+    private long sessionFpsSum;
     private Spinner whiteBalanceSpinner;
     private Spinner zoomSpinner;
     private Switch stabilizationSwitch;
@@ -280,6 +290,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         isoSpinner = findViewById(R.id.isoSpinner);
         exposureSpinner = findViewById(R.id.exposureSpinner);
         evSpinner = findViewById(R.id.evSpinner);
+        profileSpinner = findViewById(R.id.profileSpinner);
+        applyProfileButton = findViewById(R.id.applyProfileButton);
+        diagnosticButton = findViewById(R.id.diagnosticButton);
         whiteBalanceSpinner = findViewById(R.id.whiteBalanceSpinner);
         zoomSpinner = findViewById(R.id.zoomSpinner);
         stabilizationSwitch = findViewById(R.id.stabilizationSwitch);
@@ -293,6 +306,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void setupStaticSpinners() {
         setSpinnerStrings(fpsSpinner, new String[]{"30"});
+        setSpinnerStrings(profileSpinner, new String[]{"Wydajność – 720p30 / 8 Mbps", "Zbalansowany – 1080p60 / 20 Mbps", "Jakość – 1080p60 / 30 Mbps"});
+        profileSpinner.setSelection(1);
+        applyProfileButton.setOnClickListener(v -> applyQualityProfile());
+        diagnosticButton.setOnClickListener(v -> copyDiagnostics());
         String[] bitrateLabels = new String[BITRATE_MBPS.length];
         for (int i = 0; i < BITRATE_MBPS.length; i++) {
             bitrateLabels[i] = BITRATE_MBPS[i] + " Mbps";
@@ -325,6 +342,76 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalProtectionSwitch.setEnabled(Build.VERSION.SDK_INT >= 29);
         micSwitch.setChecked(prefs.getBoolean("mic", false));
         updateExposureControls(false);
+    }
+
+    private void applyQualityProfile() {
+        if (isStreamingNow() || foregroundPending || !cameraReady || resolutionOptions.isEmpty()) {
+            status("Zatrzymaj kamerę i poczekaj na gotowość aparatu.");
+            return;
+        }
+        int profile = profileSpinner.getSelectedItemPosition();
+        int width = profile == 0 ? 1280 : 1920;
+        int height = profile == 0 ? 720 : 1080;
+        int fps = profile == 0 ? 30 : 60;
+        int bitrate = profile == 0 ? 8 : profile == 2 ? 30 : 20;
+        int index = -1;
+        for (int i = 0; i < resolutionOptions.size(); i++) {
+            ResolutionOption r = resolutionOptions.get(i);
+            if (r.width == width && r.height == height) { index = i; break; }
+        }
+        if (index < 0) {
+            status("Wybrany aparat nie udostępnia rozdzielczości profilu.");
+            return;
+        }
+        ignoreResolutionSelection = true;
+        resolutionSpinner.setSelection(index);
+        ignoreResolutionSelection = false;
+        refreshFpsOptions();
+        if (!fpsOptions.contains(fps)) fps = 30;
+        revertFpsSpinner(fps);
+        for (int i = 0; i < BITRATE_MBPS.length; i++) {
+            if (BITRATE_MBPS[i] == bitrate) { bitrateSpinner.setSelection(i); break; }
+        }
+        codecSpinner.setSelection(0);
+        fixed60Switch.setChecked(false);
+        manualExposureSwitch.setChecked(false);
+        adaptiveExposureSwitch.setChecked(false);
+        evSpinner.setSelection(2);
+        zoomSpinner.setSelection(0);
+        whiteBalanceSpinner.setSelection(0);
+        stabilizationSwitch.setChecked(false);
+        noPreviewSwitch.setChecked(profile == 0);
+        status("Profil zastosowany: " + width + "×" + height + " / " + fps + " FPS / " + bitrate + " Mbps. Uruchom ręcznie.");
+        updateFpsDiagnostics();
+    }
+
+    private void copyDiagnostics() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        try {
+            org.json.JSONObject report = new org.json.JSONObject();
+            report.put("version", BuildConfig.VERSION_NAME);
+            report.put("streaming", isStreamingNow());
+            report.put("uptime_s", isStreamingNow() && streamStartedAt > 0 ? (now - streamStartedAt) / 1000 : 0);
+            report.put("resolution", activeResolution == null ? "" : activeResolution.toString());
+            report.put("requested_fps", activeFps);
+            report.put("encoder_fps", measuredFpsAt > 0 && now - measuredFpsAt < 3000 ? measuredFps : org.json.JSONObject.NULL);
+            report.put("encoder_samples", sessionFpsSamples);
+            report.put("encoder_min", sessionFpsSamples > 0 ? sessionMinFps : org.json.JSONObject.NULL);
+            report.put("encoder_max", sessionFpsSamples > 0 ? sessionMaxFps : org.json.JSONObject.NULL);
+            report.put("encoder_mean", sessionFpsSamples > 0 ? (double) sessionFpsSum / sessionFpsSamples : org.json.JSONObject.NULL);
+            report.put("target_mbps", requestedBitrateMbps);
+            report.put("active_mbps", activeBitrateMbps);
+            report.put("thermal_level", readThermalLevel());
+            report.put("native_samsung", highSpeedSource != null && highSpeedSource.isSamsungNative60Active());
+            report.put("sensor", highSpeedSource == null ? "" : highSpeedSource.getSensorTelemetry());
+            report.put("mode", highSpeedSource == null ? "" : highSpeedSource.getModeStatus());
+            report.put("background", foregroundToken != null);
+            report.put("local_preview_requested", !noPreviewSwitch.isChecked() && foregroundToken == null);
+            ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cb == null) return;
+            cb.setPrimaryClip(ClipData.newPlainText("NikioCam diagnostics", report.toString(2)));
+            toast("Skopiowano diagnostykę JSON. Nie zawiera adresu RTSP.");
+        } catch (Exception e) { status("Nie udało się skopiować diagnostyki."); }
     }
 
     private void setControlsVisible(boolean visible) {
@@ -1489,6 +1576,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void resetFpsMeasurement() {
         measuredFps = 0;
+        measuredFpsAt = 0;
         measuredFpsAverage = 0.0;
         recentFpsSamples.clear();
     }
@@ -1629,7 +1717,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
             highSpeedStream.getStreamClient().setClientListener(this);
             highSpeedStream.getStreamClient().setLogs(false);
-            highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> onMeasuredFps(fpsValue)));
+            final RtspServerStream sessionOwner = highSpeedStream;
+            highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> {
+                if (highSpeedStream == sessionOwner) onMeasuredFps(fpsValue);
+            }));
 
             int rotation = CameraHelper.getCameraOrientation(this);
             boolean videoPrepared = highSpeedStream.prepareVideo(
@@ -1662,6 +1753,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             usingStreamBase = true;
             usingHighSpeedStream = false;
 
+            streamStartedAt = android.os.SystemClock.elapsedRealtime();
+            sessionMinFps = Integer.MAX_VALUE;
+            sessionMaxFps = 0;
+            sessionFpsSamples = sessionFpsSum = 0;
+            lastClientUiAt = 0;
             highSpeedStream.startStream();
             if (!noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
 
@@ -1710,7 +1806,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
             highSpeedStream.getStreamClient().setClientListener(this);
             highSpeedStream.getStreamClient().setLogs(false);
-            highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> onMeasuredFps(fpsValue)));
+            final RtspServerStream sessionOwner = highSpeedStream;
+            highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> {
+                if (highSpeedStream == sessionOwner) onMeasuredFps(fpsValue);
+            }));
 
             int rotation = CameraHelper.getCameraOrientation(this);
             boolean videoPrepared = highSpeedStream.prepareVideo(
@@ -1743,6 +1842,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             usingHighSpeedStream = true;
 
             // autoHandle=true keeps the preview resolution synchronized across Activity rotation.
+            streamStartedAt = android.os.SystemClock.elapsedRealtime();
+            sessionMinFps = Integer.MAX_VALUE;
+            sessionMaxFps = 0;
+            sessionFpsSamples = sessionFpsSum = 0;
+            lastClientUiAt = 0;
             highSpeedStream.startStream();
             if (!noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
             highSpeedStream.getGlInterface().forceFpsLimit(outputFps);
@@ -1785,6 +1889,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         activeFps = 0;
         preparedFps = 0;
         activeBitrateMbps = 0;
+        requestedBitrateMbps = 0;
+        streamStartedAt = 0;
         resetFpsMeasurement();
         audioWasPrepared = false;
         streamButton.setText("URUCHOM KAMERĘ");
@@ -1817,6 +1923,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private void setStreamingUi(boolean streaming) {
         // Camera, bitrate and microphone stay live. FPS is also live for a session prepared at 60.
         cameraSpinner.setEnabled(cameraReady);
+        profileSpinner.setEnabled(!streaming);
+        applyProfileButton.setEnabled(!streaming);
         resolutionSpinner.setEnabled(!streaming);
         fpsSpinner.setEnabled(!streaming || usingHighSpeedStream);
         bitrateSpinner.setEnabled(cameraReady);
@@ -2041,13 +2149,20 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private void onMeasuredFps(int fps) {
         if (!isStreamingNow()) return;
         measuredFps = fps;
+        measuredFpsAt = android.os.SystemClock.elapsedRealtime();
+        sessionMinFps = Math.min(sessionMinFps, fps);
+        sessionMaxFps = Math.max(sessionMaxFps, fps);
+        sessionFpsSamples++;
+        sessionFpsSum += fps;
         recentFpsSamples.addLast(fps);
         while (recentFpsSamples.size() > 5) recentFpsSamples.removeFirst();
         int total = 0;
         for (int sample : recentFpsSamples) total += sample;
         measuredFpsAverage = recentFpsSamples.isEmpty() ? 0.0 : (double) total / recentFpsSamples.size();
-        updateFpsDiagnostics();
-        updateLiveControlsStatus();
+        if (activityResumed) {
+            updateFpsDiagnostics();
+            updateLiveControlsStatus();
+        }
     }
 
     private void updateClientCount() {
@@ -2178,6 +2293,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     protected void onResume() {
         super.onResume();
         activityResumed = true;
+        if (isStreamingNow()) { updateFpsDiagnostics(); updateLiveControlsStatus(); updateClientCount(); }
         if (cameraReady) startPreviewSafely();
     }
 
@@ -2297,7 +2413,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     @Override
     public void onClientNewBitrate(long bitrate, ServerClient client) {
         runOnUiThread(() -> {
-            updateClientCount();
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (!activityResumed || !isStreamingNow() || now - lastClientUiAt < 1000) return;
+            lastClientUiAt = now;
             clientText.setText(String.format(
                     Locale.US,
                     "Połączeni klienci: %d • wyjście %.1f Mbps",

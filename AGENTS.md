@@ -6,3 +6,5 @@ Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
 - Read docs/CAMERA_60FPS_SAMSUNG.md and docs/NIKIOCAM_ROADMAP.md before modifying capture. The native Samsung configuration is atomic; experiments must be opt-in and reversible.
 - Update version and continuation notes for each functional release. Distinguish requested, camera, encoder, receiver and OBS FPS.
 - Camera operation requires explicit start, visible system camera indicators and a reliable stop control. No hidden recording.
+
+- User requests substantial multi-area batches rather than isolated tiny edits. Group coherent improvements across Android, receiver, diagnostics and local tests/build tools when feasible. Stop expanding unvalidated camera experiments if regression risk grows; report exact tests actually executed, never infer PASS from test source.

@@ -181,6 +181,11 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Gotowe profile transmisji" android:textColor="?android:attr/textColorPrimary" />
+            <Spinner android:id="@+id/profileSpinner" android:layout_width="match_parent" android:layout_height="48dp" />
+            <Button android:id="@+id/applyProfileButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Zastosuj profil" />
+            <Button android:id="@+id/diagnosticButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kopiuj diagnostykę JSON" />
+
             <Switch
                 android:id="@+id/fixed60Switch"
                 android:layout_width="match_parent"
