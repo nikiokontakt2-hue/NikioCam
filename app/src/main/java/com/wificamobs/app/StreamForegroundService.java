@@ -78,8 +78,9 @@ public final class StreamForegroundService extends Service {
         int immutable = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent content = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | immutable);
-        Intent stop = new Intent(this, StreamForegroundService.class).setAction(ACTION_STOP).putExtra(EXTRA_TOKEN, token);
-        PendingIntent stopAction = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_UPDATE_CURRENT | immutable);
+        Intent stop = new Intent(this, StreamForegroundService.class).setAction(ACTION_STOP)
+                .setData(android.net.Uri.parse("nikiocam://stop/" + token)).putExtra(EXTRA_TOKEN, token);
+        PendingIntent stopAction = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_CANCEL_CURRENT | immutable);
         return builder.setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle("NikioCam – aktywna kamera")
                 .setContentText("Transmisja może działać przy zablokowanym ekranie.")

@@ -1,4 +1,4 @@
-# NikioCam — v0.6.20-nikio
+# NikioCam — v0.6.21-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.20-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.21-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -82,3 +82,6 @@ ECO preview now scales long edge to at most 960 pixels before RGB upload, preser
 
 ### v0.6.20 local verification and build gate
 CongestionPolicy.java and its test compiled and ran with javac/java; decrease, recovery, floor, reset and unknown samples passed. Python preview_policy tests: 3/3 passed (dimensions, metrics, reset). All four tested file Git blob hashes matched the committed repository sources (1280107783ac32562a3ebe6b7939016bc33659bf, 425195736a1679f8c308342861403c076188735b, b1118c7c3baa07117b9af560c2a2e0b5330815cf, a01582478c3b79f02c13b39d157e8ebe11d504eb). Android local builder now runs all three pure Java policy harnesses before assembleDebug, fails on errors. Added explicit user notice when chosen 60 FPS path is unavailable and 30 FPS fallback is used. Builder not run on Windows here. No integrated capture/OBS validation yet.
+
+## v0.6.21 — Android session lifecycle hardening
+Generation-scoped RTSP and client callbacks, delayed lens/keyframe operations, invalidation before retiring stream release. Remove duplicate delayed camera reopen. Session health checks every 2s after 3s startup grace: terminal source error or stopped encoder ends session, no automatic camera restart. Stop non-background streams when Activity stops; opted-in foreground mode remains Activity-owned and must be tested on physical lock/unlock. Notification STOP PendingIntent identity bound to session token. Reset failed startup metrics, reject start during camera probe, no stale success claim from asynchronous native configuration. No changes to Samsung sensor request configuration. Android build/device tests pending.

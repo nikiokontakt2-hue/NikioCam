@@ -148,6 +148,65 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
     };
     private boolean activityResumed = false;
+    private boolean activityDestroyed;
+    private long streamGeneration;
+    private final android.os.Handler sessionHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable sessionHealthTick = new Runnable() {
+        @Override public void run() {
+            if (activityDestroyed || highSpeedStream == null || !usingStreamBase) return;
+            if (!isStreamingNow()) {
+                stopStreaming();
+                status("Transmisja zakończyła się nieoczekiwanie. Uruchom ręcznie.");
+                return;
+            }
+            if (highSpeedSource != null && !highSpeedSource.isRunning()
+                    && highSpeedSource.getLastError() != null) {
+                String reason = highSpeedSource.getLastError();
+                stopStreaming();
+                status("Błąd aparatu: " + reason);
+                return;
+            }
+            sessionHandler.postDelayed(this, 2000L);
+        }
+    };
+
+    private void sessionUi(long generation, Runnable action) {
+        runOnUiThread(() -> {
+            if (!activityDestroyed && generation == streamGeneration && highSpeedStream != null) action.run();
+        });
+    }
+
+    private ConnectChecker sessionChecker(long generation) {
+        return new ConnectChecker() {
+            @Override public void onConnectionStarted(String url) { sessionUi(generation, () -> MainActivity.this.onConnectionStarted(url)); }
+            @Override public void onConnectionSuccess() { sessionUi(generation, MainActivity.this::onConnectionSuccess); }
+            @Override public void onConnectionFailed(String reason) { sessionUi(generation, () -> MainActivity.this.onConnectionFailed(reason)); }
+            @Override public void onDisconnect() { sessionUi(generation, MainActivity.this::onDisconnect); }
+            @Override public void onAuthError() { sessionUi(generation, MainActivity.this::onAuthError); }
+            @Override public void onAuthSuccess() { sessionUi(generation, MainActivity.this::onAuthSuccess); }
+            @Override public void onNewBitrate(long bitrate) { sessionUi(generation, () -> MainActivity.this.onNewBitrate(bitrate)); }
+        };
+    }
+
+    private ClientListener sessionClientListener(long generation) {
+        return new ClientListener() {
+            @Override public void onClientConnected(ServerClient client) { sessionUi(generation, () -> MainActivity.this.onClientConnected(client)); }
+            @Override public void onClientDisconnected(ServerClient client) { sessionUi(generation, () -> MainActivity.this.onClientDisconnected(client)); }
+            @Override public void onClientNewBitrate(long bitrate, ServerClient client) {
+                sessionUi(generation, () -> MainActivity.this.onClientNewBitrate(bitrate, client));
+            }
+        };
+    }
+
+    private void scheduleKeyframe(String cameraId) {
+        final long generation = streamGeneration;
+        sessionHandler.postDelayed(() -> {
+            if (!activityDestroyed && generation == streamGeneration && cameraId.equals(selectedCameraId)
+                    && highSpeedStream != null && highSpeedStream.isStreaming()) {
+                try { highSpeedStream.requestKeyframe(); } catch (Exception ignored) { }
+            }
+        }, 450L);
+    }
     private String foregroundToken;
     private boolean foregroundPending;
     private boolean foregroundReceiverRegistered;
@@ -160,6 +219,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (foregroundToken == null || !foregroundToken.equals(token)) return;
             if (StreamForegroundService.ACTION_READY.equals(intent.getAction())) {
                 if (!foregroundPending) return;
+                foregroundHandler.removeCallbacksAndMessages(null);
                 foregroundPending = false;
                 if (!activityResumed || foregroundMicRequested != (micSwitch.isChecked() && hasAudioPermission())) {
                     stopBackgroundSupport();
@@ -173,7 +233,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             } else if (StreamForegroundService.ACTION_ENDED.equals(intent.getAction())) {
                 boolean pending = foregroundPending;
                 stopBackgroundSupport();
-                if (isStreamingNow()) stopStreaming();
+                if (isStreamingNow() || highSpeedStream != null) stopStreaming();
                 if (pending) streamButton.setEnabled(cameraReady);
                 status("Tryb ekranu wyłączonego zakończony." + (intent.hasExtra(StreamForegroundService.EXTRA_ERROR) ? " " + intent.getStringExtra(StreamForegroundService.EXTRA_ERROR) : ""));
             }
@@ -940,13 +1000,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 highSpeedStream.requestKeyframe();
                 // The new Camera2 device opens asynchronously. Ask for one more keyframe once
                 // fresh frames from the new lens have had time to reach the encoder.
-                previewView.postDelayed(() -> {
-                    try {
-                        if (usingHighSpeedStream && highSpeedStream != null && highSpeedStream.isStreaming()) {
-                            highSpeedStream.requestKeyframe();
-                        }
-                    } catch (Exception ignored) { }
-                }, 450L);
+                scheduleKeyframe(target.id);
                 updateCameraDiagnostics();
                 status("Zmieniono aparat high-speed na ID " + target.id + " bez zatrzymywania odbiornika.");
             } else if (streaming && usingStreamBase && normalStreamSource != null) {
@@ -954,14 +1008,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 selectedCameraId = target.id;
                 if (highSpeedStream != null) {
                     highSpeedStream.requestKeyframe();
-                    previewView.postDelayed(() -> {
-                        try {
-                            if (usingStreamBase && !usingHighSpeedStream
-                                    && highSpeedStream != null && highSpeedStream.isStreaming()) {
-                                highSpeedStream.requestKeyframe();
-                            }
-                        } catch (Exception ignored) { }
-                    }, 450L);
+                    scheduleKeyframe(target.id);
                 }
                 updateCameraDiagnostics();
                 status("Zmieniono aparat na ID " + target.id + " bez zatrzymywania odbiornika.");
@@ -1638,7 +1685,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startPreviewSafely() {
-        if (thermalStopped || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
+        if (activityDestroyed || thermalStopped || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
         try {
             if (selectedCameraId != null) rtspCamera.startPreview(selectedCameraId);
             else rtspCamera.startPreview();
@@ -1649,7 +1696,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startStreaming() {
-        if (!activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || foregroundPending) return;
+        if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || foregroundPending || highSpeedProbeRunning || isStreamingNow()) return;
         if (thermalStopped || (thermalProtectionSwitch.isChecked() && readThermalLevel() >= 4)) {
             if (readThermalLevel() >= 3) {
                 status("Telefon nadal za gorący. Poczekaj na schłodzenie.");
@@ -1702,7 +1749,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startStreamingInternal() {
-        if (!activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty()) return;
+        if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || highSpeedProbeRunning || isStreamingNow()) return;
 
         int resolutionIndex = Math.max(0, resolutionSpinner.getSelectedItemPosition());
         if (resolutionIndex >= resolutionOptions.size()) resolutionIndex = 0;
@@ -1755,9 +1802,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             }
 
             highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
-            highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, normalStreamSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
+            final long generation = ++streamGeneration;
+            highSpeedStream = new RtspServerStream(this, RTSP_PORT, sessionChecker(generation), normalStreamSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
-            highSpeedStream.getStreamClient().setClientListener(this);
+            highSpeedStream.getStreamClient().setClientListener(sessionClientListener(generation));
             highSpeedStream.getStreamClient().setLogs(false);
             final RtspServerStream sessionOwner = highSpeedStream;
             highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> {
@@ -1806,11 +1854,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             if (selectedCameraId != null) {
                 final String targetId = selectedCameraId;
-                previewView.postDelayed(() -> selectExactNormalStreamCamera(targetId), 320L);
-                previewView.postDelayed(() -> selectExactNormalStreamCamera(targetId), 850L);
+                sessionHandler.postDelayed(() -> selectExactNormalStreamCamera(targetId, generation), 320L);
             }
 
             setStreamingUi(true);
+            sessionHandler.removeCallbacks(sessionHealthTick);
+            sessionHandler.postDelayed(sessionHealthTick, 3000L);
             streamButton.setText("ZATRZYMAJ KAMERĘ");
             updateMinimalPreviewBadge();
             updateRtspUrl();
@@ -1822,15 +1871,19 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         } catch (Exception e) {
             cleanupHighSpeedStream();
             activeResolution = null; activeFps = 0; preparedFps = 0;
+            activeBitrateMbps = requestedBitrateMbps = networkTargetMbps = 0;
+            streamStartedAt = 0;
+            audioWasPrepared = false;
             status("Nie udało się uruchomić 30 FPS: " + safeMessage(e));
             setStreamingUi(false);
             startPreviewSafely();
         }
     }
 
-    private void selectExactNormalStreamCamera(String targetId) {
+    private void selectExactNormalStreamCamera(String targetId, long generation) {
         try {
-            if (!usingStreamBase || usingHighSpeedStream || normalStreamSource == null) return;
+            if (activityDestroyed || generation != streamGeneration || !targetId.equals(selectedCameraId)
+                    || !usingStreamBase || usingHighSpeedStream || normalStreamSource == null || !isStreamingNow()) return;
             normalStreamSource.openCameraId(targetId);
             if (highSpeedStream != null && highSpeedStream.isStreaming()) highSpeedStream.requestKeyframe();
         } catch (Exception ignored) { }
@@ -1845,9 +1898,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             long exposureNs = manualExposureSwitch.isChecked() ? EXPOSURE_NS[Math.max(0, exposureSpinner.getSelectedItemPosition())] : 0L;
             highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2, adaptiveExposureSwitch.isChecked(), WB_MODES[Math.max(0, whiteBalanceSpinner.getSelectedItemPosition())], ZOOM_VALUES[Math.max(0, zoomSpinner.getSelectedItemPosition())], stabilizationSwitch.isChecked(), FOCUS_DIOPTERS[Math.max(0, focusDistanceSpinner.getSelectedItemPosition())]);
             highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
-            highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
+            final long generation = ++streamGeneration;
+            highSpeedStream = new RtspServerStream(this, RTSP_PORT, sessionChecker(generation), highSpeedSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
-            highSpeedStream.getStreamClient().setClientListener(this);
+            highSpeedStream.getStreamClient().setClientListener(sessionClientListener(generation));
             highSpeedStream.getStreamClient().setLogs(false);
             final RtspServerStream sessionOwner = highSpeedStream;
             highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> {
@@ -1896,6 +1950,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             highSpeedStream.getGlInterface().forceFpsLimit(outputFps);
 
             setStreamingUi(true);
+            sessionHandler.removeCallbacks(sessionHealthTick);
+            sessionHandler.postDelayed(sessionHealthTick, 3000L);
             streamButton.setText("ZATRZYMAJ KAMERĘ");
             updateMinimalPreviewBadge();
             updateRtspUrl();
@@ -1904,17 +1960,20 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             updateFpsDiagnostics();
             updateLiveControlsStatus();
             status(outputFps + " FPS: uruchamianie aparatu.");
-            previewView.postDelayed(() -> {
-                if (highSpeedSource == null || !isStreamingNow()) return;
+            sessionHandler.postDelayed(() -> {
+                if (generation != streamGeneration || highSpeedSource == null || !isStreamingNow()) return;
                 if (highSpeedSource.isSamsungNative60Active()) {
-                    status("✅ Natywny tryb Samsung 60 FPS aktywny.");
+                    status("Natywny tryb Samsung aktywny. Sprawdź zmierzony FPS.");
                 } else {
-                    status("60 FPS aktywne w zastępczym trybie Camera2 high-speed.");
+                    status("Tryb Samsung jeszcze niepotwierdzony; sprawdź diagnostykę.");
                 }
             }, 1200L);
         } catch (Exception e) {
             cleanupHighSpeedStream();
             activeResolution = null; activeFps = 0; preparedFps = 0;
+            activeBitrateMbps = requestedBitrateMbps = networkTargetMbps = 0;
+            streamStartedAt = 0;
+            audioWasPrepared = false;
             status("Nie udało się uruchomić " + outputFps + " FPS High-Speed: " + safeMessage(e));
             setStreamingUi(false);
             startPreviewSafely();
@@ -1954,10 +2013,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalPolicy = null;
         congestionPolicy = null;
         thermalAction = "";
-        try { if (highSpeedStream != null && highSpeedStream.isOnPreview()) highSpeedStream.stopPreview(); } catch (Exception ignored) { }
-        try { if (highSpeedStream != null && highSpeedStream.isStreaming()) highSpeedStream.stopStream(); } catch (Exception ignored) { }
-        try { if (highSpeedStream != null) highSpeedStream.release(); } catch (Exception ignored) { }
+        ++streamGeneration;
+        sessionHandler.removeCallbacksAndMessages(null);
+        RtspServerStream retiring = highSpeedStream;
         highSpeedStream = null;
+        try { if (retiring != null) retiring.getStreamClient().setClientListener(null); } catch (Exception ignored) { }
+        try { if (retiring != null && retiring.isOnPreview()) retiring.stopPreview(); } catch (Exception ignored) { }
+        try { if (retiring != null && retiring.isStreaming()) retiring.stopStream(); } catch (Exception ignored) { }
+        try { if (retiring != null) retiring.release(); } catch (Exception ignored) { }
         highSpeedSource = null;
         normalStreamSource = null;
         highSpeedMicSource = null;
@@ -2221,7 +2284,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void status(String message) {
-        runOnUiThread(() -> statusText.setText(message));
+        runOnUiThread(() -> { if (!activityDestroyed) statusText.setText(message); });
     }
 
     private void toast(String message) {
@@ -2359,6 +2422,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             stopBackgroundSupport();
             streamButton.setEnabled(cameraReady);
         }
+        if (foregroundToken == null && (isStreamingNow() || highSpeedStream != null)) stopStreaming();
         if (!isStreamingNow() && rtspCamera != null) {
             try { if (rtspCamera.isOnPreview()) rtspCamera.stopPreview(); } catch (Exception ignored) { }
         }
@@ -2367,6 +2431,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     @Override
     protected void onDestroy() {
+        activityDestroyed = true;
+        activityResumed = false;
         if (highSpeedProbe != null) {
             try { highSpeedProbe.stop(); } catch (Exception ignored) { }
             highSpeedProbe = null;
@@ -2412,6 +2478,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             activeFps = 0;
             preparedFps = 0;
             activeBitrateMbps = 0;
+            requestedBitrateMbps = networkTargetMbps = 0;
+            streamStartedAt = 0;
             resetFpsMeasurement();
             audioWasPrepared = false;
             streamButton.setText("URUCHOM KAMERĘ");
