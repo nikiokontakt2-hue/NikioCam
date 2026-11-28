@@ -39,6 +39,8 @@ from runtime_policy import RetryBackoff, save_json_atomic
 from preview_policy import preview_size, DecodeWindow
 from render_policy import update_interval, saved_bool, saved_threads, saved_url, gpu_retry_on_cpu
 from instance_guard import InstanceGuard
+from virtual_camera import VirtualCameraBridge
+from virtual_policy import MODES, PROFILES
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -532,6 +534,10 @@ class UnifiedReceiverWindow:
         self.hardware_decode = saved_bool(self.settings, "hardware_decode", False)
         self.latency_recovery_enabled = saved_bool(self.settings, "latency_recovery", False)
         self.decoder_threads = saved_threads(self.settings)
+        mode = self.settings.get("video_output", "bridge")
+        self.video_output = mode if mode in MODES else "bridge"
+        profile = self.settings.get("virtual_profile", 0)
+        self.virtual_profile = profile if type(profile) is int and 0 <= profile < len(PROFILES) else 0
 
         self.window = pyglet.window.Window(
             width=1280,
@@ -556,12 +562,12 @@ class UnifiedReceiverWindow:
             self._app_icons = []
         # A janela acompanha a orientação do vídeo. Um mínimo quadrado/baixo evita
         # que a restrição antiga 720x405 impeça o formato 9:16 no modo retrato.
-        self.window.set_minimum_size(520, 390)
+        self.window.set_minimum_size(520, 445)
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events: queue.Queue = queue.Queue(maxsize=100)
         self.audio_monitor = AudioMonitor()
         self.obs_audio_bridge = ObsAudioBridge(port=DEFAULT_PORT)
-        self.obs_video_bridge = ObsVideoBridge(enabled=True)
+        self.obs_video_bridge = self._new_video_output()
         self.obs_audio_bridge.set_enabled(saved_bool(self.settings, "obs_audio", True))
         self.audio_monitor.set_enabled(saved_bool(self.settings, "pc_monitor", False))
         self.audio_router = AudioPcmRouter(self.audio_monitor, self.obs_audio_bridge)
@@ -633,12 +639,37 @@ class UnifiedReceiverWindow:
                         "hardware_decode": self.hardware_decode,
                         "latency_recovery": self.latency_recovery_enabled,
                         "decoder_threads": self.decoder_threads,
+                        "video_output": self.video_output,
+                        "virtual_profile": self.virtual_profile,
                         "url": self.url_text,
                         "obs_audio": self.obs_audio_bridge.enabled if hasattr(self, "obs_audio_bridge") else True,
                         "pc_monitor": self.audio_monitor.enabled if hasattr(self, "audio_monitor") else False,
                     })
         except Exception:
             pass
+
+    def _new_video_output(self):
+        if self.video_output == "bridge":
+            bridge = ObsVideoBridge(enabled=False)
+            bridge.enabled = True
+            return bridge
+        return VirtualCameraBridge(self.video_output, PROFILES[self.virtual_profile])
+
+    def _change_video_output(self, profile_only=False):
+        if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
+            self.status_text = "Rozłącz odbiornik przed zmianą wyjścia obrazu."
+            return
+        if not self.obs_video_bridge.close(wait=0.1):
+            self.status_text = "Poprzednie wyjście jeszcze się zamyka. Ponów."
+            return
+        if profile_only:
+            self.virtual_profile = (self.virtual_profile + 1) % len(PROFILES)
+        else:
+            self.video_output = MODES[(MODES.index(self.video_output) + 1) % len(MODES)]
+        self.obs_video_bridge = self._new_video_output()
+        self.status_text = "Wyjście obrazu zmienione. Połącz telefon."
+        self._save_settings()
+        self._ui_dirty = True
 
     @property
     def palette(self) -> dict:
@@ -1172,7 +1203,7 @@ class UnifiedReceiverWindow:
     def _build_controls_cache(self) -> None:
         p = self.palette
         panel_w = min(560, max(496, self.window.width - 24))
-        panel_h = 364
+        panel_h = 416
         x = 12
         top = self.window.height - 12
         y = top - panel_h
@@ -1213,16 +1244,21 @@ class UnifiedReceiverWindow:
                          "Antylag: WŁ." if self.latency_recovery_enabled else "Antylag: WYŁ.", active=self.latency_recovery_enabled)
         self._add_button("eco", x + 386, top - 219, 100, 30,
                          "ECO 30" if self.eco_preview else "ECO: WYŁ.", active=self.eco_preview)
-        self._add_label("status", "", x + 16, top - 241, 9, emphasis=True)
-        self._add_label("metrics", "", x + 16, top - 262, 8, color=p["muted"])
-        self._add_label("obs_metrics", "", x + 16, top - 282, 8, color=p["muted"])
+        output = {"bridge": "Mostek OBS", "obs": "Kamera OBS", "unitycapture": "Kamera Unity"}[self.video_output]
+        w, h, fps = PROFILES[self.virtual_profile]
+        self._add_button("video_output", x + 16, top - 255, 230, 30, "Wyjście: " + output)
+        self._add_button("virtual_profile", x + 256, top - 255, 230, 30, f"Kamera: {w}×{h}/{fps}")
+        self._add_label("status", "", x + 16, top - 281, 9, emphasis=True)
+        self._add_label("metrics", "", x + 16, top - 302, 8, color=p["muted"])
+        self._add_label("obs_metrics", "", x + 16, top - 322, 8, color=p["muted"])
         self._add_label(
             "help",
             "ECO: podgląd do 960 px / 30 FPS. F8: diagnostyka.",
-            x + 16, top - 348, 8, color=p["muted"]
+            x + 16, top - 400, 8, color=p["muted"]
         )
-        self._add_label("delay", "", x + 16, top - 302, 8, color=p["muted"])
-        self._add_label("performance", "", x + 16, top - 325, 8, color=p["muted"])
+        self._add_label("delay", "", x + 16, top - 342, 8, color=p["muted"])
+        self._add_label("performance", "", x + 16, top - 365, 8, color=p["muted"])
+        self._add_label("camera_status", "", x + 16, top - 383, 8, color=p["muted"])
 
     def _build_compact_cache(self) -> None:
         p = self.palette
@@ -1273,10 +1309,14 @@ class UnifiedReceiverWindow:
         bridge = self.obs_audio_bridge.stats
         video = self.obs_video_bridge.snapshot_stats()
         obs_metrics = (
-            f"Audio OBS {obs_state} · UDP {self.obs_audio_bridge.endpoint} · "
-            f"obraz {video.last_width or '-'}×{video.last_height or '-'} {video.publish_fps:.1f} FPS · "
-            f"shm {self.obs_video_bridge.endpoint} · straty A/V {bridge.drops}/{video.frames_dropped}"
+            f"Audio OBS {obs_state} | obraz {video.last_width or '-'}×{video.last_height or '-'} "
+            f"{video.publish_fps:.1f} FPS | pominięte A/V {bridge.drops}/{video.frames_dropped}"
         )
+        if self.ui_labels.get("camera_status") is not None:
+            info = self.obs_video_bridge.endpoint
+            if video.last_error:
+                info = "Błąd wyjścia: " + video.last_error
+            self.ui_labels["camera_status"].text = info[:100]
         if self.ui_labels.get("obs_metrics") is not None:
             self.ui_labels["obs_metrics"].text = obs_metrics[:115]
 
@@ -1326,6 +1366,10 @@ class UnifiedReceiverWindow:
                 self._last_preview_at = 0.0
                 self._save_settings()
                 self._ui_dirty = True
+            elif name == "video_output":
+                self._change_video_output()
+            elif name == "virtual_profile":
+                self._change_video_output(profile_only=True)
             elif name == "decoder":
                 self.decoder_threads = {1: 2, 2: 4, 4: 1}[self.decoder_threads]
                 self.status_text = "Zmieniono liczbę wątków. Rozłącz i połącz ponownie."
@@ -1403,7 +1447,8 @@ class UnifiedReceiverWindow:
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         report = {
             "schema": 1,
-            "version": "0.6.26",
+            "version": "0.6.27",
+            "video_output": {"mode": self.video_output, "profile": list(PROFILES[self.virtual_profile])},
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
@@ -1482,6 +1527,8 @@ class UnifiedReceiverWindow:
         self._fps_started = time.perf_counter()
         self.last_stats = RuntimeStats()
         self.audio_router.reset()
+        if self.obs_video_bridge._closed:
+            self.obs_video_bridge = self._new_video_output()
         self.obs_video_bridge.reset()
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         self.worker.start()
@@ -1536,6 +1583,10 @@ def _self_test() -> int:
             return 3
         if not callable(getattr(pyglet.window.Window, "draw", None)):
             return 4
+        import pyvirtualcam
+        import numpy
+        if not hasattr(pyvirtualcam.PixelFormat, "I420"):
+            return 6
         return 0
     except Exception:
         return 5

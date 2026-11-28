@@ -55,6 +55,7 @@ $pyInstallerArgs = @(
     "--add-data", "$windowIcon64;assets",
     "--collect-all", "av",
     "--collect-all", "pyglet",
+    "--collect-all", "pyvirtualcam",
     "receiver.py"
 )
 

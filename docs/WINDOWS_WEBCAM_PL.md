@@ -1,0 +1,10 @@
+# Wirtualna kamera Windows
+1. Zainstaluj standardowy OBS Studio z komponentem Virtual Camera. Jeśli urządzenia brakuje, użyj oficjalnej instrukcji: https://obsproject.com/kb/virtual-camera-troubleshooting
+2. Zamknij inne nadajniki używające OBS Virtual Camera (w tym przycisk Uruchom kamerę wirtualną OBS).
+3. W NikioCam, przed połączeniem wybierz Wyjście: Kamera OBS i profil 1920×1080/60.
+4. Uruchom kamerę w telefonie, następnie Połącz USB.
+5. W OBS dodaj Urządzenie do przechwytywania wideo → OBS Virtual Camera. W innych programach wybierz tę samą kamerę, jeśli aplikacja obsługuje DirectShow lub dany sterownik.
+6. Jeśli chcesz jednocześnie używać wyjścia OBS Virtual Camera do innej aplikacji, użyj Mostka OBS albo osobnego sterownika Unity Capture (https://github.com/schellingb/UnityCapture), wybierając Kamera Unity. Nie instalujemy sterowników automatycznie.
+7. Kamera przesyła obraz, nie tworzy mikrofonu Windows. Dotychczasowy mostek audio jest oddzielny.
+8. Po rozłączeniu nadajnik zwalnia urządzenie. Odbiornik pokazuje rzeczywiste wysłane FPS, nie gwarantuje 60 FPS przy 30 FPS z telefonu.
+9. Wersja testowa: zweryfikuj OBS, inne aplikacje, reconnect, portret, obciążenie i brak sterownika. Nazwa urządzenia nadal należy do sterownika; to nie jest własny podpisany sterownik NikioCam.
