@@ -1,4 +1,4 @@
-# NikioCam — lokalna weryfikacja v0.6.26
+# NikioCam — lokalna weryfikacja v0.6.31
 
 Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Nie używać GitHub Actions.
 
@@ -38,3 +38,8 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Sprawdź zminimalizowane okno, przywrócenie i ECO; upewnij się, że podgląd działa po powrocie. Porównaj CPU/RAM z wcześniejszym wydaniem.
 
 - Po STOP odczekaj ponad 3 s: OBS nie powinien ponownie pokazać starego obrazu. Następne połączenie powinno wznowić obraz bez ponownej instalacji wtyczki.
+
+## Pulpit Windows
+- Sprawdź oba motywy, wszystkie zakładki, rozmiar minimalny, ukrycie panelu, skróty F1/F2/F3/F4/F8/F9 i wklejanie adresu.
+- Sprawdź czy podgląd nie zasłania obrazu; obróć telefon i sprawdź, czy okno nie zmienia nieoczekiwanie rozmiaru.
+- Wypróbuj trzy wyjścia po rozłączeniu, profile pionowe i poziome; sprawdź komunikat o brakującym lub zajętym sterowniku.

@@ -11,3 +11,6 @@
 
 ## Aktualizacja samego Windows
 Zamknij odbiornik, pobierz aktualizację (`git pull`) i uruchom `Aktualizuj-i-zbuduj-Windows.bat`. Nie trzeba ponownie budować APK dla zmian 0.6.27–28. F9 pokazuje pomoc w aplikacji, F8 zapisuje diagnostykę.
+
+## Nowy pulpit 0.6.31
+Zakładka Połączenie: bezpośrednie przyciski trzech wyjść, profil kamery, adres i USB. Ustawienia: dekoder, dźwięk, ECO. Diagnostyka: FPS wejścia/wyjścia/podglądu, raport, folder. F1 panel, F2 start/stop, F3 USB, F4 tryb podglądu, F8 raport, F9 pomoc. Profile kamery mają również rozdzielczości pionowe 1080×1920 i 720×1280. Sterownik musi akceptować wybraną rozdzielczość.

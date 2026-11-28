@@ -32,6 +32,8 @@ New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
 & $pythonExe -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
+& $pythonExe -m compileall -q receiver.py receiver_core.py video_bridge.py audio_bridge.py virtual_camera.py virtual_policy.py ui_policy.py messages_pl.py usb_transport.py hardware_decode.py runtime_policy.py render_policy.py preview_policy.py stream_health.py instance_guard.py tests
+if ($LASTEXITCODE -ne 0) { throw "Kod Python zawiera blad skladni." }
 & $pythonExe -m unittest discover -s tests -v
 if ($LASTEXITCODE -ne 0) { throw "Testy odbiornika nie przeszly." }
 & $pythonExe -m pip install --upgrade pyinstaller
@@ -73,7 +75,18 @@ if (-not $Probe.WaitForExit(30000)) {
     Stop-Process -Id $Probe.Id -Force -ErrorAction SilentlyContinue
     throw "Test EXE przekroczyl limit czasu. Poprzedni EXE pozostaje."
 }
-if ($Probe.ExitCode -ne 0) { throw "Test EXE nieudany: $($Probe.ExitCode). Poprzedni EXE pozostaje." }
+if ($Probe.ExitCode -ne 0) {
+    $Reason = switch ($Probe.ExitCode) {
+        2 { "Brak zaleznosci" }
+        3 { "Konwersja obrazu" }
+        4 { "Brak API Pyglet" }
+        5 { "Blad importu lub konwersji" }
+        6 { "Brak formatu I420 kamery" }
+        7 { "Blad interfejsu graficznego" }
+        default { "Nieznany blad" }
+    }
+    throw "Test EXE nieudany: $Reason (kod $($Probe.ExitCode)). Poprzedni EXE pozostaje."
+}
 
 $Current = Join-Path $Dist "CamDroid"
 $Previous = Join-Path $Dist "CamDroid.previous"

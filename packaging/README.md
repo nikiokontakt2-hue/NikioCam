@@ -1,8 +1,8 @@
-# NikioCam — lokalne wydanie testowe v0.6.26
+# NikioCam — lokalne wydanie testowe v0.6.31
 
-**Główna ścieżka dla użytkownika:** z katalogu repozytorium uruchom `Aktualizuj-i-zbuduj-wszystko.bat`. Nie używamy GitHub Actions.
+**Aktualizacja Windows:** z katalogu repozytorium uruchom `Aktualizuj-i-zbuduj-Windows.bat`. Dla obu aplikacji użyj `Aktualizuj-i-zbuduj-wszystko.bat`. Nie używamy GitHub Actions.
 
-- Android: `release/NikioCam-Android-v0.6.26-nikio-debug.apk`.
+- Android: `release/NikioCam-Android-v0.6.31-nikio-debug.apk`.
 - Windows: `windows/receiver/dist/CamDroid/CamDroid.exe` (cały katalog wymagany).
 - Log budowania i manifest SHA256: `release/build-*.log`, `release/build-*.json`.
 - Poprzedni odbiornik po udanej podmianie: `windows/receiver/dist/CamDroid.previous`.

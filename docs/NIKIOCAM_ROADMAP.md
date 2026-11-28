@@ -118,3 +118,6 @@ Three-tab Polish sidebar (connection, settings, diagnostics), separate unobscure
 
 ## v0.6.30 — Polish troubleshooting and portrait webcams
 Polish known USB/RTSP/driver error categories, avoid raw driver messages and serials, Polish Windows setup/build scripts and resource locale, validation of invalid URL/ports, extra portrait profiles 1080×1920/720×1280 30/60. Avoid needless reformat on already-matching I420. Separate UI background layer, stale codec/size clearing and guard STOP/START race. Added tests for error translation, UI layout and URL variants. Windows/driver tests still required.
+
+## v0.6.31 — desktop usability and graphical release gate
+Direct output buttons (native bridge, OBS camera, Unity), explicit paste validated RTSP address, common disconnect on other tabs, keyboard F2 start/stop, F3 USB, F4 preview preset, two preview presets. Windows packaging first compiles Python sources, runs tests, and then exercises actual bundled GUI in a hidden window with all three tabs, both themes and collapsed view, without camera, audio or settings writes. No native device test claimed. Verified 13/13 isolated tests in Linux: UI policy (5), virtual policy (4), mocked USB (4); seven exact committed Git blob hashes matched. No full graphical test here (Pyglet/PyAV/Windows unavailable). Windows-only builder remains preferred for this release.

@@ -13,6 +13,6 @@ echo OK: windows\receiver\dist\CamDroid\CamDroid.exe
 pause
 exit /b 0
 :fail
-echo Build failed. Copy the error. Previous EXE is preserved on failed tests.
+echo Blad budowania. Skopiuj komunikat. Poprzednie EXE pozostaje przy bledzie testu.
 pause
 exit /b 1

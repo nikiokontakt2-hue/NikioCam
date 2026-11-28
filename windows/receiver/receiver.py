@@ -48,7 +48,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.30"
+APP_VERSION = "0.6.31"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -517,13 +517,14 @@ class UnifiedReceiverWindow:
         },
     }
 
-    def __init__(self) -> None:
+    def __init__(self, *, self_test=False) -> None:
         if pyglet is None:
             raise RuntimeError("Brak pyglet. Uruchom skrypt instalacyjny.")
         if av is None:
             raise RuntimeError("Brak PyAV. Uruchom skrypt instalacyjny.")
 
-        self.settings = self._load_settings()
+        self.self_test = self_test
+        self.settings = {} if self_test else self._load_settings()
         self.theme_name = self.settings.get("theme", "dark")
         if not isinstance(self.theme_name, str) or self.theme_name not in self.PALETTES:
             self.theme_name = "dark"
@@ -547,6 +548,7 @@ class UnifiedReceiverWindow:
             height=720,
             caption=APP_TITLE,
             resizable=True,
+            visible=not self_test,
             vsync=False,
         )
 
@@ -571,7 +573,7 @@ class UnifiedReceiverWindow:
         self.audio_monitor = AudioMonitor()
         self.obs_audio_bridge = ObsAudioBridge(port=DEFAULT_PORT)
         self.obs_video_bridge = self._new_video_output()
-        self.obs_audio_bridge.set_enabled(saved_bool(self.settings, "obs_audio", True))
+        self.obs_audio_bridge.set_enabled(not self_test and saved_bool(self.settings, "obs_audio", True))
         self.audio_monitor.set_enabled(saved_bool(self.settings, "pc_monitor", False))
         self.audio_router = AudioPcmRouter(self.audio_monitor, self.obs_audio_bridge)
         self.worker: Optional[ReceiverWorker] = None
@@ -616,7 +618,8 @@ class UnifiedReceiverWindow:
 
         self.window.push_handlers(self)
         self._update_interval = 0.1
-        pyglet.clock.schedule_interval(self.update, self._update_interval)
+        if not self_test:
+            pyglet.clock.schedule_interval(self.update, self._update_interval)
 
     def _load_settings(self) -> dict:
         for path in (SETTINGS_PATH, LEGACY_SETTINGS_PATH):
@@ -635,6 +638,8 @@ class UnifiedReceiverWindow:
         return {}
 
     def _save_settings(self) -> None:
+        if self.self_test:
+            return
         try:
             save_json_atomic(SETTINGS_PATH, {
                         "theme": self.theme_name,
@@ -660,7 +665,9 @@ class UnifiedReceiverWindow:
             return bridge
         return VirtualCameraBridge(self.video_output, PROFILES[self.virtual_profile])
 
-    def _change_video_output(self, profile_only=False):
+    def _change_video_output(self, profile_only=False, mode=None):
+        if mode is not None and (mode not in MODES or mode == self.video_output):
+            return
         if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
             self.status_text = "Rozłącz odbiornik przed zmianą wyjścia obrazu."
             return
@@ -673,7 +680,7 @@ class UnifiedReceiverWindow:
         if profile_only:
             self.virtual_profile = (self.virtual_profile + 1) % len(PROFILES)
         else:
-            self.video_output = MODES[(MODES.index(self.video_output) + 1) % len(MODES)]
+            self.video_output = mode if mode is not None else MODES[(MODES.index(self.video_output) + 1) % len(MODES)]
         self.obs_video_bridge = self._new_video_output()
         self.status_text = "Wyjście obrazu zmienione. Połącz telefon."
         self._save_settings()
@@ -1225,12 +1232,15 @@ class UnifiedReceiverWindow:
         for i, (tab, label) in enumerate(zip(TABS, ("Połączenie", "Ustawienia", "Diagnostyka"))):
             self._add_button("tab_" + tab, x + i * 132, top - 110, 124, 32, label, active=self.active_tab == tab)
         self._add_label("state", "", x, top - 132, 11, emphasis=True)
+        if self.active_tab != "connection" and self.worker and self.worker.is_alive():
+            self._add_button("connect", x + 282, top - 143, 106, 24, "Rozłącz", danger=True)
         self._add_label("status", "", x, top - 153, 9, color=p["muted"])
         self._add_rect("line", x, top - 169, w, 1, p["border"])
         connected = bool(self.worker and self.worker.is_alive())
         on = lambda value: "WŁ." if value else "WYŁ."
         if self.active_tab == "connection":
             self._add_label("address_label", "Adres telefonu (RTSP)", x, top - 189, 10)
+            self._add_button("paste_address", x + 284, top - 197, 104, 24, "Wklej adres")
             self._add_rect("url_field", x, top - 232, w, 34, p["field"])
             self.hitboxes["url"] = (x, top - 232, w, 34)
             self._add_label("url", "", x + 9, top - 215, 10)
@@ -1238,8 +1248,8 @@ class UnifiedReceiverWindow:
                 "Rozłącz" if connected else "Połącz", accent=not connected, danger=connected)
             self._add_button("usb", x + 198, top - 275, 190, 35, "Połącz przez USB")
             self._add_label("output_label", "WYJŚCIE OBRAZU", x, top - 298, 9, color=p["muted"], emphasis=True)
-            output = {"bridge": "Mostek OBS", "obs": "OBS Virtual Camera", "unitycapture": "Unity Capture"}[self.video_output]
-            self._add_button("video_output", x, top - 340, w, 34, output + "  ›", active=self.video_output != "bridge")
+            for i, (mode, title) in enumerate(zip(MODES, ("Mostek OBS", "Kamera OBS", "Unity Capture"))):
+                self._add_button("output_" + mode, x + 132 * i, top - 340, 124, 34, title, active=self.video_output == mode)
             pw, ph, fps = PROFILES[self.virtual_profile]
             self._add_button("virtual_profile", x, top - 382, w, 34,
                 f"{pw} × {ph} / {fps} FPS  ›" if self.video_output != "bridge" else "Profil kamery (tylko kamera Windows)")
@@ -1261,7 +1271,8 @@ class UnifiedReceiverWindow:
             self._add_label("performance_heading", "WYDAJNOŚĆ PODGLĄDU", x, top - 416, 9, emphasis=True, color=p["muted"])
             self._add_button("preview", x, top - 458, 190, 34, "Podgląd: " + on(self.preview_enabled), active=self.preview_enabled)
             self._add_button("eco", x + 198, top - 458, 190, 34, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
-            self._add_label("eco_help", "Tryb oszczędny: podgląd do 960 px / 30 FPS.", x, top - 480, 9, color=p["muted"])
+            self._add_button("preset_eco", x, top - 500, 190, 30, "Małe obciążenie")
+            self._add_button("preset_quality", x + 198, top - 500, 190, 30, "Pełny podgląd")
         else:
             for i, (name, label) in enumerate((("input_fps", "DEKODER"), ("output_fps", "WYJŚCIE"), ("preview_fps", "PODGLĄD"))):
                 bx = x + i * 132
@@ -1273,7 +1284,7 @@ class UnifiedReceiverWindow:
             self._add_button("export", x, top - 422, w, 34, "Zapisz diagnostykę (F8)", accent=True)
             self._add_button("folder", x, top - 464, 190, 34, "Otwórz folder")
             self._add_button("help", x + 198, top - 464, 190, 34, "Pomoc (F9)")
-        self._add_label("footer", "F1 – panel   •   F8 – raport   •   F9 – pomoc", x, 18, 9, color=p["muted"])
+        self._add_label("footer", "F1 panel  •  F2 start/stop  •  F3 USB  •  F8 raport", x, 18, 9, color=p["muted"])
         if not self.preview_enabled or self.texture is None:
             left, _, pw, ph = preview_bounds(self.window.width, self.window.height, True)
             self._add_label("empty_title", "Podgląd wyłączony" if not self.preview_enabled else "Oczekiwanie na obraz", left + pw // 2, ph // 2 + 12, 16, color=(190, 201, 217, 255), anchor_x="center")
@@ -1391,8 +1402,12 @@ class UnifiedReceiverWindow:
                 self._last_preview_at = 0.0
                 self._save_settings()
                 self._ui_dirty = True
-            elif name == "video_output":
-                self._change_video_output()
+            elif name.startswith("output_"):
+                self._change_video_output(mode=name[7:])
+            elif name == "paste_address":
+                self.paste_address()
+            elif name in ("preset_eco", "preset_quality"):
+                self.apply_preview_preset(name == "preset_eco")
             elif name == "virtual_profile":
                 self._change_video_output(profile_only=True)
             elif name == "decoder":
@@ -1411,13 +1426,7 @@ class UnifiedReceiverWindow:
                 self._save_settings()
                 self._ui_dirty = True
             elif name == "usb":
-                if self.worker and self.worker.is_alive():
-                    self.status_text = "Najpierw rozłącz bieżące połączenie."
-                else:
-                    self.url_text = USB_URL
-                    self.auto_usb = True
-                    self.start_receiver()
-                self._ui_dirty = True
+                self.connect_usb()
             elif name == "url":
                 if not self.editing_url:
                     self.address_before_edit = self.url_text
@@ -1443,6 +1452,17 @@ class UnifiedReceiverWindow:
         if self.closing:
             return
         if not self.editing_url or key is None:
+            if key is not None and symbol == key.F2:
+                self.toggle_receiver()
+                self._ui_dirty = True
+                self.window.invalid = True
+                return
+            if key is not None and symbol == key.F3:
+                self.connect_usb()
+                return
+            if key is not None and symbol == key.F4:
+                self.apply_preview_preset(not self.eco_preview)
+                return
             if key is not None and symbol == key.F8:
                 self.export_diagnostics()
                 return
@@ -1473,6 +1493,44 @@ class UnifiedReceiverWindow:
         elif symbol == key.A and (modifiers & key.MOD_CTRL):
             self.url_text = ""
         self._last_ui_refresh = 0.0
+        self.window.invalid = True
+
+    def connect_usb(self):
+        if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
+            self.status_text = "Najpierw rozłącz bieżące połączenie."
+        else:
+            self.url_text = USB_URL
+            self.auto_usb = True
+            self.start_receiver()
+        self._ui_dirty = True
+        self.window.invalid = True
+
+    def paste_address(self):
+        try:
+            value = clean_address(self.window.get_clipboard_text().strip())
+            if not value:
+                return
+            ReceiverConfig(value).validate()
+            if self.worker and self.worker.is_alive():
+                self.status_text = "Rozłącz odbiornik przed zmianą adresu."
+                return
+            self.url_text = value
+            self.auto_usb = value == USB_URL
+            self.editing_url = False
+            self._save_settings()
+            self.status_text = "Adres wklejony. Naciśnij Połącz."
+        except Exception:
+            self.status_text = "Schowek nie zawiera poprawnego adresu RTSP."
+        self.window.invalid = True
+
+    def apply_preview_preset(self, eco):
+        self.preview_enabled = True
+        self.eco_preview = eco
+        self.slot.set_enabled(not self.window_hidden and not self.stopping_worker and not self.closing)
+        self._last_preview_at = 0.0
+        self.status_text = "Oszczędny podgląd: 960 px / 30 FPS." if eco else "Pełny podgląd."
+        self._save_settings()
+        self._ui_dirty = True
         self.window.invalid = True
 
     def show_camera_help(self):
@@ -1644,6 +1702,34 @@ def _self_test() -> int:
         import numpy
         if not hasattr(pyvirtualcam.PixelFormat, "I420"):
             return 6
+        # Verify the actual bundled GUI on Windows: no stream, no real webcam,
+        # no settings writes, no audio output. Draw all tabs and both themes.
+        if sys.platform == "win32":
+            receiver = None
+            try:
+                receiver = UnifiedReceiverWindow(self_test=True)
+                receiver.window.switch_to()
+                for theme in ("dark", "light"):
+                    receiver.theme_name = theme
+                    for tab in TABS:
+                        receiver.active_tab = tab
+                        receiver._ui_dirty = True
+                        receiver.on_draw()
+                        if not receiver.hitboxes or "tab_" + tab not in receiver.hitboxes:
+                            return 7
+                receiver.controls_visible = False
+                receiver._ui_dirty = True
+                receiver.on_draw()
+                if "show" not in receiver.hitboxes:
+                    return 7
+            except Exception:
+                return 7
+            finally:
+                if receiver is not None:
+                    receiver.obs_video_bridge.close()
+                    receiver.audio_monitor.stop()
+                    receiver.obs_audio_bridge.close()
+                    receiver.window.close()
         return 0
     except Exception:
         return 5
