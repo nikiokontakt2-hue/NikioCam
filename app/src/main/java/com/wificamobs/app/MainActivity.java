@@ -68,7 +68,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private static final int REQUEST_PERMISSIONS = 1001;
     private static final int RTSP_PORT = 8554;
     private static final int[] BITRATE_MBPS = {2, 4, 6, 8, 12, 16, 20, 25, 30, 40, 50, 60};
-    private static final int DEFAULT_BITRATE_INDEX = 5;
+    private static final int DEFAULT_BITRATE_INDEX = 6;
 
     private OpenGlView previewView;
     private FrameLayout rootLayout;
@@ -91,6 +91,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Spinner bitrateSpinner;
     private Switch micSwitch;
     private Switch dimScreenSwitch;
+    private Switch fixed60Switch;
     private Spinner micDeviceSpinner;
     private TextView micDeviceStatusText;
     private Button streamButton;
@@ -184,6 +185,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         bitrateSpinner = findViewById(R.id.bitrateSpinner);
         micSwitch = findViewById(R.id.micSwitch);
         dimScreenSwitch = findViewById(R.id.dimScreenSwitch);
+        fixed60Switch = findViewById(R.id.fixed60Switch);
         micDeviceSpinner = findViewById(R.id.micDeviceSpinner);
         micDeviceStatusText = findViewById(R.id.micDeviceStatusText);
         streamButton = findViewById(R.id.streamButton);
@@ -781,7 +783,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             rtspCamera = new RtspServerCamera2(previewView, this, RTSP_PORT);
             rtspCamera.setVideoCodec(VideoCodec.H264);
             rtspCamera.getStreamClient().setClientListener(this);
-            rtspCamera.getStreamClient().setLogs(true);
+            rtspCamera.getStreamClient().setLogs(false);
             rtspCamera.setFpsListener(fps -> runOnUiThread(() -> onMeasuredFps(fps)));
 
             loadCameraOptions();
@@ -1418,7 +1420,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, normalStreamSource, highSpeedMicSource);
             highSpeedStream.setVideoCodec(VideoCodec.H264);
             highSpeedStream.getStreamClient().setClientListener(this);
-            highSpeedStream.getStreamClient().setLogs(true);
+            highSpeedStream.getStreamClient().setLogs(false);
             highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> onMeasuredFps(fpsValue)));
 
             int rotation = CameraHelper.getCameraOrientation(this);
@@ -1491,12 +1493,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         try {
             if (rtspCamera.isOnPreview()) rtspCamera.stopPreview();
 
-            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId);
+            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked());
             highSpeedMicSource = new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT);
             highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, highSpeedMicSource);
             highSpeedStream.setVideoCodec(VideoCodec.H264);
             highSpeedStream.getStreamClient().setClientListener(this);
-            highSpeedStream.getStreamClient().setLogs(true);
+            highSpeedStream.getStreamClient().setLogs(false);
             highSpeedStream.setFpsListener(fpsValue -> runOnUiThread(() -> onMeasuredFps(fpsValue)));
 
             int rotation = CameraHelper.getCameraOrientation(this);
@@ -1605,6 +1607,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         micSwitch.setEnabled(hasAudioPermission() && (!streaming || audioWasPrepared));
         micDeviceSpinner.setEnabled(hasAudioPermission() && (!streaming || usingStreamBase));
         highSpeedTestButton.setEnabled(!streaming && !highSpeedProbeRunning && cameraReady);
+        fixed60Switch.setEnabled(!streaming);
         dimScreenSwitch.setEnabled(streaming);
         if (!streaming) dimScreenSwitch.setChecked(false);
         applyScreenDim();
@@ -1679,7 +1682,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
                     + (highSpeedSource != null ? (highSpeedSource.isSamsungNative60Active()
                         ? " | tryb natywny Samsunga" : " | tryb natywny Samsunga nieaktywny") : "")
-                    + verdict);
+                    + verdict
+                    + (highSpeedSource != null ? "\n" + highSpeedSource.getSensorTelemetry()
+                        + (fixed60Switch.isChecked() ? " | priorytet 60 (test)" : " | tryb standardowy") : ""));
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean normal60 = resolution != null && cameraSupportsFpsForResolution(selectedCameraId, resolution, 60);

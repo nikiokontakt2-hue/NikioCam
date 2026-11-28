@@ -107,10 +107,23 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private CameraCaptureSession nativeSession;
     private volatile boolean samsungNative60Active = false;
     private volatile boolean forceLegacyNextOpen = false;
+    private final boolean preferFixed60;
+    // Camera callbacks run on cameraHandler. Only the compact published snapshot crosses threads.
+    private int telemetryGeneration = -1;
+    private long telemetryStartNs = 0L;
+    private long telemetryLastNs = 0L;
+    private int telemetryIntervals = 0;
+    private volatile String sensorTelemetry = "Matryca: oczekiwanie na dane";
+    private volatile long sensorTelemetryAtMs = 0L;
     private Surface cameraSurface;
     private SurfaceTexture inputTexture;
 
     public HighSpeedCamera2Source(Context context, String cameraId) {
+        this(context, cameraId, false);
+    }
+
+    public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60) {
+        this.preferFixed60 = preferFixed60;
         this.context = context.getApplicationContext();
         this.cameraManager = (CameraManager) this.context.getSystemService(Context.CAMERA_SERVICE);
         this.cameraId = cameraId;
@@ -134,6 +147,46 @@ public final class HighSpeedCamera2Source extends VideoSource {
 
     public boolean isSamsungNative60Active() {
         return samsungNative60Active;
+    }
+
+    public String getSensorTelemetry() {
+        if (!samsungNative60Active || sensorTelemetryAtMs == 0L
+                || android.os.SystemClock.elapsedRealtime() - sensorTelemetryAtMs > 2500L) {
+            return "Matryca: brak aktualnego pomiaru";
+        }
+        return sensorTelemetry;
+    }
+
+    private void recordSensorResult(int token, android.hardware.camera2.TotalCaptureResult result) {
+        if (token != generation.get() || !samsungNative60Active) return;
+        Long timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
+        if (timestamp == null || timestamp <= 0L) return;
+        if (telemetryGeneration != token || telemetryStartNs == 0L) {
+            telemetryGeneration = token;
+            telemetryStartNs = timestamp;
+            telemetryLastNs = timestamp;
+            telemetryIntervals = 0;
+            sensorTelemetryAtMs = 0L;
+            return;
+        }
+        if (timestamp <= telemetryLastNs) return;
+        telemetryLastNs = timestamp;
+        telemetryIntervals++;
+        long span = timestamp - telemetryStartNs;
+        if (span < 1_000_000_000L) return;
+        double fps = telemetryIntervals * 1_000_000_000.0 / span;
+        Long exposure = result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+        Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
+        Long duration = result.get(CaptureResult.SENSOR_FRAME_DURATION);
+        Range<Integer> actualAe = result.get(CaptureResult.CONTROL_AE_TARGET_FPS_RANGE);
+        sensorTelemetry = String.format(java.util.Locale.US, "Matryca: %.1f FPS | ekspozycja: %s ms | ISO: %s | klatka: %s ms | AE: %s",
+                fps, exposure == null ? "—" : String.format(java.util.Locale.US, "%.1f", exposure / 1e6),
+                iso == null ? "—" : iso.toString(),
+                duration == null ? "—" : String.format(java.util.Locale.US, "%.1f", duration / 1e6),
+                actualAe == null ? "—" : actualAe.toString());
+        sensorTelemetryAtMs = android.os.SystemClock.elapsedRealtime();
+        telemetryStartNs = timestamp;
+        telemetryIntervals = 0;
     }
 
     @Override
@@ -366,6 +419,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
                     return;
                 }
                 nativeSession = configured;
+                telemetryGeneration = -1;
+                sensorTelemetryAtMs = 0L;
                 samsungNative60Active = true;
                 session = null;
                 selectedRange = SAMSUNG_NATIVE_60_AE_RANGE;
@@ -420,7 +475,13 @@ public final class HighSpeedCamera2Source extends VideoSource {
             applySamsungNative60VendorKeys(builder, "repeating");
             CaptureRequest request = builder.build();
 
-            nativeSession.setRepeatingRequest(request, null, cameraHandler);
+            nativeSession.setRepeatingRequest(request, new CameraCaptureSession.CaptureCallback() {
+                @Override
+                public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r,
+                        android.hardware.camera2.TotalCaptureResult result) {
+                    recordSensorResult(token, result);
+                }
+            }, cameraHandler);
 
             if (token == generation.get()) {
                 running = true;
@@ -441,7 +502,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD);
         // Match stock during configureStreams. The repeating request becomes strict [60,60]
         // only after the HAL has had a chance to choose Sensor:VIDEO_60FPS.
-        params.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, SAMSUNG_STOCK_SESSION_AE_RANGE);
+        params.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
+                preferFixed60 ? SAMSUNG_NATIVE_60_AE_RANGE : SAMSUNG_STOCK_SESSION_AE_RANGE);
         applySamsungNative60VendorKeys(params, "session");
         return params.build();
     }
@@ -459,7 +521,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
         try {
             CaptureRequest.Key<Integer> key = new CaptureRequest.Key<>(
                     SAMSUNG_KEY_RECORDING_MIN_FPS, Integer.class);
-            builder.set(key, 15);
+            builder.set(key, preferFixed60 ? 60 : 15);
         } catch (Throwable t) {
             Log.w(TAG, "Samsung vendor " + where + " recordingMinFps set FAILED="
                     + t.getClass().getSimpleName() + ":" + safeMessage(t));
@@ -662,6 +724,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                         android.hardware.camera2.TotalCaptureResult result
                 ) {
                     if (!isFocusRequestCurrent(cameraToken, focusToken)) return;
+                    recordSensorResult(cameraToken, result);
 
                     Rect crop = result.get(CaptureResult.SCALER_CROP_REGION);
                     if (crop != null && crop.width() > 1 && crop.height() > 1) {
@@ -762,6 +825,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                                         android.hardware.camera2.TotalCaptureResult result
                                 ) {
                                     if (!isFocusRequestCurrent(cameraToken, focusToken)) return;
+                                    recordSensorResult(cameraToken, result);
                                     Rect crop = result.get(CaptureResult.SCALER_CROP_REGION);
                                     if (crop != null && crop.width() > 1 && crop.height() > 1) {
                                         meteringCrop = new Rect(crop);
@@ -861,6 +925,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
         builder.set(CaptureRequest.CONTROL_CAPTURE_INTENT,
                 CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD);
         builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selectedRange);
+        // Preserve native vendor metadata when focus builds a replacement request.
+        if (samsungNative60Active) applySamsungNative60VendorKeys(builder, "focus/base");
         builder.set(CaptureRequest.CONTROL_AF_MODE, afMode);
         if (region != null && maxRegionsAf > 0) {
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, new MeteringRectangle[]{region});
