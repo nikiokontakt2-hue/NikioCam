@@ -41,10 +41,12 @@ from render_policy import update_interval, saved_bool, saved_threads, saved_url,
 from instance_guard import InstanceGuard
 from virtual_camera import VirtualCameraBridge
 from virtual_policy import MODES, PROFILES
+from ui_policy import MIN_WIDTH, MIN_HEIGHT, SIDEBAR, TABS, preview_bounds, connection_state, display_address, clean_address
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
-APP_TITLE = "NikioCam"
+APP_TITLE = "NikioCam • Odbiornik Windows"
+APP_VERSION = "0.6.29"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -493,24 +495,18 @@ class UnifiedReceiverWindow:
 
     PALETTES = {
         "dark": {
-            "panel": (13, 17, 23),
-            "panel_alpha": 238,
-            "field": (22, 27, 34),
-            "text": (240, 243, 246, 255),
-            "muted": (150, 159, 171, 255),
-            "accent": (47, 129, 247),
-            "button": (33, 38, 45),
-            "border": (63, 70, 80),
+            "panel": (18, 22, 32), "panel_alpha": 255, "field": (12, 16, 24),
+            "text": (240, 244, 250, 255), "muted": (161, 173, 194, 255),
+            "accent": (55, 109, 224), "button": (39, 47, 64), "border": (56, 67, 87),
+            "success": (80, 213, 160, 255), "warning": (249, 191, 92, 255),
+            "neutral": (161, 173, 194, 255), "danger": (173, 56, 72),
         },
         "light": {
-            "panel": (246, 248, 250),
-            "panel_alpha": 242,
-            "field": (255, 255, 255),
-            "text": (31, 35, 40, 255),
-            "muted": (101, 109, 118, 255),
-            "accent": (9, 105, 218),
-            "button": (234, 238, 242),
-            "border": (208, 215, 222),
+            "panel": (246, 248, 252), "panel_alpha": 255, "field": (255, 255, 255),
+            "text": (29, 39, 55, 255), "muted": (82, 98, 122, 255),
+            "accent": (29, 89, 199), "button": (224, 231, 242), "border": (194, 206, 224),
+            "success": (0, 115, 76, 255), "warning": (142, 82, 0, 255),
+            "neutral": (82, 98, 122, 255), "danger": (173, 56, 72),
         },
     }
 
@@ -562,7 +558,7 @@ class UnifiedReceiverWindow:
             self._app_icons = []
         # A janela acompanha a orientação do vídeo. Um mínimo quadrado/baixo evita
         # que a restrição antiga 720x405 impeça o formato 9:16 no modo retrato.
-        self.window.set_minimum_size(520, 445)
+        self.window.set_minimum_size(MIN_WIDTH, MIN_HEIGHT)
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events: queue.Queue = queue.Queue(maxsize=100)
         self.audio_monitor = AudioMonitor()
@@ -578,7 +574,10 @@ class UnifiedReceiverWindow:
         self.has_audio_track = False
 
         self.controls_visible = True
+        self.active_tab = "connection"
         self.editing_url = False
+        self.address_before_edit = self.url_text
+        self.hovered = None
         self.status_text = "Gotowy do połączenia"
         self.hitboxes: dict[str, tuple[int, int, int, int]] = {}
 
@@ -733,9 +732,9 @@ class UnifiedReceiverWindow:
             self._last_ui_refresh = now
             if self._ui_dirty:
                 self._rebuild_ui_cache()
+                ui_changed = True
             else:
-                self._refresh_ui_text()
-            ui_changed = True
+                ui_changed = self._refresh_ui_text() or ui_changed
 
         # Let pyglet redraw only when there is a new frame or changed UI. The old
         # implementation invalidated at 120 Hz even when nothing changed.
@@ -777,6 +776,7 @@ class UnifiedReceiverWindow:
         self._frame_count = 0
         self._fps_started = time.perf_counter()
         self._last_preview_at = 0.0
+        self._ui_dirty = True
         self.window.invalid = True
 
     def _consume_latest_frame(self) -> bool:
@@ -1065,13 +1065,7 @@ class UnifiedReceiverWindow:
                 except Exception:
                     self._preview_texture = self.texture
 
-        if orientation_changed:
-            screen_w, screen_h = self._screen_size()
-            target_w, target_h = self._aspect_window_size(crop_w, crop_h, screen_w, screen_h)
-            try:
-                self.window.set_size(target_w, target_h)
-            except Exception:
-                pass
+        # Keep the desktop layout stable during phone rotation.
         self._ui_dirty = True
         self.window.invalid = True
 
@@ -1143,18 +1137,16 @@ class UnifiedReceiverWindow:
             return
         source_w = max(1, int(getattr(tex, "width", self.texture_w)))
         source_h = max(1, int(getattr(tex, "height", self.texture_h)))
-        scale = min(
-            self.window.width / source_w,
-            self.window.height / source_h,
-        )
+        left, bottom, available_w, available_h = preview_bounds(self.window.width, self.window.height, self.controls_visible)
+        scale = min(available_w / source_w, available_h / source_h)
         draw_w = max(1, int(source_w * scale))
         draw_h = max(1, int(source_h * scale))
-        x = (self.window.width - draw_w) // 2
-        y = (self.window.height - draw_h) // 2
+        x = left + (available_w - draw_w) // 2
+        y = bottom + (available_h - draw_h) // 2
         tex.blit(x, y, width=draw_w, height=draw_h)
 
     def _add_rect(self, name: str, x: int, y: int, w: int, h: int, color, alpha: int = 255):
-        rect = pyglet.shapes.Rectangle(x, y, w, h, color=color, batch=self.ui_batch)
+        rect = pyglet.shapes.Rectangle(x, y, w, h, color=color, batch=self.ui_batch, group=self.ui_background)
         rect.opacity = alpha
         self.ui_rects[name] = rect
         self.ui_objects.append(rect)
@@ -1168,29 +1160,38 @@ class UnifiedReceiverWindow:
             text,
             x=x,
             y=y,
+            font_name="Segoe UI",
             font_size=size + (1 if emphasis else 0),
             color=color,
             anchor_x=anchor_x,
             anchor_y=anchor_y,
             batch=self.ui_batch,
+            group=self.ui_foreground,
         )
         self.ui_labels[name] = label
         self.ui_objects.append(label)
         return label
 
-    def _add_button(self, name: str, x: int, y: int, w: int, h: int, text: str, *, accent=False, active=False) -> None:
+    def _add_button(self, name: str, x: int, y: int, w: int, h: int, text: str, *, accent=False, active=False, danger=False) -> None:
         p = self.palette
-        color = p["accent"] if accent or active else p["button"]
+        color = p["danger"] if danger else p["accent"] if accent or active else p["button"]
         self._add_rect(name + "_rect", x, y, w, h, color)
         self.hitboxes[name] = (x, y, w, h)
-        text_color = (255, 255, 255, 255) if accent or active else p["text"]
+        text_color = (255, 255, 255, 255) if accent or active or danger else p["text"]
         self._add_label(name + "_label", text, x + w // 2, y + h // 2, 10,
                         color=text_color, emphasis=True, anchor_x="center")
 
     def _rebuild_ui_cache(self) -> None:
         # Drop the previous batch as a whole; this happens only on resize/theme/control
         # state changes, never once per video frame.
+        for obj in self.ui_objects:
+            try:
+                obj.delete()
+            except Exception:
+                pass
         self.ui_batch = pyglet.graphics.Batch()
+        self.ui_background = pyglet.graphics.Group(order=0)
+        self.ui_foreground = pyglet.graphics.Group(order=1)
         self.ui_objects = []
         self.ui_labels = {}
         self.ui_rects = {}
@@ -1205,125 +1206,123 @@ class UnifiedReceiverWindow:
 
     def _build_controls_cache(self) -> None:
         p = self.palette
-        panel_w = min(560, max(496, self.window.width - 24))
-        panel_h = 416
-        x = 12
-        top = self.window.height - 12
-        y = top - panel_h
-        self._add_rect("panel", x, y, panel_w, panel_h, p["panel"], p["panel_alpha"])
-
-        self._add_label("title", "NikioCam", x + 16, top - 24, 17, emphasis=True)
-        self._add_label("subtitle", "Odbiornik lokalny · RTSP/TCP · H.264 / H.265", x + 16, top - 49, 9, color=p["muted"])
-
-        self._add_button("theme", x + panel_w - 196, top - 42, 86, 30, "Motyw")
-        self._add_button("hide", x + panel_w - 102, top - 42, 86, 30, "Ukryj")
-
-        field_x = x + 16
-        field_y = top - 99
-        field_w = panel_w - 32
-        self._add_rect("url_field", field_x, field_y, field_w, 34, p["field"])
-        self.hitboxes["url"] = (field_x, field_y, field_w, 34)
-        self._add_label("url", "", field_x + 10, field_y + 17, 10)
-
-        button_y = top - 143
+        x, top, w = 16, self.window.height, SIDEBAR - 32
+        self._add_rect("panel", 0, 0, SIDEBAR, top, p["panel"])
+        self._add_rect("separator", SIDEBAR, 0, 1, top, p["border"])
+        self._add_rect("brand", x, top - 43, 4, 28, p["accent"])
+        self._add_label("title", "NikioCam", x + 12, top - 28, 20, emphasis=True)
+        self._add_label("version", "v" + APP_VERSION, x + 155, top - 28, 9, color=p["muted"])
+        self._add_button("theme", x + 244, top - 45, 68, 32, "Motyw")
+        self._add_button("hide", x + 320, top - 45, 68, 32, "Ukryj")
+        self._add_label("subtitle", "Telefon jako kamera komputerowa", x, top - 63, 10, color=p["muted"])
+        for i, (tab, label) in enumerate(zip(TABS, ("Połączenie", "Ustawienia", "Diagnostyka"))):
+            self._add_button("tab_" + tab, x + i * 132, top - 110, 124, 32, label, active=self.active_tab == tab)
+        self._add_label("state", "", x, top - 132, 11, emphasis=True)
+        self._add_label("status", "", x, top - 153, 9, color=p["muted"])
+        self._add_rect("line", x, top - 169, w, 1, p["border"])
         connected = bool(self.worker and self.worker.is_alive())
-        self._add_button("connect", x + 16, button_y, 118, 32,
-                         "Zatrzymywanie" if self.stopping_worker else ("Rozłącz" if connected else "Połącz"), accent=not connected, active=connected)
-        obs_on = self.obs_audio_bridge.enabled
-        monitor_on = self.audio_monitor.enabled
-        self._add_button("obs_audio", x + 144, button_y, 166, 32,
-                         "Audio OBS: WŁ." if obs_on else "Audio OBS: WYŁ.", active=obs_on)
-        self._add_button("pc_monitor", x + 320, button_y, 166, 32,
-                         "Odsłuch PC: WŁ." if monitor_on else "Odsłuch PC: WYŁ.", active=monitor_on)
-
-        self._add_button("preview", x + 16, top - 183, 150, 30,
-                         "Podgląd: WŁ." if self.preview_enabled else "Podgląd: WYŁ.", active=self.preview_enabled)
-        self._add_button("decoder", x + 176, top - 183, 150, 30,
-                         f"Dekoder CPU: {self.decoder_threads}")
-        self._add_button("usb", x + 336, top - 183, 150, 30, "Połącz USB")
-        self._add_button("gpu", x + 16, top - 219, 150, 30,
-                         "GPU: WŁ. (test)" if self.hardware_decode else "GPU: WYŁ.", active=self.hardware_decode)
-        self._add_button("latency_recovery", x + 176, top - 219, 200, 30,
-                         "Antylag: WŁ." if self.latency_recovery_enabled else "Antylag: WYŁ.", active=self.latency_recovery_enabled)
-        self._add_button("eco", x + 386, top - 219, 100, 30,
-                         "ECO 30" if self.eco_preview else "ECO: WYŁ.", active=self.eco_preview)
-        output = {"bridge": "Mostek OBS", "obs": "Kamera OBS", "unitycapture": "Kamera Unity"}[self.video_output]
-        w, h, fps = PROFILES[self.virtual_profile]
-        self._add_button("video_output", x + 16, top - 255, 230, 30, "Wyjście: " + output)
-        self._add_button("virtual_profile", x + 256, top - 255, 230, 30, f"Kamera: {w}×{h}/{fps}" if self.video_output != "bridge" else "Profil kamery (nieaktywny)")
-        self._add_label("status", "", x + 16, top - 281, 9, emphasis=True)
-        self._add_label("metrics", "", x + 16, top - 302, 8, color=p["muted"])
-        self._add_label("obs_metrics", "", x + 16, top - 322, 8, color=p["muted"])
-        self._add_label(
-            "help",
-            "F8: diagnostyka | F9: pomoc kamery Windows | ECO: 960 px/30 FPS",
-            x + 16, top - 400, 8, color=p["muted"]
-        )
-        self._add_label("delay", "", x + 16, top - 342, 8, color=p["muted"])
-        self._add_label("performance", "", x + 16, top - 365, 8, color=p["muted"])
-        self._add_label("camera_status", "", x + 16, top - 383, 8, color=p["muted"])
+        on = lambda value: "WŁ." if value else "WYŁ."
+        if self.active_tab == "connection":
+            self._add_label("address_label", "Adres telefonu (RTSP)", x, top - 189, 10)
+            self._add_rect("url_field", x, top - 232, w, 34, p["field"])
+            self.hitboxes["url"] = (x, top - 232, w, 34)
+            self._add_label("url", "", x + 9, top - 215, 10)
+            self._add_button("connect", x, top - 275, 190, 35,
+                "Rozłącz" if connected else "Połącz przez sieć", accent=not connected, danger=connected)
+            self._add_button("usb", x + 198, top - 275, 190, 35, "Połącz przez USB")
+            self._add_label("output_label", "WYJŚCIE OBRAZU", x, top - 298, 9, color=p["muted"], emphasis=True)
+            output = {"bridge": "Mostek OBS", "obs": "OBS Virtual Camera", "unitycapture": "Unity Capture"}[self.video_output]
+            self._add_button("video_output", x, top - 340, w, 34, output + "  ›", active=self.video_output != "bridge")
+            pw, ph, fps = PROFILES[self.virtual_profile]
+            self._add_button("virtual_profile", x, top - 382, w, 34,
+                f"{pw} × {ph} / {fps} FPS  ›" if self.video_output != "bridge" else "Profil kamery (tylko kamera Windows)")
+            self._add_label("camera_status", "", x, top - 402, 9, color=p["muted"])
+            self._add_button("preview", x, top - 445, 190, 32, "Podgląd: " + on(self.preview_enabled), active=self.preview_enabled)
+            self._add_button("eco", x + 198, top - 445, 190, 32, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
+            self._add_label("metrics", "", x, top - 469, 10)
+            self._add_label("obs_metrics", "", x, top - 491, 9, color=p["muted"])
+        elif self.active_tab == "settings":
+            self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
+            self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
+            self._add_button("decoder", x + 198, top - 232, 190, 34, f"Wątki CPU: {self.decoder_threads}")
+            self._add_button("latency_recovery", x, top - 274, w, 34, "Antylag: " + on(self.latency_recovery_enabled), active=self.latency_recovery_enabled)
+            self._add_label("decode_help", "Zmiany dekodera działają po ponownym połączeniu.", x, top - 293, 9, color=p["muted"])
+            self._add_label("audio_heading", "DŹWIĘK", x, top - 324, 9, emphasis=True, color=p["muted"])
+            self._add_button("obs_audio", x, top - 365, 190, 34, "Dźwięk OBS: " + on(self.obs_audio_bridge.enabled), active=self.obs_audio_bridge.enabled)
+            self._add_button("pc_monitor", x + 198, top - 365, 190, 34, "Odsłuch: " + on(self.audio_monitor.enabled), active=self.audio_monitor.enabled)
+            self._add_label("audio_help", "Kamera wirtualna przesyła tylko obraz.", x, top - 386, 9, color=p["muted"])
+            self._add_label("performance_heading", "WYDAJNOŚĆ PODGLĄDU", x, top - 416, 9, emphasis=True, color=p["muted"])
+            self._add_button("preview", x, top - 458, 190, 34, "Podgląd: " + on(self.preview_enabled), active=self.preview_enabled)
+            self._add_button("eco", x + 198, top - 458, 190, 34, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
+            self._add_label("eco_help", "Tryb oszczędny: podgląd do 960 px / 30 FPS.", x, top - 480, 9, color=p["muted"])
+        else:
+            for i, (name, label) in enumerate((("input_fps", "DEKODER"), ("output_fps", "WYJŚCIE"), ("preview_fps", "PODGLĄD"))):
+                bx = x + i * 132
+                self._add_rect(name + "_card", bx, top - 244, 124, 62, p["field"])
+                self._add_label(name + "_title", label, bx + 10, top - 196, 8, color=p["muted"])
+                self._add_label(name, "—", bx + 10, top - 222, 16, emphasis=True)
+            for name, dy in (("metrics", 264), ("obs_metrics", 286), ("delay", 308), ("performance", 330), ("camera_status", 352), ("recovery", 374)):
+                self._add_label(name, "", x, top - dy, 9, color=p["muted"])
+            self._add_button("export", x, top - 422, w, 34, "Zapisz diagnostykę (F8)", accent=True)
+            self._add_button("folder", x, top - 464, 190, 34, "Otwórz folder")
+            self._add_button("help", x + 198, top - 464, 190, 34, "Pomoc (F9)")
+        self._add_label("footer", "F1 – panel   •   F8 – raport   •   F9 – pomoc", x, 18, 9, color=p["muted"])
+        if not self.preview_enabled or self.texture is None:
+            left, _, pw, ph = preview_bounds(self.window.width, self.window.height, True)
+            self._add_label("empty_title", "Podgląd wyłączony" if not self.preview_enabled else "Oczekiwanie na obraz", left + pw // 2, ph // 2 + 12, 16, color=(190, 201, 217, 255), anchor_x="center")
+            self._add_label("empty_subtitle", "Wyjście kamery działa niezależnie od podglądu", left + pw // 2, ph // 2 - 16, 9, color=(150, 164, 184, 255), anchor_x="center")
 
     def _build_compact_cache(self) -> None:
-        p = self.palette
-        x, y, w, h = 12, self.window.height - 50, 42, 36
-        self._add_rect("compact_panel", x, y, w, h, p["panel"], 220)
-        self.hitboxes["show"] = (x, y, w, h)
-        self._add_label("show_label", "☰", x + w // 2, y + h // 2, 16, anchor_x="center")
+        self._add_button("show", 12, self.window.height - 46, 100, 34, "Pokaż panel")
 
-    def _refresh_ui_text(self) -> None:
-        if self._ui_dirty:
-            return
-        if not self.controls_visible:
-            return
+    def _set_label(self, name, value):
+        label = self.ui_labels.get(name)
+        if label is None:
+            return False
+        if label.text == value:
+            return False
+        label.text = value
+        return True
 
-        theme_label = self.ui_labels.get("theme_label")
-        if theme_label is not None:
-            theme_label.text = "Jasny" if self.theme_name == "dark" else "Ciemny"
-
-        shown = self.url_text
-        if len(shown) > 70:
-            shown = "…" + shown[-69:]
-        caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
-        if self.ui_labels.get("url") is not None:
-            self.ui_labels["url"].text = shown + caret
-
-        if self.ui_labels.get("status") is not None:
-            health = frame_state(time.monotonic(), self.last_stats.last_frame_at, bool(self.worker and self.worker.is_alive() and not self.stopping_worker))
-            self.ui_labels["status"].text = (self.status_text + " | " + health)[:105]
-
-        stats = self.last_stats
-        audio = "bez audio"
-        if stats.audio_codec != "-":
-            audio = f"{stats.audio_codec} {stats.audio_rate or '?'} Hz"
-        metrics = (
-            f"{stats.width or '-'}×{stats.height or '-'} · {stats.codec} · dek. {stats.decode_fps:.1f} FPS · "
-            f"podgląd {self.display_fps:.1f} FPS · {self.handoff_ms:.0f} ms · {audio} · wznowienia {stats.reconnects}"
-        )
-        if self.ui_labels.get("metrics") is not None:
-            self.ui_labels["metrics"].text = metrics[:115]
-
-        if self.ui_labels.get("delay") is not None:
-            relative = "—" if stats.relative_delay_ms is None else f"{stats.relative_delay_ms:.0f} ms"
-            self.ui_labels["delay"].text = f"Przyrost: {relative} | {stats.decoder_backend} | wątki: {stats.decoder_threads or '-'} | lag: {stats.latency_recoveries}/3 | zacięcia: {stats.stall_recoveries}"
-        if self.ui_labels.get("performance") is not None:
-            self.ui_labels["performance"].text = (f"Wejście: {stats.input_video_mbps:.1f} Mbps | dekod.: {stats.decode_ms_per_frame:.1f} ms/kl. "
-                                                   f"| zajętość: {stats.decode_busy_percent:.0f}% (czas, nie CPU)")
-        obs_state = "WŁ." if self.obs_audio_bridge.enabled else "WYŁ."
-        bridge = self.obs_audio_bridge.stats
+    def _refresh_ui_text(self) -> bool:
+        if self._ui_dirty or not self.controls_visible:
+            return False
+        changed = False
+        def put(name, value):
+            nonlocal changed
+            changed = self._set_label(name, value) or changed
+        s = self.last_stats
         video = self.obs_video_bridge.snapshot_stats()
-        obs_metrics = (
-            f"Audio OBS {obs_state} | obraz {video.last_width or '-'}×{video.last_height or '-'} "
-            f"{video.publish_fps:.1f} FPS | pominięte A/V {bridge.drops}/{video.frames_dropped}"
-        )
-        if self.ui_labels.get("camera_status") is not None:
-            info = self.obs_video_bridge.endpoint
-            if video.last_error:
-                info = "Błąd wyjścia: " + video.last_error
-            elif self.video_output != "bridge":
-                info += " | " + ("nadaje" if video.publish_fps > 0 else "oczekuje na obraz")
-            self.ui_labels["camera_status"].text = info[:100]
-        if self.ui_labels.get("obs_metrics") is not None:
-            self.ui_labels["obs_metrics"].text = obs_metrics[:115]
+        active = bool(self.worker and self.worker.is_alive())
+        age = time.monotonic() - s.last_frame_at if s.last_frame_at else None
+        label, tone = connection_state(active, self.stopping_worker, self.closing, age)
+        put("state", label)
+        if "state" in self.ui_labels and self.ui_labels["state"].color != self.palette[tone]:
+            self.ui_labels["state"].color = self.palette[tone]
+            changed = True
+        put("status", self.status_text[:56])
+        shown = display_address(self.url_text, self.editing_url)
+        caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
+        put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
+        put("metrics", f"Wejście: {s.width or '—'}×{s.height or '—'}  •  {s.decode_fps:.1f} FPS  •  {s.codec}")
+        put("obs_metrics", f"Wyjście: {video.publish_fps:.1f} FPS  •  pominięte: {video.frames_dropped}")
+        put("input_fps", f"{s.decode_fps:.1f}")
+        put("output_fps", f"{video.publish_fps:.1f}")
+        put("preview_fps", f"{self.display_fps:.1f}")
+        relative = "—" if s.relative_delay_ms is None else f"{s.relative_delay_ms:.0f} ms"
+        put("delay", f"Przyrost opóźnienia: {relative}  •  {s.decoder_backend}")
+        put("performance", f"{s.input_video_mbps:.1f} Mb/s  •  dekoder {s.decode_ms_per_frame:.1f} ms/kl.")
+        put("recovery", f"Wznowienia: {s.reconnects}  •  zacięcia: {s.stall_recoveries}  •  antylag: {s.latency_recoveries}")
+        info = self.obs_video_bridge.endpoint
+        if video.last_error:
+            info = "Błąd wyjścia: " + video.last_error
+        elif self.video_output != "bridge":
+            info += " • " + ("nadaje" if video.publish_fps > 0 else "oczekuje")
+        put("camera_status", info[:58])
+        for name in ("empty_title", "empty_subtitle"):
+            if name in self.ui_labels and self.texture is not None:
+                put(name, "")
+        return changed
 
     @staticmethod
     def _inside(x: int, y: int, box: tuple[int, int, int, int]) -> bool:
@@ -1336,7 +1335,21 @@ class UnifiedReceiverWindow:
         for name, box in list(self.hitboxes.items()):
             if not self._inside(x, y, box):
                 continue
-            if name == "show":
+            if self.closing:
+                return
+            if name != "url" and self.editing_url:
+                self.editing_url = False
+                self._save_settings()
+            if name.startswith("tab_"):
+                self.active_tab = name[4:]
+                self._ui_dirty = True
+            elif name == "export":
+                self.export_diagnostics()
+            elif name == "folder":
+                self.open_diagnostics_folder()
+            elif name == "help":
+                self.show_camera_help()
+            elif name == "show":
                 self.controls_visible = True
                 self._ui_dirty = True
             elif name == "hide":
@@ -1399,30 +1412,35 @@ class UnifiedReceiverWindow:
                     self.start_receiver()
                 self._ui_dirty = True
             elif name == "url":
+                if not self.editing_url:
+                    self.address_before_edit = self.url_text
                 self.editing_url = True
             self._last_ui_refresh = 0.0
             self.window.invalid = True
             return
+        if self.editing_url:
+            self._save_settings()
         self.editing_url = False
         self._last_ui_refresh = 0.0
+        self.window.invalid = True
 
     def on_text(self, text: str):
         if not self.editing_url:
             return
         if text and all(ord(ch) >= 32 for ch in text):
-            self.url_text += text
+            self.url_text = clean_address(self.url_text + text)
             self._last_ui_refresh = 0.0
             self.window.invalid = True
 
     def on_key_press(self, symbol: int, modifiers: int):
+        if self.closing:
+            return
         if not self.editing_url or key is None:
             if key is not None and symbol == key.F8:
                 self.export_diagnostics()
                 return
             if key is not None and symbol == key.F9:
-                if sys.platform == "win32":
-                    import ctypes
-                    ctypes.windll.user32.MessageBoxW(None, "Rozłącz odbiornik, wybierz Kamera OBS lub Unity, ustaw profil i połącz USB. W OBS dodaj Urządzenie do przechwytywania wideo. Kamera OBS wymaga sterownika OBS Virtual Camera; nie uruchamiaj jednocześnie wyjścia Virtual Camera w OBS. Unity wymaga osobnego sterownika. Kamera przesyła tylko obraz.", APP_TITLE, 0x40)
+                self.show_camera_help()
                 return
             if key is not None and symbol == key.F1:
                 self.controls_visible = not self.controls_visible
@@ -1436,17 +1454,34 @@ class UnifiedReceiverWindow:
             self.editing_url = False
             self._save_settings()
         elif symbol == key.ESCAPE:
+            self.url_text = self.address_before_edit
             self.editing_url = False
         elif symbol == key.V and (modifiers & key.MOD_CTRL):
             try:
                 clip = self.window.get_clipboard_text()
                 if clip:
-                    self.url_text += clip.strip()
+                    self.url_text = clean_address(self.url_text + clip.strip())
             except Exception:
                 pass
         elif symbol == key.A and (modifiers & key.MOD_CTRL):
             self.url_text = ""
         self._last_ui_refresh = 0.0
+        self.window.invalid = True
+
+    def show_camera_help(self):
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None,
+                "1. Uruchom transmisję w telefonie.\n2. Wybierz wyjście obrazu przed połączeniem.\n3. Połącz przez USB lub sieć.\n\nKamera OBS wymaga zainstalowanego sterownika OBS Virtual Camera. Nie włączaj równocześnie kamery wirtualnej w OBS. Unity Capture wymaga osobnego sterownika. Mostek OBS korzysta z wtyczki NikioCam.\n\nKamera wirtualna przekazuje tylko obraz. F8 zapisuje raport bez adresu RTSP.", APP_TITLE, 0x40)
+
+    def open_diagnostics_folder(self):
+        try:
+            import os
+            folder = Path.home() / "NikioCam-diagnostyka"
+            folder.mkdir(exist_ok=True)
+            os.startfile(str(folder))
+        except (OSError, AttributeError):
+            self.status_text = "Nie można otworzyć folderu diagnostyki."
         self.window.invalid = True
 
     def export_diagnostics(self) -> None:
@@ -1458,7 +1493,7 @@ class UnifiedReceiverWindow:
         output_stats = self.obs_video_bridge.snapshot_stats()
         report = {
             "schema": 1,
-            "version": "0.6.28",
+            "version": APP_VERSION,
             "video_output": {"mode": self.video_output, "profile": list(PROFILES[self.virtual_profile]),
                              "published": output_stats.frames_published, "skipped": output_stats.frames_dropped,
                              "fps": output_stats.publish_fps, "error": bool(output_stats.last_error)},
@@ -1521,6 +1556,7 @@ class UnifiedReceiverWindow:
         if self.closing or (self.worker and self.worker.is_alive()):
             return
         self.stopping_worker = False
+        self.auto_usb = self.url_text.strip() == USB_URL and self.auto_usb
         config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb,
                                 self.hardware_decode, self.latency_recovery_enabled)
         try:

@@ -112,3 +112,6 @@ Add output diagnostics, F9 help, mode-switch teardown guard and Windows-only upd
 
 ### v0.6.28 verified tests
 Executed four isolated virtual_policy tests in Python, 4/4 PASS. Exact Git blobs matched virtual_policy.py ba27a61cff27279fb61260436e7fb3cc54b98b37 and test_virtual_policy.py 39cbfe9bcce2d655fa41f78c90872ae0ed3860ab. Three simulated-driver integration tests added but not run here; Windows EXE and physical virtual camera remain unverified. No GitHub Actions.
+
+## v0.6.29 — Polish desktop dashboard
+Three-tab Polish sidebar (connection, settings, diagnostics), separate unobscured preview, stable window on rotation, visible connection state, dark/light palettes, explicit diagnostic actions, bounded address input and masked RTSP credentials outside edit mode. Reuse cached graphics, explicit layer ordering, delete retired graphics, skip unchanged label updates. Larger minimum window 780×540. No Android capture changes. GUI/Windows build validation pending.
