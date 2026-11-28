@@ -32,6 +32,7 @@ except ImportError:
     mouse = None
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay
+from usb_transport import USB_URL, prepare_usb
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -246,13 +247,9 @@ class ReceiverWorker(threading.Thread):
         self.stats = RuntimeStats()
 
     def stop(self) -> None:
+        # PyAV container belongs to the decode thread. Closing it concurrently with
+        # demux/decode may crash the process; bounded RTSP timeouts let the owner exit.
         self.stop_event.set()
-        container = self.container
-        if container is not None:
-            try:
-                container.close()
-            except Exception:
-                pass
 
     def emit(self, kind: str, payload) -> None:
         try:
@@ -268,7 +265,14 @@ class ReceiverWorker(threading.Thread):
         self.emit("status", f"Łączenie z {self.config.normalized_url} via RTSP/TCP…")
         while not self.stop_event.is_set():
             try:
+                if self.config.auto_usb and self.config.normalized_url == USB_URL:
+                    self.emit("status", "Przygotowywanie USB (ADB)…")
+                    prepare_usb()
+                if self.stop_event.is_set():
+                    break
                 self._receive_once()
+                if not self.stop_event.is_set():
+                    raise RuntimeError("Strumień zakończony")
             except Exception as exc:
                 if self.stop_event.is_set():
                     break
@@ -278,7 +282,15 @@ class ReceiverWorker(threading.Thread):
                     detail = detail[:107] + "..."
                 suffix = f": {detail}" if detail else ""
                 self.emit("status", f"Ponowne łączenie RTSP… {type(exc).__name__}{suffix}")
-                self.stop_event.wait(0.5)
+            finally:
+                container, self.container = self.container, None
+                if container is not None:
+                    try:
+                        container.close()
+                    except Exception:
+                        pass
+            if not self.stop_event.is_set():
+                self.stop_event.wait(1.0 if self.config.auto_usb else 0.5)
         self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
@@ -332,6 +344,8 @@ class ReceiverWorker(threading.Thread):
                 self.video_bridge.note_video_packet()
                 frames = packet.decode()
                 for frame in frames:
+                    if self.stop_event.is_set():
+                        break
                     self.slot.publish(frame)
                     self.video_bridge.submit_frame(frame)
                     self.stats.decoded_frames += 1
@@ -366,10 +380,6 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_video_fps = video_stats.publish_fps
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
 
-        try:
-            self.container.close()
-        finally:
-            self.container = None
 
 
 
@@ -416,6 +426,7 @@ class UnifiedReceiverWindow:
             self.theme_name = "dark"
         self.url_text = self.settings.get("url", "rtsp://192.168.0.5:8554/")
         self.preview_enabled = bool(self.settings.get("preview_enabled", True))
+        self.auto_usb = bool(self.settings.get("auto_usb", False))
         saved_threads = self.settings.get("decoder_threads", 2)
         self.decoder_threads = saved_threads if saved_threads in (1, 2, 4) else 2
 
@@ -454,6 +465,7 @@ class UnifiedReceiverWindow:
         self.audio_monitor.set_enabled(bool(self.settings.get("pc_monitor", False)))
         self.audio_router = AudioPcmRouter(self.audio_monitor, self.obs_audio_bridge)
         self.worker: Optional[ReceiverWorker] = None
+        self.stopping_worker = False
         self.last_stats = RuntimeStats()
         self.has_audio_track = False
 
@@ -512,6 +524,7 @@ class UnifiedReceiverWindow:
                     {
                         "theme": self.theme_name,
                         "preview_enabled": self.preview_enabled,
+                        "auto_usb": self.auto_usb,
                         "decoder_threads": self.decoder_threads,
                         "url": self.url_text,
                         "obs_audio": self.obs_audio_bridge.enabled if hasattr(self, "obs_audio_bridge") else True,
@@ -529,8 +542,17 @@ class UnifiedReceiverWindow:
         return self.PALETTES[self.theme_name]
 
     def update(self, _dt: float) -> None:
-        self._poll_events()
-        frame_changed = self._consume_latest_frame() if self.preview_enabled else False
+        if self.stopping_worker:
+            if self.worker is None or not self.worker.is_alive():
+                self.worker = None
+                self.stopping_worker = False
+                self.status_text = "Rozłączono"
+                self.last_stats = RuntimeStats()
+                self._ui_dirty = True
+            # Ignore any queued events from the retiring connection.
+        else:
+            self._poll_events()
+        frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.stopping_worker else False
         ui_changed = False
 
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error
@@ -1004,7 +1026,7 @@ class UnifiedReceiverWindow:
         button_y = top - 143
         connected = bool(self.worker and self.worker.is_alive())
         self._add_button("connect", x + 16, button_y, 118, 32,
-                         "Rozłącz" if connected else "Połącz", accent=not connected, active=connected)
+                         "Zatrzymywanie" if self.stopping_worker else ("Rozłącz" if connected else "Połącz"), accent=not connected, active=connected)
         obs_on = self.obs_audio_bridge.enabled
         monitor_on = self.audio_monitor.enabled
         self._add_button("obs_audio", x + 144, button_y, 166, 32,
@@ -1016,7 +1038,7 @@ class UnifiedReceiverWindow:
                          "Podgląd: WŁ." if self.preview_enabled else "Podgląd: WYŁ.", active=self.preview_enabled)
         self._add_button("decoder", x + 176, top - 183, 150, 30,
                          f"Dekoder CPU: {self.decoder_threads}")
-        self._add_button("usb", x + 336, top - 183, 150, 30, "Adres USB")
+        self._add_button("usb", x + 336, top - 183, 150, 30, "Połącz USB")
         self._add_label("status", "", x + 16, top - 205, 9, emphasis=True)
         self._add_label("metrics", "", x + 16, top - 226, 8, color=p["muted"])
         self._add_label("obs_metrics", "", x + 16, top - 246, 8, color=p["muted"])
@@ -1123,9 +1145,12 @@ class UnifiedReceiverWindow:
                 self._save_settings()
                 self._ui_dirty = True
             elif name == "usb":
-                self.url_text = "rtsp://127.0.0.1:18554/"
-                self.status_text = "Adres USB ustawiony. Najpierw uruchom connect_usb.bat."
-                self._save_settings()
+                if self.worker and self.worker.is_alive():
+                    self.status_text = "Najpierw rozłącz bieżące połączenie."
+                else:
+                    self.url_text = USB_URL
+                    self.auto_usb = True
+                    self.start_receiver()
                 self._ui_dirty = True
             elif name == "url":
                 self.editing_url = True
@@ -1196,13 +1221,18 @@ class UnifiedReceiverWindow:
             self.status_text = "Odsłuch wyłączony."
 
     def toggle_receiver(self) -> None:
+        if self.stopping_worker:
+            return
         if self.worker and self.worker.is_alive():
             self.stop_receiver()
         else:
             self.start_receiver()
 
     def start_receiver(self) -> None:
-        config = ReceiverConfig(self.url_text, self.decoder_threads)
+        if self.worker and self.worker.is_alive():
+            return
+        self.stopping_worker = False
+        config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb)
         try:
             config.validate()
         except ValueError as exc:
@@ -1213,6 +1243,11 @@ class UnifiedReceiverWindow:
         self.events = queue.Queue(maxsize=100)
         self.last_seq = 0
         self.texture = None
+        self._preview_texture = None
+        self.display_fps = 0.0
+        self._frame_count = 0
+        self._fps_started = time.perf_counter()
+        self.last_stats = RuntimeStats()
         self.audio_router.reset()
         self.obs_video_bridge.reset()
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
@@ -1222,18 +1257,23 @@ class UnifiedReceiverWindow:
 
     def stop_receiver(self) -> None:
         worker = self.worker
-        self.worker = None
-        if worker:
+        if worker and worker.is_alive():
             worker.stop()
-            if worker is not threading.current_thread():
-                worker.join(timeout=1.5)
-        self.status_text = "Rozłączono"
+            self.stopping_worker = True
+            self.status_text = "Zatrzymywanie odbiornika…"
+        else:
+            self.worker = None
+            self.stopping_worker = False
+            self.status_text = "Rozłączono"
         self.last_stats = RuntimeStats()
         self._ui_dirty = True
 
     def on_close(self):
         self._save_settings()
         self.stop_receiver()
+        # No competing receiver may publish after the bridges are closed.
+        if self.worker and self.worker.is_alive():
+            self.worker.join(timeout=16.0)
         self.audio_monitor.stop()
         self.obs_audio_bridge.close()
         self.obs_video_bridge.close()
