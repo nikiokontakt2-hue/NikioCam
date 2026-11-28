@@ -205,6 +205,8 @@
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Korekta jasności EV (automat, Samsung 60 FPS)" android:textColor="?android:attr/textColorPrimary" />
             <Spinner android:id="@+id/evSpinner" android:layout_width="match_parent" android:layout_height="48dp" />
+            <Switch android:id="@+id/adaptiveExposureSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                android:text="Adaptacyjna jasność z priorytetem FPS (test)" android:textColor="?android:attr/textColorPrimary" />
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kodek wideo" android:textColor="?android:attr/textColorPrimary" />
             <Spinner android:id="@+id/codecSpinner" android:layout_width="match_parent" android:layout_height="48dp" />

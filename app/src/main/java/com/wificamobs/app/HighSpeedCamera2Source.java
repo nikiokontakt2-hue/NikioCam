@@ -111,6 +111,10 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private volatile boolean strictActive;
     private boolean manualRejected;
     private final int requestedEv;
+    private final boolean adaptiveEnabled;
+    private AdaptiveExposure adaptiveExposure;
+    private boolean adaptiveRejected;
+    private volatile String adaptiveStatus = "";
     private Range<Integer> compensationRange;
     private float compensationStep;
     private volatile String modeStatus = "";
@@ -143,6 +147,11 @@ public final class HighSpeedCamera2Source extends VideoSource {
     }
 
     public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs, int requestedEv) {
+        this(context, cameraId, preferFixed60, manualIso, manualExposureNs, requestedEv, false);
+    }
+
+    public HighSpeedCamera2Source(Context context, String cameraId, boolean preferFixed60, int manualIso, long manualExposureNs, int requestedEv, boolean adaptiveEnabled) {
+        this.adaptiveEnabled = adaptiveEnabled && manualIso == 0;
         this.preferFixed60 = preferFixed60;
         this.strictActive = preferFixed60;
         this.requestedEv = requestedEv;
@@ -175,6 +184,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
 
     public String getManualStatus() { return manualStatus; }
     public String getModeStatus() { return modeStatus; }
+    public String getAdaptiveStatus() { return adaptiveStatus; }
 
     public String getSensorTelemetry() {
         if (!samsungNative60Active || sensorTelemetryAtMs == 0L
@@ -214,6 +224,51 @@ public final class HighSpeedCamera2Source extends VideoSource {
         sensorTelemetryAtMs = android.os.SystemClock.elapsedRealtime();
         telemetryStartNs = timestamp;
         telemetryIntervals = 0;
+        adjustAdaptiveExposure(token, fps, exposure);
+    }
+
+    private void resetAdaptiveExposure() {
+        adaptiveExposure = null;
+        adaptiveRejected = false;
+        adaptiveStatus = adaptiveEnabled ? "Adaptacja: oczekiwanie" : "";
+        if (!adaptiveEnabled) return;
+        if (compensationRange == null || !(compensationStep > 0f)) {
+            adaptiveStatus = "Adaptacja: brak obsługi korekty EV";
+            return;
+        }
+        int baseline = compensationRange.clamp(Math.round(requestedEv / compensationStep));
+        int min = compensationRange.clamp(baseline - Math.round(2f / compensationStep));
+        adaptiveExposure = new AdaptiveExposure(baseline, min, Math.max(1, Math.round(0.5f / compensationStep)));
+    }
+
+    private void adjustAdaptiveExposure(int token, double fps, Long exposure) {
+        if (!adaptiveEnabled || adaptiveRejected || adaptiveExposure == null || exposure == null
+                || token != generation.get() || nativeSession == null || !samsungNative60Active) return;
+        // Do not replace an AF metering/lock request. Resume on next camera session.
+        if (focusRegion != null) {
+            adaptiveStatus = "Adaptacja EV wstrzymana po ręcznym AF";
+            return;
+        }
+        int before = adaptiveExposure.current();
+        int after = adaptiveExposure.sample(fps, exposure);
+        adaptiveStatus = String.format(java.util.Locale.US, "Adaptacja: %.2f EV (żądane)", after * compensationStep);
+        if (after == before) return;
+        try {
+            CaptureRequest.Builder request = buildBaseRequest(null, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
+            nativeSession.setRepeatingRequest(request.build(), sensorCallback(token), cameraHandler);
+        } catch (Exception e) {
+            adaptiveRejected = true;
+            adaptiveStatus = "Adaptacja EV odrzucona; zachowano poprzednie żądanie";
+        }
+    }
+
+    private CameraCaptureSession.CaptureCallback sensorCallback(int token) {
+        return new CameraCaptureSession.CaptureCallback() {
+            @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r,
+                    android.hardware.camera2.TotalCaptureResult result) {
+                if (s == nativeSession) recordSensorResult(token, result);
+            }
+        };
     }
 
     @Override
@@ -451,6 +506,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                     return;
                 }
                 nativeSession = configured;
+                resetAdaptiveExposure();
                 telemetryGeneration = -1;
                 sensorTelemetryAtMs = 0L;
                 samsungNative60Active = true;
@@ -507,13 +563,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
             applySamsungNative60VendorKeys(builder, "repeating");
             CaptureRequest request = builder.build();
 
-            nativeSession.setRepeatingRequest(request, new CameraCaptureSession.CaptureCallback() {
-                @Override
-                public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r,
-                        android.hardware.camera2.TotalCaptureResult result) {
-                    recordSensorResult(token, result);
-                }
-            }, cameraHandler);
+            nativeSession.setRepeatingRequest(request, sensorCallback(token), cameraHandler);
 
             if (token == generation.get()) {
                 running = true;
@@ -586,6 +636,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 + " reason=" + reason + (retryStock ? " -> stock" : " -> legacy 120fps"));
 
         samsungNative60Active = false;
+        if (adaptiveEnabled && !retryStock) adaptiveStatus = "Adaptacja niedostępna w trybie zastępczym";
         if (manualIso > 0 && !retryStock) manualStatus = "Ręczna ekspozycja nieaktywna w trybie zastępczym";
         selectedRange = fallbackHighSpeedRange;
 
@@ -984,8 +1035,8 @@ public final class HighSpeedCamera2Source extends VideoSource {
         }
         if (samsungNative60Active && manualIso > 0 && manualExposureNs > 0L && !manualRejected) {
             applyManualExposure(builder);
-        } else if (samsungNative60Active && requestedEv != 0 && compensationRange != null && compensationStep > 0f) {
-            int steps = compensationRange.clamp(Math.round(requestedEv / compensationStep));
+        } else if (samsungNative60Active && (requestedEv != 0 || adaptiveExposure != null) && compensationRange != null && compensationStep > 0f) {
+            int steps = adaptiveExposure != null && !adaptiveRejected ? adaptiveExposure.current() : compensationRange.clamp(Math.round(requestedEv / compensationStep));
             builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps);
         }
         return builder;

@@ -1,4 +1,4 @@
-# NikioCam — v0.6.11-nikio
+# NikioCam — v0.6.12-nikio
 ## Baseline
 Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 1080p60 at the receiver with intermittent 30 FPS, block artifacts, and inability to lock the screen. Preserve the proven Samsung native path.
 ## Implemented in this checkpoint (source only; pending local compilation)
@@ -14,7 +14,7 @@ Upstream v0.6.2, commit 193853e91accd14d91882adc7f733b5590709b14. User observed 
 3. H.265 negotiation end-to-end, hardware decoder where feasible, bitrate capabilities and optional exposure controls; preserve H.264 fallback.
 4. Polish UI, settings persistence, installer and OBS branding.
 ## Local build
-Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.11-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
+Open repo in Android Studio and install the SDK matching app/build.gradle (37) and compatible Gradle/JDK; daemon criteria currently request JDK 25. Sync first. On Windows run `powershell -ExecutionPolicy Bypass -File packaging\build_android_package.ps1` from the repo root. Output `release\NikioCam-Android-v0.6.12-nikio-debug.apk`. For initial tests the existing CamDroid Windows receiver can be reused.
 ## Acceptance
 Record actual receiver FPS for at least 10 minutes, test 30/60, 720/1080, both cameras, USB disconnect/reconnect, rotation, brightness restoration and OBS capture. Mark results pending until tested. Never treat a requested FPS or bitrate as measured performance.
 
@@ -49,3 +49,6 @@ Added optional AE compensation -2 to +2 EV for native Samsung automatic exposure
 
 ## v0.6.11 — optional GPU decoder
 Windows receiver opt-in D3D11VA via PyAV >=17, checks compiled devices, requests CPU-accessible frames for unchanged OBS shared-memory path. Any connection/decode failure with GPU requested falls back to CPU for that worker; reconnect manually to retry GPU. CPU remains default. Decoder diagnostics distinguish requested and confirmed GPU. Existing venv dependencies refreshed during EXE build. GPU/Windows performance and build pending physical test. Reference: https://pyav.basswood.io/docs/18.0/api/codec.html and https://github.com/PyAV-Org/PyAV/issues/2411.
+
+## v0.6.12 — adaptive brightness experiment
+Opt-in native automatic AE feedback uses measured sensor cadence and exposure. After two slow windows with >=15 ms exposure it lowers requested EV by approximately 0.5, bounded to 2 EV below selected baseline and camera range. Three-window cooldown; gradual recovery after eight bright/fast windows. Disabled in manual exposure, suspended after tap AF until camera session restart, stops adapting if request rejected. Not a hard shutter cap; darker output and HAL ignoring EV possible. Physical tests and Android build pending.

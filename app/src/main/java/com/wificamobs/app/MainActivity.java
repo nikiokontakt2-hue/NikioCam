@@ -97,6 +97,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch dimScreenSwitch;
     private Switch fixed60Switch;
     private Switch manualExposureSwitch;
+    private Switch adaptiveExposureSwitch;
     private Switch noPreviewSwitch;
     private Switch backgroundModeSwitch;
     private boolean activityResumed = false;
@@ -237,6 +238,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         dimScreenSwitch = findViewById(R.id.dimScreenSwitch);
         fixed60Switch = findViewById(R.id.fixed60Switch);
         manualExposureSwitch = findViewById(R.id.manualExposureSwitch);
+        adaptiveExposureSwitch = findViewById(R.id.adaptiveExposureSwitch);
         noPreviewSwitch = findViewById(R.id.noPreviewSwitch);
         backgroundModeSwitch = findViewById(R.id.backgroundModeSwitch);
         isoSpinner = findViewById(R.id.isoSpinner);
@@ -272,6 +274,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         codecSpinner.setSelection(prefs.getBoolean("hevc", false) ? 1 : 0);
         fixed60Switch.setChecked(prefs.getBoolean("fixed60", false));
         manualExposureSwitch.setChecked(prefs.getBoolean("manual", false));
+        adaptiveExposureSwitch.setChecked(prefs.getBoolean("adaptive_ev", false));
         noPreviewSwitch.setChecked(prefs.getBoolean("no_preview", false));
         backgroundModeSwitch.setChecked(prefs.getBoolean("background", false));
         micSwitch.setChecked(prefs.getBoolean("mic", false));
@@ -1532,6 +1535,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 .putInt("fps", fps).putInt("bitrate", bitrateMbps)
                 .putBoolean("fixed60", fixed60Switch.isChecked()).putBoolean("manual", manualExposureSwitch.isChecked())
                 .putInt("iso_index", isoSpinner.getSelectedItemPosition()).putInt("exposure_index", exposureSpinner.getSelectedItemPosition())
+                .putBoolean("adaptive_ev", adaptiveExposureSwitch.isChecked())
                 .putInt("ev", evSpinner.getSelectedItemPosition() - 2)
                 .putBoolean("hevc", codecSpinner.getSelectedItemPosition() == 1)
                 .putBoolean("no_preview", noPreviewSwitch.isChecked()).putBoolean("background", backgroundModeSwitch.isChecked()).putBoolean("mic", wantsAudio).apply();
@@ -1637,7 +1641,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             int iso = manualExposureSwitch.isChecked() ? ISO_VALUES[Math.max(0, isoSpinner.getSelectedItemPosition())] : 0;
             long exposureNs = manualExposureSwitch.isChecked() ? EXPOSURE_NS[Math.max(0, exposureSpinner.getSelectedItemPosition())] : 0L;
-            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2);
+            highSpeedSource = new HighSpeedCamera2Source(this, selectedCameraId, fixed60Switch.isChecked(), iso, exposureNs, evSpinner.getSelectedItemPosition() - 2, adaptiveExposureSwitch.isChecked());
             highSpeedMicSource = wantsAudio ? new MicrophoneSource(MediaRecorder.AudioSource.DEFAULT) : null;
             highSpeedStream = new RtspServerStream(this, RTSP_PORT, this, highSpeedSource, wantsAudio ? highSpeedMicSource : new NoAudioSource());
             highSpeedStream.setVideoCodec(codecSpinner.getSelectedItemPosition() == 1 ? VideoCodec.H265 : VideoCodec.H264);
@@ -1769,6 +1773,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         isoSpinner.setEnabled(!streaming && manualExposureSwitch.isChecked());
         exposureSpinner.setEnabled(!streaming && manualExposureSwitch.isChecked());
         evSpinner.setEnabled(!streaming && !manualExposureSwitch.isChecked());
+        adaptiveExposureSwitch.setEnabled(!streaming && !manualExposureSwitch.isChecked());
     }
 
     private String thermalStatusText() {
@@ -1852,7 +1857,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     + verdict + thermalStatusText()
                     + (highSpeedSource != null ? "\n" + highSpeedSource.getSensorTelemetry()
                         + " | " + highSpeedSource.getModeStatus()
-                        + (manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getManualStatus() : "") : ""));
+                        + (manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getManualStatus() : "")
+                        + (adaptiveExposureSwitch.isChecked() && !manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getAdaptiveStatus() : "") : ""));
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean normal60 = resolution != null && cameraSupportsFpsForResolution(selectedCameraId, resolution, 60);
