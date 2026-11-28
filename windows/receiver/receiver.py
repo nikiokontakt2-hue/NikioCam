@@ -540,8 +540,6 @@ class UnifiedReceiverWindow:
         # A janela acompanha a orientação do vídeo. Um mínimo quadrado/baixo evita
         # que a restrição antiga 720x405 impeça o formato 9:16 no modo retrato.
         self.window.set_minimum_size(520, 390)
-        self.window.push_handlers(self)
-
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events: queue.Queue = queue.Queue(maxsize=100)
         self.audio_monitor = AudioMonitor()
@@ -588,6 +586,7 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
         self._last_ui_refresh = 0.0
 
+        self.window.push_handlers(self)
         pyglet.clock.schedule_interval(self.update, 1 / 120.0)
 
     def _load_settings(self) -> dict:
@@ -657,10 +656,8 @@ class UnifiedReceiverWindow:
         if frame_changed:
             self._last_preview_at = now
             self._last_preview_arrival = now
-        elif self.display_fps and now - self._last_preview_arrival >= 2.0:
-            self.display_fps = 0.0
-            self._frame_count = 0
-            self._fps_started = time.perf_counter()
+        elif self.texture is not None and now - self._last_preview_arrival >= 2.0:
+            self._clear_preview()
         ui_changed = False
 
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error

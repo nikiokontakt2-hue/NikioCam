@@ -171,7 +171,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     };
 
     private void sessionUi(long generation, Runnable action) {
-        runOnUiThread(() -> {
+        // Never tear down a partially initialized stream from a synchronous callback.
+        sessionHandler.post(() -> {
             if (!activityDestroyed && generation == streamGeneration && highSpeedStream != null) action.run();
         });
     }
@@ -1094,7 +1095,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             rtspCamera.setVideoCodec(VideoCodec.H264);
             rtspCamera.getStreamClient().setClientListener(this);
             rtspCamera.getStreamClient().setLogs(false);
-            rtspCamera.setFpsListener(fps -> runOnUiThread(() -> onMeasuredFps(fps)));
+            // Discovery/idle preview must never contribute to active encoder statistics.
+            rtspCamera.setFpsListener(fps -> runOnUiThread(() -> {
+                if (!usingStreamBase && !activityDestroyed && rtspCamera != null && rtspCamera.isStreaming()) onMeasuredFps(fps);
+            }));
 
             loadCameraOptions();
             setupAudioDeviceDiscovery();
@@ -1875,6 +1879,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             streamStartedAt = 0;
             audioWasPrepared = false;
             status("Nie udało się uruchomić 30 FPS: " + safeMessage(e));
+            streamButton.setText("URUCHOM KAMERĘ");
             setStreamingUi(false);
             startPreviewSafely();
         }
@@ -1975,6 +1980,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             streamStartedAt = 0;
             audioWasPrepared = false;
             status("Nie udało się uruchomić " + outputFps + " FPS High-Speed: " + safeMessage(e));
+            streamButton.setText("URUCHOM KAMERĘ");
             setStreamingUi(false);
             startPreviewSafely();
         }
