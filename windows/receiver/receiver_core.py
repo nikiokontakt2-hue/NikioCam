@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 @dataclass(frozen=True)
 class ReceiverConfig:
     rtsp_url: str
+    decoder_threads: int = 2
 
     @property
     def normalized_url(self) -> str:
@@ -38,6 +39,29 @@ class ReceiverConfig:
             "analyzeduration": "100000",
             "buffer_size": "262144",
         }
+
+
+class RelativeDelay:
+    """Estimate extra delay since the freshest observed PTS/monotonic offset.
+    This is not camera-to-screen latency. Reset per RTSP connection.
+    """
+    def __init__(self) -> None:
+        self._best = None
+        self._last_pts = None
+
+    def observe(self, pts_seconds: Optional[float], now: float) -> Optional[float]:
+        if pts_seconds is None:
+            return None
+        from math import isfinite
+        if not isfinite(pts_seconds) or not isfinite(now):
+            return None
+        if self._last_pts is not None and (pts_seconds < self._last_pts - 0.5 or pts_seconds > self._last_pts + 10.0):
+            self._best = None
+        self._last_pts = pts_seconds
+        offset = now - pts_seconds
+        if self._best is None or offset < self._best:
+            self._best = offset
+        return max(0.0, (offset - self._best) * 1000.0)
 
 
 class LatestFrameSlot:

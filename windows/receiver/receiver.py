@@ -31,7 +31,7 @@ except ImportError:
     key = None
     mouse = None
 
-from receiver_core import LatestFrameSlot, ReceiverConfig
+from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
@@ -80,6 +80,8 @@ class RuntimeStats:
     obs_video_frames: int = 0
     obs_video_drops: int = 0
     obs_video_fps: float = 0.0
+    relative_delay_ms: Optional[float] = None
+    decoder_threads: int = 0
 
 
 class AudioMonitor:
@@ -293,11 +295,14 @@ class ReceiverWorker(threading.Thread):
             raise RuntimeError("RTSP połączone, ale brak ścieżki wideo")
 
         try:
-            video_stream.codec_context.thread_count = 1
-            video_stream.thread_type = "SLICE"
+            video_stream.codec_context.thread_count = self.config.decoder_threads
+            video_stream.codec_context.thread_type = "SLICE"
         except Exception:
             pass
 
+        self.stats.decoder_threads = int(video_stream.codec_context.thread_count or 0)
+        delay = RelativeDelay()
+        self.stats.relative_delay_ms = None
         self.stats.codec = video_stream.codec_context.name or "H.264"
         if audio_stream is not None:
             self.stats.audio_codec = audio_stream.codec_context.name or "AAC"
@@ -333,6 +338,7 @@ class ReceiverWorker(threading.Thread):
                     self.stats.width = frame.width
                     self.stats.height = frame.height
                     self.stats.last_frame_at = time.monotonic()
+                    self.stats.relative_delay_ms = delay.observe(frame.time, self.stats.last_frame_at)
                     count_window += 1
             elif packet.stream.type == "audio" and self.audio_router.enabled:
                 for frame in packet.decode():
@@ -409,6 +415,9 @@ class UnifiedReceiverWindow:
         if self.theme_name not in self.PALETTES:
             self.theme_name = "dark"
         self.url_text = self.settings.get("url", "rtsp://192.168.0.5:8554/")
+        self.preview_enabled = bool(self.settings.get("preview_enabled", True))
+        saved_threads = self.settings.get("decoder_threads", 2)
+        self.decoder_threads = saved_threads if saved_threads in (1, 2, 4) else 2
 
         self.window = pyglet.window.Window(
             width=1280,
@@ -502,6 +511,8 @@ class UnifiedReceiverWindow:
                 json.dumps(
                     {
                         "theme": self.theme_name,
+                        "preview_enabled": self.preview_enabled,
+                        "decoder_threads": self.decoder_threads,
                         "url": self.url_text,
                         "obs_audio": self.obs_audio_bridge.enabled if hasattr(self, "obs_audio_bridge") else True,
                         "pc_monitor": self.audio_monitor.enabled if hasattr(self, "audio_monitor") else False,
@@ -519,7 +530,7 @@ class UnifiedReceiverWindow:
 
     def update(self, _dt: float) -> None:
         self._poll_events()
-        frame_changed = self._consume_latest_frame()
+        frame_changed = self._consume_latest_frame() if self.preview_enabled else False
         ui_changed = False
 
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error
@@ -901,6 +912,8 @@ class UnifiedReceiverWindow:
             self._apply_preview_geometry("landscape", 0, 0, video_w, video_h)
 
     def _draw_video(self) -> None:
+        if not self.preview_enabled:
+            return
         tex = self._preview_texture or self.texture
         if tex is None:
             return
@@ -969,14 +982,14 @@ class UnifiedReceiverWindow:
     def _build_controls_cache(self) -> None:
         p = self.palette
         panel_w = min(560, max(430, self.window.width - 24))
-        panel_h = 252
+        panel_h = 302
         x = 12
         top = self.window.height - 12
         y = top - panel_h
         self._add_rect("panel", x, y, panel_w, panel_h, p["panel"], p["panel_alpha"])
 
         self._add_label("title", "NikioCam", x + 16, top - 24, 17, emphasis=True)
-        self._add_label("subtitle", "Odbiornik lokalny · RTSP/TCP · H.264 + AAC", x + 16, top - 49, 9, color=p["muted"])
+        self._add_label("subtitle", "Odbiornik lokalny · RTSP/TCP · H.264 / H.265", x + 16, top - 49, 9, color=p["muted"])
 
         self._add_button("theme", x + panel_w - 196, top - 42, 86, 30, "Motyw")
         self._add_button("hide", x + panel_w - 102, top - 42, 86, 30, "Ukryj")
@@ -999,14 +1012,20 @@ class UnifiedReceiverWindow:
         self._add_button("pc_monitor", x + 320, button_y, 166, 32,
                          "Odsłuch PC: WŁ." if monitor_on else "Odsłuch PC: WYŁ.", active=monitor_on)
 
-        self._add_label("status", "", x + 16, top - 173, 9, emphasis=True)
-        self._add_label("metrics", "", x + 16, top - 195, 8, color=p["muted"])
-        self._add_label("obs_metrics", "", x + 16, top - 216, 8, color=p["muted"])
+        self._add_button("preview", x + 16, top - 183, 150, 30,
+                         "Podgląd: WŁ." if self.preview_enabled else "Podgląd: WYŁ.", active=self.preview_enabled)
+        self._add_button("decoder", x + 176, top - 183, 150, 30,
+                         f"Dekoder CPU: {self.decoder_threads}")
+        self._add_button("usb", x + 336, top - 183, 150, 30, "Adres USB")
+        self._add_label("status", "", x + 16, top - 205, 9, emphasis=True)
+        self._add_label("metrics", "", x + 16, top - 226, 8, color=p["muted"])
+        self._add_label("obs_metrics", "", x + 16, top - 246, 8, color=p["muted"])
         self._add_label(
             "help",
-            f"OBS: audio UDP 127.0.0.1:{DEFAULT_PORT} + obraz SHM · Wyłącz odsłuch, aby uniknąć sprzężeń.",
-            x + 16, top - 237, 8, color=p["muted"]
+            "Podgląd można wyłączyć bez zatrzymywania źródła OBS.",
+            x + 16, top - 285, 8, color=p["muted"]
         )
+        self._add_label("delay", "", x + 16, top - 266, 8, color=p["muted"])
 
     def _build_compact_cache(self) -> None:
         p = self.palette
@@ -1046,6 +1065,9 @@ class UnifiedReceiverWindow:
         if self.ui_labels.get("metrics") is not None:
             self.ui_labels["metrics"].text = metrics[:115]
 
+        if self.ui_labels.get("delay") is not None:
+            relative = "—" if stats.relative_delay_ms is None else f"{stats.relative_delay_ms:.0f} ms"
+            self.ui_labels["delay"].text = f"Narastanie opóźnienia: {relative} | wątki dekodera: {stats.decoder_threads or '-'} (nie jest to całkowity lag)"
         obs_state = "WŁ." if self.obs_audio_bridge.enabled else "WYŁ."
         bridge = self.obs_audio_bridge.stats
         video = self.obs_video_bridge.snapshot_stats()
@@ -1087,6 +1109,23 @@ class UnifiedReceiverWindow:
                 self._ui_dirty = True
             elif name == "pc_monitor":
                 self.toggle_pc_monitor()
+                self._ui_dirty = True
+            elif name == "preview":
+                self.preview_enabled = not self.preview_enabled
+                self.display_fps = 0.0
+                self._frame_count = 0
+                self._fps_started = time.perf_counter()
+                self._save_settings()
+                self._ui_dirty = True
+            elif name == "decoder":
+                self.decoder_threads = {1: 2, 2: 4, 4: 1}[self.decoder_threads]
+                self.status_text = "Zmieniono liczbę wątków. Rozłącz i połącz ponownie."
+                self._save_settings()
+                self._ui_dirty = True
+            elif name == "usb":
+                self.url_text = "rtsp://127.0.0.1:18554/"
+                self.status_text = "Adres USB ustawiony. Najpierw uruchom connect_usb.bat."
+                self._save_settings()
                 self._ui_dirty = True
             elif name == "url":
                 self.editing_url = True
@@ -1163,7 +1202,7 @@ class UnifiedReceiverWindow:
             self.start_receiver()
 
     def start_receiver(self) -> None:
-        config = ReceiverConfig(self.url_text)
+        config = ReceiverConfig(self.url_text, self.decoder_threads)
         try:
             config.validate()
         except ValueError as exc:

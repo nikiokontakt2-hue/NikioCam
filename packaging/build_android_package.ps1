@@ -8,7 +8,7 @@ $ReleaseDir = Join-Path $Repo "release"
 $Gradle = Join-Path $Repo "gradlew.bat"
 
 if (-not (Test-Path $Gradle)) {
-    throw "gradlew.bat nao encontrado em $Repo"
+    throw "Nie znaleziono gradlew.bat w $Repo"
 }
 
 function Test-JavaHome([string]$Path) {
@@ -20,7 +20,7 @@ function Configure-Java {
     # 1) Respeite JAVA_HOME existente quando ele for valido.
     if (Test-JavaHome $env:JAVA_HOME) {
         $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
-        Write-Host "Java detectado via JAVA_HOME: $env:JAVA_HOME"
+        Write-Host "Java wykryta przez JAVA_HOME: $env:JAVA_HOME"
         return
     }
 
@@ -33,7 +33,7 @@ function Configure-Java {
             if (Test-JavaHome $Derived) {
                 $env:JAVA_HOME = $Derived
                 $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
-                Write-Host "Java detectado pelo PATH: $env:JAVA_HOME"
+                Write-Host "Java wykryta przez PATH: $env:JAVA_HOME"
                 return
             }
         } catch {
@@ -54,13 +54,13 @@ function Configure-Java {
         if (Test-JavaHome $Candidate) {
             $env:JAVA_HOME = $Candidate
             $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
-            Write-Host "Java detectado no Android Studio: $env:JAVA_HOME"
+            Write-Host "Java wykryta w Android Studio: $env:JAVA_HOME"
             return
         }
     }
 
     throw @"
-Java/JDK nao encontrado.
+Nie znaleziono Java/JDK.
 
 O Android Studio normalmente inclui um JBR em:
   C:\Program Files\Android\Android Studio\jbr
@@ -81,9 +81,9 @@ if (-not (Test-Path $LocalProperties)) {
     if (Test-Path $Sdk) {
         $escaped = $Sdk.Replace("\\", "\\\\").Replace(":", "\:")
         "sdk.dir=$escaped" | Set-Content -Encoding ASCII $LocalProperties
-        Write-Host "local.properties criado com SDK: $Sdk"
+        Write-Host "Utworzono local.properties z SDK: $Sdk"
     } else {
-        throw "Android SDK nao encontrado. Abra o projeto uma vez no Android Studio ou defina local.properties."
+        throw "Nie znaleziono Android SDK. Otworz projekt w Android Studio lub ustaw local.properties."
     }
 }
 
@@ -91,19 +91,19 @@ Push-Location $Repo
 try {
     if ($Clean) {
         & $Gradle clean
-        if ($LASTEXITCODE -ne 0) { throw "gradle clean falhou" }
+        if ($LASTEXITCODE -ne 0) { throw "Blad gradle clean" }
     }
 
-    Write-Host "Compilando APK instalavel do CamDroid..."
+    Write-Host "Budowanie APK NikioCam..."
     & $Gradle assembleDebug
-    if ($LASTEXITCODE -ne 0) { throw "assembleDebug falhou" }
+    if ($LASTEXITCODE -ne 0) { throw "Blad assembleDebug" }
 } finally {
     Pop-Location
 }
 
 $Apk = Join-Path $Repo "app\build\outputs\apk\debug\app-debug.apk"
 if (-not (Test-Path $Apk)) {
-    throw "APK nao encontrado em $Apk"
+    throw "Nie znaleziono APK w $Apk"
 }
 
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
@@ -114,5 +114,5 @@ Copy-Item -Force $Apk $Out
 
 Write-Host ""
 Write-Host "OK: $Out" -ForegroundColor Green
-Write-Host "Este APK usa assinatura debug e e ideal para nossos testes atuais."
-Write-Host "A assinatura release definitiva sera configurada antes da distribuicao publica."
+Write-Host "APK ma podpis debug i sluzy do testow."
+Write-Host "Podpis release wymaga osobnej konfiguracji."
