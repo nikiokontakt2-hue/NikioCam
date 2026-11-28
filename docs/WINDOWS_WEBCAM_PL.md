@@ -14,3 +14,6 @@ Zamknij odbiornik, pobierz aktualizację (`git pull`) i uruchom `Aktualizuj-i-zb
 
 ## Nowy pulpit 0.6.31
 Zakładka Połączenie: bezpośrednie przyciski trzech wyjść, profil kamery, adres i USB. Ustawienia: dekoder, dźwięk, ECO. Diagnostyka: FPS wejścia/wyjścia/podglądu, raport, folder. F1 panel, F2 start/stop, F3 USB, F4 tryb podglądu, F8 raport, F9 pomoc. Profile kamery mają również rozdzielczości pionowe 1080×1920 i 720×1280. Sterownik musi akceptować wybraną rozdzielczość.
+
+### Stan weryfikacji
+52/52 testów Python przeszło w izolowanym środowisku Linux (w tym rzeczywista pamięć współdzielona, UDP i symulowany sterownik kamery). Kompilacja programu Windows, jego wygląd na konkretnym ekranie i działanie rzeczywistego sterownika wymagają uruchomienia lokalnego buildera. Nie jest potrzebna nowa wersja APK dla zmian pulpitu 0.6.29–31.
