@@ -179,3 +179,6 @@ Extend camera draft with camera ID, pseudonymous audio-input token and backgroun
 
 ### v0.6.40 hardening audit
 Fix monitor result handling to avoid replacing status string with a tuple. Queue explicit STOP ahead of any pending config action during an active command; preserve known device serial. Manual decoder refresh now clears receiver stats and buffers on the same owner-thread teardown path as other reconnects, avoids GPU fallback on explicit refresh, and skips retry delay. Prevent commands while active USB identity is unresolved; clear cached phone diagnostics on new receive session. Increase minimum window height to prevent camera telemetry/footer overlap. Missing saved lens omitted from capability choices. No runtime GUI/Android claims.
+
+### Structured sensor telemetry
+Immutable once-per-second native result sample, generation/freshness checked, numeric sensor FPS, ISO, exposure/frame duration and AE range. No changes to request configuration. Report actual manual/adaptive status; PC displays sensor data separately from encoder, keeps at most 30 recent sampled observations for F8, clears on new device/session and drops mismatched responses. No background monitoring outside visible Camera tab. This is diagnostic instrumentation, not a verified 60 FPS low-light fix.

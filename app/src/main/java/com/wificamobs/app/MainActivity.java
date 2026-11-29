@@ -865,6 +865,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("thermal_level", readThermalLevel());
             report.put("native_samsung", highSpeedSource != null && highSpeedSource.isSamsungNative60Active());
             report.put("sensor", highSpeedSource == null ? "" : highSpeedSource.getSensorTelemetry());
+            report.put("sensor_metrics", highSpeedSource == null ? new org.json.JSONObject().put("fresh", false) : highSpeedSource.getSensorMetrics());
+            report.put("manual_status", highSpeedSource == null ? "" : highSpeedSource.getManualStatus());
+            report.put("adaptive_status", highSpeedSource == null ? "" : highSpeedSource.getAdaptiveStatus());
             report.put("mode", highSpeedSource == null ? "" : highSpeedSource.getModeStatus());
             report.put("background", foregroundToken != null);
             report.put("black_screen", blackScreenActive);

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections import deque
 import queue
 import sys
 import threading
@@ -33,7 +34,7 @@ except ImportError:
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request
-from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -566,6 +567,8 @@ class UnifiedReceiverWindow:
         self.camera_read_at = 0.0
         self.camera_poll_at = 0.0
         self.camera_report_utc = None
+        self.camera_history = deque(maxlen=30)
+        self.camera_report_serial = None
         self.phone_inflight = None
         self.phone_inflight_serial = None
         self.pending_phone_stop = False
@@ -748,11 +751,19 @@ class UnifiedReceiverWindow:
                 message, snapshot, serial, request, refresh_draft = payload
                 if request != "monitor" or snapshot is None:
                     self.phone_status = message
+                if snapshot is not None and self.active_usb and self.worker is not None and self.worker.usb_serial and serial != self.worker.usb_serial:
+                    snapshot = None
+                    self.phone_status = "Odpowiedź innego telefonu odrzucona. Odczytaj ponownie."
                 if snapshot is not None:
+                    if self.camera_report_serial != serial:
+                        self.camera_history.clear()
+                    self.camera_report_serial = serial
                     self.camera_report = snapshot
                     self.camera_read_at = time.monotonic()
                     from datetime import datetime, timezone
                     self.camera_report_utc = datetime.now(timezone.utc).isoformat()
+                    sample = telemetry_sample(snapshot, self.camera_report_utc, self.last_stats.decode_fps, self.last_stats.relative_delay_ms)
+                    if sample is not None: self.camera_history.append(sample)
                     if refresh_draft:
                         self.camera_choices = snapshot.get("choices", {})
                         self.camera_original = dict(snapshot["config"])
@@ -1394,6 +1405,7 @@ class UnifiedReceiverWindow:
             self._add_button("cam_report", x, top - 509, 190, 30, "Raport telefonu")
             self._add_button("cam_flush", x + 198, top - 509, 190, 30, "Odśwież odbiornik")
             self._add_label("cam_live", "", x, top - 528, 9, color=p["muted"])
+            self._add_label("cam_sensor", "", x, top - 548, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1458,7 +1470,9 @@ class UnifiedReceiverWindow:
         put("phone_status", self.phone_status[:62])
         if self.active_tab == "camera":
             put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])} • kliknij pole, aby zmienić")
-            put("cam_live", camera_telemetry(self.camera_report) if time.monotonic() - self.camera_read_at < 12 else "Telemetria: odczytaj telefon")
+            fresh = time.monotonic() - self.camera_read_at < 12
+            put("cam_live", camera_telemetry(self.camera_report) if fresh else "Telemetria: odczytaj telefon")
+            put("cam_sensor", sensor_telemetry(self.camera_report) if fresh else "Matryca: brak aktualnego pomiaru")
         shown = display_address(self.url_text, self.editing_url)
         caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
         put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
@@ -1755,6 +1769,9 @@ class UnifiedReceiverWindow:
             else:
                 self.phone_status = "Trwa polecenie USB. Spróbuj ponownie."
             return
+        if self.active_usb and self.worker is not None and not self.worker.usb_serial and pinned_serial is None:
+            self.phone_status = "Poczekaj na identyfikację telefonu USB."
+            return
         self.phone_command_busy = True
         if command == "start" and self.worker and self.worker.is_alive() and not self.active_usb:
             self.phone_command_busy = False
@@ -1853,6 +1870,7 @@ class UnifiedReceiverWindow:
             "phone_last_read": self.camera_report,
             "phone_read_utc": self.camera_report_utc,
             "phone_fresh_for_export": bool(fresh_phone),
+            "phone_recent_samples": list(self.camera_history),
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,
@@ -1908,7 +1926,7 @@ class UnifiedReceiverWindow:
             self.start_receiver()
 
     def start_receiver(self, usb=None) -> None:
-        if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
+        if self.closing or self.stopping_worker or self.phone_command_busy or (self.worker and self.worker.is_alive()):
             return
         self.stopping_worker = False
         use_usb = (self.url_text.strip() == USB_URL and self.auto_usb) if usb is None else bool(usb)
@@ -1939,6 +1957,8 @@ class UnifiedReceiverWindow:
         self.camera_report = None
         self.camera_read_at = 0.0
         self.camera_report_utc = None
+        self.camera_history.clear()
+        self.camera_report_serial = None
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         self.worker.start()
         self.status_text = "Łączenie RTSP/TCP…"

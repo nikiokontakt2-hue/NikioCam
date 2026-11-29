@@ -2,7 +2,7 @@ import base64
 import json
 import unittest
 from unittest.mock import Mock
-from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry
+from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry, sensor_telemetry, telemetry_sample
 from usb_transport import camera_request, PHONE_PACKAGE
 
 
@@ -69,3 +69,14 @@ class CameraControlTests(unittest.TestCase):
     def test_live_telemetry(self):
         self.assertIn("30 FPS", camera_telemetry({"diagnostics":{"streaming":True,"encoder_fps":30,"active_mbps":20,"thermal_level":2}}))
         self.assertIn("zatrzymana", camera_telemetry({"diagnostics":{"streaming":False}}))
+
+    def test_sensor_and_history(self):
+        snapshot = {"diagnostics":{"streaming":True,"encoder_fps":30,"sensor_metrics":{"fresh":True,"fps":29.9,"exposure_ms":31.0,"iso":800}}}
+        self.assertIn("29.9 FPS", sensor_telemetry(snapshot))
+        self.assertIn("31.0 ms", sensor_telemetry(snapshot))
+        self.assertIn("ISO 800", sensor_telemetry(snapshot))
+        self.assertIn("brak", sensor_telemetry({"diagnostics":{"sensor_metrics":{"fresh":False}}}))
+        sample = telemetry_sample(snapshot,"test",30,5)
+        self.assertEqual(sample["sensor"]["iso"],800)
+        self.assertEqual(sample["decode_fps"],30)
+        self.assertNotIn("config",sample)

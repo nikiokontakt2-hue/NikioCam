@@ -75,3 +75,25 @@ def camera_telemetry(snapshot):
     fps = d.get("encoder_fps")
     fps_label = f"{fps:g}" if type(fps) in (int, float) else "—"
     return f"Telefon: {fps_label} FPS • {d.get('active_mbps', '—')} Mb/s • term. {d.get('thermal_level', '—')}"
+
+
+def sensor_telemetry(snapshot):
+    d = (snapshot or {}).get("diagnostics", {})
+    s = d.get("sensor_metrics", {}) if isinstance(d, dict) else {}
+    if not isinstance(s, dict) or not s.get("fresh"):
+        return "Matryca: brak aktualnego pomiaru"
+    def num(key, precision=1):
+        v = s.get(key)
+        return f"{v:.{precision}f}" if type(v) in (int, float) else "—"
+    return f"Matryca: {num('fps')} FPS • {num('exposure_ms')} ms • ISO {num('iso', 0)}"
+
+
+def telemetry_sample(snapshot, utc, decode_fps, relative_delay_ms):
+    d = (snapshot or {}).get("diagnostics", {})
+    if not isinstance(d, dict):
+        return None
+    sensor = d.get("sensor_metrics", {})
+    return {"utc": utc, "streaming": bool(d.get("streaming")),
+            "encoder_fps": d.get("encoder_fps"), "active_mbps": d.get("active_mbps"),
+            "thermal": d.get("thermal_level"), "sensor": sensor if isinstance(sensor, dict) else {},
+            "decode_fps": decode_fps, "relative_delay_ms": relative_delay_ms}
