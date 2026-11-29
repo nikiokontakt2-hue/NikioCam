@@ -1,4 +1,8 @@
-# CamDroid Receiver — V0.6.1
+# NikioCam — odbiornik Windows
+
+[nikio.pl](https://nikio.pl) • [TikTok @nikio1337](https://www.tiktok.com/@nikio1337) • [YouTube @nikiogaming](https://www.youtube.com/@nikiogaming)
+
+Current EXE: `dist/NikioCam/NikioCam.exe`. Historical protocol notes below.
 
 Receiver/host desktop para Windows/Linux.
 
@@ -8,7 +12,7 @@ A janela local continua sendo apenas preview/controle. A V0.6.1 também publica 
 
 **Nenhuma lógica de rotação do Android foi alterada.** A orientação do vídeo enviada ao OBS vem das dimensões do frame RTSP já decodificado.
 
-No OBS não use mais **Captura de janela** quando estiver testando a source nativa `CamDroid`. Isso elimina área preta da janela e o efeito de recursão do próprio OBS.
+No OBS não use mais **Captura de janela** quando estiver testando a source nativa `NikioCam`. Isso elimina área preta da janela e o efeito de recursão do próprio OBS.
 
 ### Probe de vídeo
 

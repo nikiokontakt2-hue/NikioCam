@@ -1,10 +1,14 @@
-# CamDroid
+# NikioCam
 
-CamDroid is an open-source Android webcam project that sends a phone camera and optional microphone audio to a PC over the local network, with a native OBS Studio source for direct video + audio capture.
+**[nikio.pl](https://nikio.pl) • [TikTok @nikio1337](https://www.tiktok.com/@nikio1337) • [YouTube @nikiogaming](https://www.youtube.com/@nikiogaming)**
+
+NikioCam is a fork of CamDroid (MIT). Existing Android package and OBS bridge identifiers are retained for compatibility. Current local Windows build: `windows/receiver/dist/NikioCam/NikioCam.exe`. Previous CamDroid build is left untouched; update your shortcut. Local APK is debug-signed. Installer requires separate validation.
+
+NikioCam is an open-source Android webcam project that sends a phone camera and optional microphone audio to a PC over the local network, with a native OBS Studio source for direct video + audio capture.
 
 Current release checkpoint: **v0.6.2 — Android + Windows release packaging, native OBS video/audio and robust orientation handling**.
 
-> **Compatibility:** CamDroid is designed for broad 30 FPS compatibility on Camera2-compatible Android devices. Native 60 FPS depends on capabilities and vendor controls exposed by the manufacturer to third-party Camera2 apps and cannot be guaranteed on every device.
+> **Compatibility:** NikioCam is designed for broad 30 FPS compatibility on Camera2-compatible Android devices. Native 60 FPS depends on capabilities and vendor controls exposed by the manufacturer to third-party Camera2 apps and cannot be guaranteed on every device.
 
 ## Current features
 
@@ -16,12 +20,12 @@ Current release checkpoint: **v0.6.2 — Android + Windows release packaging, na
 - Camera switching, tap-to-focus and press/hold focus.
 - Configurable bitrate.
 - Windows/Linux Python receiver with low-latency preview.
-- Native OBS Studio source named **CamDroid** with direct video + audio.
+- Native OBS Studio source named **NikioCam** with direct video + audio.
 - Local audio bridge: PCM 48 kHz stereo s16 over localhost UDP.
 - Local video bridge: I420 frames over shared memory.
 - Automatic crop of black bars when Android keeps the encoded dimensions from the previous orientation.
 - Native Samsung 60 FPS path that avoids the blur observed with the old constrained-high-speed 120→60 approach.
-- Windows installer that deploys the CamDroid Host, bundled runtime and native OBS plugin.
+- Windows installer that deploys the NikioCam Host, bundled runtime and native OBS plugin.
 
 ## Architecture
 
@@ -32,14 +36,14 @@ RootEncoder / H.264 + optional AAC
    ↓
 RTSP over TCP / local Wi-Fi
    ↓
-CamDroid receiver
+NikioCam receiver
    ├─ local preview
    ├─ audio: AAC -> PCM -> UDP 127.0.0.1:44560
    └─ video: decoded I420 -> shared memory CamDroidVideoV1
                             ↓
                      native OBS plugin
                             ↓
-                     source: CamDroid
+                     source: NikioCam
                       video + audio
 ```
 
@@ -49,7 +53,7 @@ The native OBS path does not use Window Capture and does not require a virtual a
 
 Some Android Camera2 rotation paths keep the H.264 encoded dimensions from the previous orientation.
 
-CamDroid handles both cases on the PC side:
+NikioCam handles both cases on the PC side:
 
 - portrait picture inside a landscape frame, with black side bars;
 - landscape picture inside a portrait frame, with black bars above and below.
@@ -94,12 +98,12 @@ Release signing material is intentionally **not** stored in the repository.
 For end users, use:
 
 ```text
-CamDroid-Setup-v0.6.2.exe
+NikioCam-Setup-v0.6.47.exe
 ```
 
 The installer deploys:
 
-- CamDroid Host and bundled runtime to `Program Files\CamDroid`;
+- NikioCam Host and bundled runtime to `Program Files\NikioCam`;
 - the native OBS plugin to `ProgramData\obs-studio\plugins\camdroid-audio`;
 - a Start Menu shortcut;
 - an optional Desktop shortcut;
@@ -107,10 +111,10 @@ The installer deploys:
 
 Normal use after installation:
 
-1. Open **CamDroid** on the PC.
+1. Open **NikioCam** on the PC.
 2. Start streaming from the Android app.
 3. Open OBS Studio.
-4. Add a source: **CamDroid**.
+4. Add a source: **NikioCam**.
 
 No Python, CMake, Visual Studio, PowerShell install script, Window Capture or virtual audio cable is required by the end user.
 
@@ -186,8 +190,8 @@ cd ..\packaging
 Output:
 
 ```text
-release\CamDroid-Setup-v0.6.2.exe
-release\CamDroid-Setup-v0.6.2-SHA256.txt
+release\NikioCam-Setup-v0.6.47.exe
+release\NikioCam-Setup-v0.6.47-SHA256.txt
 ```
 
 See [`packaging/README_RELEASE_V0.6.2.md`](packaging/README_RELEASE_V0.6.2.md).
@@ -220,4 +224,4 @@ See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for project notices.
 
 ## License
 
-CamDroid is released under the MIT License. See [`LICENSE`](LICENSE).
+NikioCam is released under the MIT License. See [`LICENSE`](LICENSE).

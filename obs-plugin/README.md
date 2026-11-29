@@ -1,6 +1,10 @@
-# CamDroid — V0.6.1 direct video + audio
+# NikioCam — native OBS source
 
-Plugin nativo para OBS Studio. A mesma source **CamDroid** recebe:
+[nikio.pl](https://nikio.pl) • [TikTok @nikio1337](https://www.tiktok.com/@nikio1337) • [YouTube @nikiogaming](https://www.youtube.com/@nikiogaming)
+
+Legacy OBS identifiers and DLL retained; protocol notes below.
+
+Plugin nativo para OBS Studio. A mesma source **NikioCam** recebe:
 
 - áudio PCM pelo bridge UDP local `127.0.0.1:44560`;
 - vídeo I420 por shared memory local `CamDroidVideoV1`;
@@ -26,7 +30,7 @@ cd <caminho-do-repositorio>\obs-plugin
 .\build_windows.ps1 -Clean
 ```
 
-O binário continua se chamando `camdroid-audio.dll` nesta fase para não criar resíduos/duplicatas de plugin durante a migração. A source visível no OBS passa a se chamar apenas **CamDroid**.
+O binário continua se chamando `camdroid-audio.dll` nesta fase para não criar resíduos/duplicatas de plugin durante a migração. A source visível no OBS passa a se chamar apenas **NikioCam**.
 
 Depois, com o OBS fechado:
 
@@ -39,12 +43,12 @@ Depois, com o OBS fechado:
 1. Feche `run_audio_probe.bat` e `run_video_probe.bat` antes de abrir a source no OBS.
 2. Recompile e reinstale o plugin.
 3. Abra o OBS.
-4. Se você já tinha `CamDroid Audio` na cena, ela deve reaparecer como **CamDroid** e agora ter vídeo + áudio.
-5. Se necessário, remova a antiga **Captura de janela** e adicione `+ -> CamDroid`.
-6. Abra o CamDroid Host e conecte ao celular.
+4. Se você já tinha `CamDroid Audio` na cena, ela deve reaparecer como **NikioCam** e agora ter vídeo + áudio.
+5. Se necessário, remova a antiga **Captura de janela** e adicione `+ -> NikioCam`.
+6. Abra o NikioCam Host e conecte ao celular.
 
 O resultado esperado é vídeo direto no canvas + áudio no Mixer, sem capturar a janela do receiver e sem efeito de espelho infinito.
 
 ## Diagnóstico
 
-O log do OBS usa o prefixo `[CamDroid]` e mostra separadamente áudio e vídeo. O receiver também possui `run_video_probe.bat` para validar somente a shared memory antes do OBS.
+O log do OBS usa o prefixo `[NikioCam]` e mostra separadamente áudio e vídeo. O receiver também possui `run_video_probe.bat` para validar somente a shared memory antes do OBS.

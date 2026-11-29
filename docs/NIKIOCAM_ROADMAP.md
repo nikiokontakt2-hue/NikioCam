@@ -220,3 +220,6 @@ UI creator links on Android and Windows About tab; user-initiated only, no water
 
 ### v0.6.47 packaging
 New executable and output directory NikioCam; old dist/CamDroid left unchanged as rollback, update shortcuts and re-enable startup if needed. Android package/signature, preferences, OBS source ID, DLL, shared memory and mutex retained. Installer uses receiver version; separate local test required. No signed release claimed.
+
+### v0.6.47 documentation and OBS
+Brand links in main, Windows and OBS README; visible OBS logging/description uses NikioCam, preserves source ID, shared memory name, DLL and upstream attribution. Historical install/uninstall scripts explicitly marked as legacy in packaging notes. Diagnostic AUTO reports live action count.

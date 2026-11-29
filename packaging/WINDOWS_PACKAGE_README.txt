@@ -1,13 +1,9 @@
-CamDroid Windows packaging
+NikioCam Windows packaging
+https://nikio.pl
+TikTok: https://www.tiktok.com/@nikio1337
+YouTube: https://www.youtube.com/@nikiogaming
 
-The public Windows distribution path changed in v0.6.2.
-
-OFFICIAL END-USER PACKAGE:
-  release\CamDroid-Setup-v0.6.2.exe
-
-Build it with:
-  packaging\build_installer.ps1
-
-The older portable ZIP + Install-CamDroid.ps1 / Uninstall-CamDroid.ps1 flow is
-kept only for development/legacy use and should not be presented as the normal
-installation path for end users.
+Local host: windows\receiver\dist\NikioCam\NikioCam.exe
+Installer: release\NikioCam-Setup-v<VERSION>.exe (requires separate local build/test).
+Legacy Install-CamDroid.ps1 and Uninstall-CamDroid.ps1 are historical upstream scripts; do not use for new NikioCam packages.
+Existing OBS bridge identifiers and MIT notices retained.

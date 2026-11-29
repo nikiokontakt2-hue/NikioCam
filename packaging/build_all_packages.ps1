@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "CamDroid v0.6.2 release packaging" -ForegroundColor Cyan
+Write-Host "NikioCam release packaging" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Windows: gerando o instalador oficial..." -ForegroundColor Cyan
 

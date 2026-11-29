@@ -2063,6 +2063,7 @@ class UnifiedReceiverWindow:
                                "tripod_black": self.tripod_black, "tripod_black_status": self.tripod_black_status},
             "auto_tune": {"enabled": self.auto_tune.enabled, "status": self.auto_tune.status,
                           "restarts_requested": self.auto_tune.count, "refreshes": self.auto_tune.refreshes,
+                          "live_changes": self.auto_tune.live_changes,
                           "history": list(self.auto_history)},
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,

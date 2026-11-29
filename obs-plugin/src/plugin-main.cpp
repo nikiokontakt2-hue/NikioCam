@@ -43,7 +43,7 @@ MODULE_EXPORT const char *obs_module_name(void)
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-    return "Odbiera obraz i dzwiek PCM z lokalnego odbiornika NikioCam.";
+    return "Odbiera obraz i dzwiek PCM z lokalnego odbiornika NikioCam. nikio.pl";
 }
 
 namespace {
@@ -114,9 +114,9 @@ struct VideoSlotHeader {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(AudioBridgeHeader) == AUDIO_HEADER_SIZE, "CamDroid audio header must be 32 bytes");
-static_assert(sizeof(VideoSlotHeader) == VIDEO_SLOT_HEADER_SIZE, "CamDroid video slot header must be 64 bytes");
-static_assert(sizeof(VideoGlobalHeader) <= VIDEO_GLOBAL_HEADER_SIZE, "CamDroid video global header overflow");
+static_assert(sizeof(AudioBridgeHeader) == AUDIO_HEADER_SIZE, "NikioCam audio header must be 32 bytes");
+static_assert(sizeof(VideoSlotHeader) == VIDEO_SLOT_HEADER_SIZE, "NikioCam video slot header must be 64 bytes");
+static_assert(sizeof(VideoGlobalHeader) <= VIDEO_GLOBAL_HEADER_SIZE, "NikioCam video global header overflow");
 
 struct VideoMapping {
 #ifdef _WIN32
@@ -203,7 +203,7 @@ socket_handle_t create_bound_audio_socket()
 
     if (bind(sock, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr)) != 0) {
         blog(LOG_ERROR,
-             "[CamDroid] bind 127.0.0.1:%u failed (error=%d). Close audio_probe before using the OBS source.",
+             "[NikioCam] bind 127.0.0.1:%u failed (error=%d). Close audio_probe before using the OBS source.",
              AUDIO_BRIDGE_PORT, socket_last_error());
         socket_close(sock);
         return INVALID_SOCK;
@@ -217,7 +217,7 @@ void audio_receiver_loop(CamDroidSource *ctx)
     if (sock == INVALID_SOCK)
         return;
 
-    blog(LOG_INFO, "[CamDroid] audio listening on UDP 127.0.0.1:%u", AUDIO_BRIDGE_PORT);
+    blog(LOG_INFO, "[NikioCam] audio listening on UDP 127.0.0.1:%u", AUDIO_BRIDGE_PORT);
     std::vector<uint8_t> buffer(MAX_DATAGRAM);
     ctx->last_audio_log_ns = os_gettime_ns();
 
@@ -267,7 +267,7 @@ void audio_receiver_loop(CamDroidSource *ctx)
         const uint64_t now = os_gettime_ns();
         if (now - ctx->last_audio_log_ns >= 5ULL * NSEC_PER_SEC) {
             blog(LOG_INFO,
-                 "[CamDroid] audio OK: packets=%llu frames=%llu gaps=%llu invalid=%llu format=%uHz/%uch/s16le",
+                 "[NikioCam] audio OK: packets=%llu frames=%llu gaps=%llu invalid=%llu format=%uHz/%uch/s16le",
                  static_cast<unsigned long long>(ctx->audio_packets),
                  static_cast<unsigned long long>(ctx->audio_frames),
                  static_cast<unsigned long long>(ctx->audio_gaps),
@@ -277,7 +277,7 @@ void audio_receiver_loop(CamDroidSource *ctx)
     }
 
     socket_close(sock);
-    blog(LOG_INFO, "[CamDroid] audio listener stopped");
+    blog(LOG_INFO, "[NikioCam] audio listener stopped");
 }
 
 void close_video_mapping(VideoMapping &m)
@@ -451,7 +451,7 @@ void video_receiver_loop(CamDroidSource *ctx)
             if (!open_video_mapping(mapping)) {
                 const uint64_t now = os_gettime_ns();
                 if (now - last_open_log_ns >= 5ULL * NSEC_PER_SEC) {
-                    blog(LOG_INFO, "[CamDroid] waiting for video shared memory %s", VIDEO_SHM_NAME_WIN);
+                    blog(LOG_INFO, "[NikioCam] waiting for video shared memory %s", VIDEO_SHM_NAME_WIN);
                     last_open_log_ns = now;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -459,7 +459,7 @@ void video_receiver_loop(CamDroidSource *ctx)
             }
             ctx->last_video_sequence = 0;
             last_seen_ns = os_gettime_ns();
-            blog(LOG_INFO, "[CamDroid] video shared memory connected");
+            blog(LOG_INFO, "[NikioCam] video shared memory connected");
         }
 
         VideoSlotHeader h{};
@@ -470,7 +470,7 @@ void video_receiver_loop(CamDroidSource *ctx)
 
             const uint64_t now = last_seen_ns;
             if (now - ctx->last_video_log_ns >= 5ULL * NSEC_PER_SEC) {
-                blog(LOG_INFO, "[CamDroid] video OK: frames=%llu torn=%llu invalid=%llu %ux%u I420",
+                blog(LOG_INFO, "[NikioCam] video OK: frames=%llu torn=%llu invalid=%llu %ux%u I420",
                      static_cast<unsigned long long>(ctx->video_frames),
                      static_cast<unsigned long long>(ctx->video_torn),
                      static_cast<unsigned long long>(ctx->video_invalid), h.width, h.height);
@@ -494,7 +494,7 @@ void video_receiver_loop(CamDroidSource *ctx)
 
     obs_source_output_video(ctx->source, nullptr);
     close_video_mapping(mapping);
-    blog(LOG_INFO, "[CamDroid] video listener stopped");
+    blog(LOG_INFO, "[NikioCam] video listener stopped");
 }
 
 const char *source_get_name(void *)
@@ -515,7 +515,7 @@ void source_destroy(void *data)
         ctx->video_worker.join();
 
     blog(LOG_INFO,
-         "[CamDroid] source destroyed: audio packets=%llu frames=%llu gaps=%llu invalid=%llu; "
+         "[NikioCam] source destroyed: audio packets=%llu frames=%llu gaps=%llu invalid=%llu; "
          "video frames=%llu torn=%llu invalid=%llu",
          static_cast<unsigned long long>(ctx->audio_packets),
          static_cast<unsigned long long>(ctx->audio_frames),
@@ -543,11 +543,11 @@ void *source_create(obs_data_t *, obs_source_t *source)
         if (ctx->video_worker.joinable())
             ctx->video_worker.join();
         delete ctx;
-        blog(LOG_ERROR, "[CamDroid] failed to create bridge receiver threads");
+        blog(LOG_ERROR, "[NikioCam] failed to create bridge receiver threads");
         return nullptr;
     }
 
-    blog(LOG_INFO, "[CamDroid] source created (audio + async video)");
+    blog(LOG_INFO, "[NikioCam] source created (audio + async video)");
     return ctx;
 }
 
@@ -560,7 +560,7 @@ bool obs_module_load(void)
     WSADATA wsa{};
     const int rc = WSAStartup(MAKEWORD(2, 2), &wsa);
     if (rc != 0) {
-        blog(LOG_ERROR, "[CamDroid] WSAStartup failed: %d", rc);
+        blog(LOG_ERROR, "[NikioCam] WSAStartup failed: %d", rc);
         return false;
     }
 #endif
@@ -573,7 +573,7 @@ bool obs_module_load(void)
     source_info.destroy = source_destroy;
     obs_register_source(&source_info);
 
-    blog(LOG_INFO, "[CamDroid] plugin 0.6.1 loaded (audio + video)");
+    blog(LOG_INFO, "[NikioCam] plugin loaded (audio + video)");
     return true;
 }
 
@@ -582,5 +582,5 @@ void obs_module_unload(void)
 #ifdef _WIN32
     WSACleanup();
 #endif
-    blog(LOG_INFO, "[CamDroid] plugin unloaded");
+    blog(LOG_INFO, "[NikioCam] plugin unloaded");
 }
