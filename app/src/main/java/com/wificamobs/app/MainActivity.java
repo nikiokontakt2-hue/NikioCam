@@ -735,6 +735,18 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         org.json.JSONObject patch = payload.getJSONObject("patch");
         org.json.JSONObject expected = payload.getJSONObject("expected");
         org.json.JSONObject current = remoteValues();
+        boolean automatic = payload.optBoolean("automatic", false);
+        if (automatic) {
+            int level = readThermalLevel();
+            if (!isStreamingNow() || thermalStopped || !thermalProtectionSwitch.isChecked()
+                    || level < 0 || level >= 3 || !payload.optBoolean("restart", false)) return 14;
+            java.util.Iterator<String> autoKeys = patch.keys();
+            while (autoKeys.hasNext()) {
+                String k = autoKeys.next();
+                if (!("no_preview".equals(k) || "dim_screen".equals(k) || "bitrate".equals(k)
+                        || "hevc".equals(k) || "adaptive_ev".equals(k))) return 23;
+            }
+        }
         if (patch.length() > current.length() || expected.length() != patch.length()) return 23;
         if (patch.length() == 0 && !payload.optBoolean("restart", false)) return 23;
         java.util.Iterator<String> keys = patch.keys();

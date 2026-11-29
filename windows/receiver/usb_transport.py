@@ -117,7 +117,7 @@ CONFIG_RESULTS = {
 }
 
 
-def camera_request(command, run=None, *, expected_serial=None, patch=None, expected=None, restart=False):
+def camera_request(command, run=None, *, expected_serial=None, patch=None, expected=None, restart=False, automatic=False):
     if command not in ("read", "apply"):
         raise ValueError("Nieznane polecenie konfiguracji")
     if run is None:
@@ -127,7 +127,10 @@ def camera_request(command, run=None, *, expected_serial=None, patch=None, expec
     action = PHONE_PACKAGE + (".USB_READ" if command == "read" else ".USB_CONFIG")
     args = [*target, "shell", "am", "broadcast", "--receiver-foreground", "-a", action, "-p", PHONE_PACKAGE]
     if command == "apply":
-        data = json.dumps({"patch": patch, "expected": expected, "restart": bool(restart)}, ensure_ascii=True, separators=(",", ":")).encode()
+        payload = {"patch": patch, "expected": expected, "restart": bool(restart)}
+        if automatic:
+            payload["automatic"] = True
+        data = json.dumps(payload, ensure_ascii=True, separators=(",", ":")).encode()
         if len(data) > 4096:
             raise ValueError("Za duża konfiguracja")
         args += ["--es", "config", base64.urlsafe_b64encode(data).decode().rstrip("=")]

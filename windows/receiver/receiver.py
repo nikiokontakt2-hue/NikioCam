@@ -35,6 +35,7 @@ except ImportError:
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint
+from auto_tune import AutoTune
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -51,7 +52,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.42"
+APP_VERSION = "0.6.43"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -558,6 +559,8 @@ class UnifiedReceiverWindow:
         self.active_usb = False
         self.usb_on_launch = saved_bool(self.settings, "usb_on_launch", False)
         self.phone_commands = queue.Queue(maxsize=1)
+        self.auto_tune = AutoTune()
+        self.auto_history = deque(maxlen=12)
         self.camera_original = {}
         self.camera_draft = {}
         self.camera_report = None
@@ -810,13 +813,34 @@ class UnifiedReceiverWindow:
                 pending, restart = self.pending_camera_request
                 self.pending_camera_request = None
                 self.remote_camera(pending, restart=restart)
+            elif command == "camera_result" and request == "monitor" and self.auto_tune.enabled:
+                if snapshot is None:
+                    self.auto_tune.missing()
+                elif (not self.closing and not self.stopping_worker and self.active_usb
+                      and self.worker is not None and self.worker.usb_serial == completed_serial
+                      and self.camera_serial == completed_serial):
+                    decision = self.auto_tune.decide(snapshot, vars(self.last_stats), time.monotonic(),
+                        dirty=bool(changes(self.camera_original, self.camera_draft)[0]))
+                    if decision:
+                        action, patch = decision
+                        self.auto_history.append({"action": action, "patch": patch})
+                        if action == "apply":
+                            self.remote_camera("auto_apply", restart=True, automatic_patch=patch)
+                        else:
+                            self.worker.refresh_event.set()
+                            self._clear_preview()
+            if command == "camera_result" and request == "auto_apply":
+                ok = bool(snapshot and applied and all(snapshot["config"].get(k) == v for k,v in applied.items()))
+                self.auto_history.append({"result": "confirmed" if ok else "unconfirmed"})
+                if not ok:
+                    self.auto_tune.stop("AUTO: zapis niepotwierdzony")
         except queue.Empty:
             pass
         if (not self.closing and not self.stopping_worker and not self.phone_command_busy and self.active_usb
                 and self.worker is not None and self.worker.usb_serial and time.monotonic() >= self.camera_poll_at):
             serial = self.worker.usb_serial
             visible_camera = self.active_tab == "camera" and self.controls_visible and not self.window_hidden
-            if self.camera_auto_serial != serial or visible_camera:
+            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled:
                 self.camera_auto_serial = serial
                 self.camera_poll_at = time.monotonic() + 4.0
                 self.remote_camera("monitor")
@@ -1428,6 +1452,8 @@ class UnifiedReceiverWindow:
             self._add_label("cam_sensor", "", x, top - 548, 9, color=p["muted"])
             self._add_label("cam_health", "", x, top - 568, 9, color=p["muted"])
             self._add_label("cam_lag", "", x, top - 588, 9, color=p["muted"])
+            self._add_button("cam_auto", x, top - 632, w, 32, "AUTO: " + on(self.auto_tune.enabled), active=self.auto_tune.enabled)
+            self._add_label("cam_auto_status", "", x, top - 648, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1498,6 +1524,8 @@ class UnifiedReceiverWindow:
             thermal, lag = camera_health_hint(self.camera_report if fresh else None, s.relative_delay_ms)
             put("cam_health", thermal)
             put("cam_lag", lag)
+            put("cam_auto_label", "AUTO: " + ("WŁ." if self.auto_tune.enabled else "WYŁ."))
+            put("cam_auto_status", self.auto_tune.status[:65])
         shown = display_address(self.url_text, self.editing_url)
         caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
         put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
@@ -1537,6 +1565,9 @@ class UnifiedReceiverWindow:
             if name != "url" and self.editing_url:
                 self.editing_url = False
                 self._save_settings()
+            if self.auto_tune.enabled and (name in ("cam_undo", "cam_safe", "cam_apply", "cam_restart", "cam_flush") or name.startswith("cam_field_")):
+                self.auto_tune.stop("AUTO: przejęto sterowanie ręczne")
+                self._ui_dirty = True
             if name.startswith("tab_"):
                 self.active_tab = name[4:]
                 self._ui_dirty = True
@@ -1544,6 +1575,16 @@ class UnifiedReceiverWindow:
                 self.remote_camera("report" if name == "cam_report" else "read")
             elif name.startswith("cam_page_"):
                 self.camera_page = int(name.rsplit("_",1)[1])
+                self._ui_dirty = True
+            elif name == "cam_auto":
+                if self.auto_tune.enabled:
+                    self.auto_tune.stop("AUTO wyłączone")
+                elif self.active_usb and self.worker is not None and self.worker.usb_serial and not self.stopping_worker:
+                    if sys.platform != "win32" or self._confirm_auto_tune():
+                        self.auto_tune.toggle(time.monotonic())
+                        self.camera_poll_at = 0.0
+                else:
+                    self.phone_status = "Najpierw uruchom kamerę i połącz USB."
                 self._ui_dirty = True
             elif name == "cam_undo":
                 if self.camera_undo and self.camera_undo_serial == self.camera_serial and not self.phone_command_busy:
@@ -1730,7 +1771,14 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
         self.window.invalid = True
 
-    def remote_camera(self, command, restart=False):
+    def _confirm_auto_tune(self):
+        import ctypes
+        return ctypes.windll.user32.MessageBoxW(None,
+            "AUTO może zapisać ustawienia telefonu i do dwóch razy zrestartować aktywną transmisję. "
+            "Nie uruchamia zatrzymanej kamery. Zmiany pozostają zapisane; można je zmienić ręcznie. "
+            "AUTO wyłącza się po rozłączeniu lub przejęciu sterowania. Włączyć?", APP_TITLE, 0x24) == 6
+
+    def remote_camera(self, command, restart=False, automatic_patch=None):
         if self.closing:
             return
         if self.phone_command_busy:
@@ -1748,6 +1796,11 @@ class UnifiedReceiverWindow:
             if command == "combined": self.export_diagnostics(fresh_phone=False)
             return
         patch, expected = changes(self.camera_original, self.camera_draft)
+        if command == "auto_apply":
+            if not self.auto_tune.enabled or patch or not automatic_patch or self.camera_serial != self.worker.usb_serial:
+                return
+            patch = dict(automatic_patch)
+            expected = {k: self.camera_original[k] for k in patch}
         if command == "apply" and (not self.camera_original or (not patch and not restart)):
             self.phone_status = "Brak zmian. Najpierw odczytaj telefon."
             return
@@ -1771,10 +1824,10 @@ class UnifiedReceiverWindow:
                     target = run("-d", "get-serialno").strip()
                     if not target or target == "unknown":
                         raise UsbSetupError("Nie znaleziono telefonu USB.")
-                if command == "apply":
+                if command in ("apply", "auto_apply"):
                     if previous != target:
                         raise UsbSetupError("Zmieniono telefon. Odczytaj ustawienia ponownie.")
-                    code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart)
+                    code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart, automatic=command == "auto_apply")
                     if code in (20,21,26):
                         applied = patch
                         _, _, snapshot = camera_request("read", run, expected_serial=target)
@@ -1791,10 +1844,12 @@ class UnifiedReceiverWindow:
                         message = "Raport telefonu zapisany w folderze diagnostyki."
             except Exception as exc:
                 message = str(exc) if isinstance(exc, UsbSetupError) else "Błąd odczytu lub zapisu. Odczytaj stan telefonu."
-            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply"), applied)))
+            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply", "auto_apply"), applied)))
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
     def send_phone_command(self, command, pinned_serial=None):
+        if command == "stop":
+            self.auto_tune.stop("AUTO: ręczny STOP")
         if self.closing and not (command == "stop" and pinned_serial):
             return
         if self.phone_command_busy:
@@ -1916,6 +1971,9 @@ class UnifiedReceiverWindow:
             "phone_read_utc": self.camera_report_utc,
             "phone_fresh_for_export": bool(fresh_phone),
             "phone_recent_samples": list(self.camera_history),
+            "auto_tune": {"enabled": self.auto_tune.enabled, "status": self.auto_tune.status,
+                          "restarts_requested": self.auto_tune.count, "refreshes": self.auto_tune.refreshes,
+                          "history": list(self.auto_history)},
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,
@@ -2013,6 +2071,7 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
 
     def stop_receiver(self) -> None:
+        self.auto_tune.stop("AUTO: rozłączono")
         self.phone_connect_after_start = False
         worker = self.worker
         if worker and worker.is_alive():

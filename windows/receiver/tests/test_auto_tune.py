@@ -1,0 +1,66 @@
+import unittest
+from auto_tune import AutoTune
+
+
+def snapshot(**kw):
+    d = {"version":"0.6.43-nikio","streaming":True,"thermal_level":1,
+         "thermal_protection":True,"uptime_s":30,"encoder_fps":60,
+         "native_samsung":True,"sensor_metrics":{"fresh":True,"fps":60,"exposure_ms":15}}
+    d.update(kw)
+    return {"diagnostics":d,"config":{"fps":60,"bitrate":30,"hevc":True,
+            "no_preview":False,"dim_screen":False,"manual":False,"fixed60":False,"adaptive_ev":False}}
+
+
+class AutoTuneTests(unittest.TestCase):
+    def setUp(self):
+        self.policy = AutoTune()
+        self.policy.toggle(0)
+        self.stats = {"relative_delay_ms":1000,"decode_fps":48,"decoder_backend":"CPU"}
+
+    def run_samples(self, snap, start=20, **kw):
+        out = []
+        for i in range(3):
+            snap["diagnostics"]["captured_at_ms"] = (start+i)*1000
+            out.append(self.policy.decide(snap,self.stats,start+i*4,**kw))
+        return out
+
+    def test_three_samples_then_cooldown(self):
+        s = snapshot()
+        a = self.run_samples(s)
+        self.assertEqual(a[:2],[None,None])
+        self.assertEqual(a[2],("apply",{"no_preview":True,"dim_screen":True,"bitrate":20,"hevc":False}))
+        self.assertEqual(self.run_samples(s,40),[None]*3)
+
+    def test_hot_only_receiver_refresh(self):
+        self.assertEqual(self.run_samples(snapshot(thermal_level=3))[2],("refresh",{}))
+        self.assertEqual(self.policy.count,0)
+
+    def test_stopped_disarms(self):
+        self.assertIsNone(self.run_samples(snapshot(streaming=False))[2])
+        self.assertFalse(self.policy.enabled)
+
+    def test_old_apk_disarms(self):
+        self.assertIsNone(self.run_samples(snapshot(version="0.6.42-nikio"))[2])
+        self.assertFalse(self.policy.enabled)
+
+    def test_dirty_and_thermal_guard(self):
+        self.assertEqual(self.run_samples(snapshot(),dirty=True),[None]*3)
+        self.assertEqual(self.run_samples(snapshot(thermal_protection=False),40),[None]*3)
+        self.assertEqual(self.run_samples(snapshot(thermal_level=4),60),[None]*3)
+
+    def test_low_light_and_manual(self):
+        s = snapshot(sensor_metrics={"fresh":True,"fps":30,"exposure_ms":30})
+        self.assertTrue(self.run_samples(s)[2][1]["adaptive_ev"])
+        self.policy.reset()
+        s["config"]["manual"] = True
+        self.assertNotIn("adaptive_ev",self.run_samples(s,100)[2][1])
+
+    def test_budget_and_duplicate(self):
+        s = snapshot()
+        self.policy.count = 2
+        self.policy.refreshes = 2
+        self.assertEqual(self.run_samples(s),[None]*3)
+        self.policy.reset()
+        s["diagnostics"]["captured_at_ms"] = 1000
+        for now in (1,5,9):
+            self.assertIsNone(self.policy.decide(s,self.stats,now))

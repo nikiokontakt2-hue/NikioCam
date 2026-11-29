@@ -76,3 +76,6 @@ Po podłączeniu USB sprawdź, czy zakładka Kamera pokazuje wartości bez ręcz
 
 ## v0.6.42
 Odczytaj ostatni raport po naturalnym STOP termicznym; Windows powinien wskazać powód, również z APK 0.6.40 przez last_session. Nie przegrzewaj celowo urządzenia. Sprawdź ostrzeżenie o opóźnieniu podczas zwykłego testu 1080p60. Porównaj H.264 CPU i GPU oddzielnie, przy schłodzonym telefonie i wyłączonym lokalnym podglądzie. Nowe pola thermal_stopped i thermal_protection wymagają aktualizacji APK.
+
+## v0.6.43 — AUTO
+Zaktualizuj APK i EXE. Uruchom kamerę jawnie, połącz USB, wybierz Kamera > AUTO i zaakceptuj zapis ustawień. Sprawdź trzy kolejne próbki, brak restartu przy term. 3, STOP przy term. 4 i brak automatycznego START. Testuj na chłodnym telefonie, nie wymuszaj przegrzewania. Zmień ręcznie pole podczas AUTO, rozłącz USB i wyślij F8. Sprawdź limit dwóch restartów i dwóch odświeżeń oraz zachowanie ochrony termicznej. Nie uznawaj testu polityki za fizyczny test kamery.

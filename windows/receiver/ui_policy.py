@@ -2,7 +2,7 @@
 from urllib.parse import urlsplit
 
 MIN_WIDTH = 780
-MIN_HEIGHT = 636
+MIN_HEIGHT = 700
 SIDEBAR = 420
 TABS = ("connection", "usb", "camera", "settings", "diagnostics")
 
