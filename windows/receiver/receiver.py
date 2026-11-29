@@ -34,7 +34,7 @@ except ImportError:
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
-from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -51,7 +51,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.40"
+APP_VERSION = "0.6.41"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -568,6 +568,7 @@ class UnifiedReceiverWindow:
         self.camera_undo_serial = None
         self.camera_read_at = 0.0
         self.camera_poll_at = 0.0
+        self.camera_auto_serial = None
         self.camera_report_utc = None
         self.camera_history = deque(maxlen=30)
         self.camera_report_serial = None
@@ -768,7 +769,8 @@ class UnifiedReceiverWindow:
                     self.camera_report_utc = datetime.now(timezone.utc).isoformat()
                     sample = telemetry_sample(snapshot, self.camera_report_utc, self.last_stats.decode_fps, self.last_stats.relative_delay_ms)
                     if sample is not None: self.camera_history.append(sample)
-                    if refresh_draft:
+                    if refresh_camera_draft(self.camera_original, self.camera_draft, self.camera_serial,
+                                            serial, snapshot.get("config"), refresh_draft):
                         if applied:
                             self.camera_undo = undo_patch(self.camera_original, snapshot["config"], applied)
                             self.camera_undo_serial = serial
@@ -779,6 +781,7 @@ class UnifiedReceiverWindow:
                         self.camera_original = dict(snapshot["config"])
                         self.camera_draft = dict(self.camera_original)
                         self.camera_serial = serial
+                        self._ui_dirty = True
             else:
                 self.phone_status, completed_serial = payload
             self.phone_command_busy = False
@@ -810,10 +813,13 @@ class UnifiedReceiverWindow:
         except queue.Empty:
             pass
         if (not self.closing and not self.stopping_worker and not self.phone_command_busy and self.active_usb
-                and self.active_tab == "camera" and self.controls_visible and not self.window_hidden
                 and self.worker is not None and self.worker.usb_serial and time.monotonic() >= self.camera_poll_at):
-            self.camera_poll_at = time.monotonic() + 4.0
-            self.remote_camera("monitor")
+            serial = self.worker.usb_serial
+            visible_camera = self.active_tab == "camera" and self.controls_visible and not self.window_hidden
+            if self.camera_auto_serial != serial or visible_camera:
+                self.camera_auto_serial = serial
+                self.camera_poll_at = time.monotonic() + 4.0
+                self.remote_camera("monitor")
         interval = update_interval(active=bool(self.worker and self.worker.is_alive()),
                                    preview=self.preview_enabled, hidden=self.window_hidden,
                                    eco=self.eco_preview, closing=self.closing or self.stopping_worker)
@@ -1548,9 +1554,11 @@ class UnifiedReceiverWindow:
                     self._ui_dirty = True
             elif name.startswith("cam_field_"):
                 field = name[10:]
-                if not self.phone_command_busy and field in self.camera_draft:
+                if (not self.phone_command_busy or self.phone_inflight == "monitor") and field in self.camera_draft:
                     self.camera_draft[field] = cycle(field, self.camera_draft[field], self.camera_choices)
                     self._ui_dirty = True
+                elif field not in self.camera_draft:
+                    self.remote_camera("read")
             elif name == "cam_flush":
                 if self.worker and self.worker.is_alive() and not self.stopping_worker:
                     self.worker.refresh_event.set()
@@ -1721,9 +1729,11 @@ class UnifiedReceiverWindow:
         if self.closing:
             return
         if self.phone_command_busy:
-            if command != "monitor" and self.phone_inflight == "monitor" and self.pending_camera_request is None:
+            if command != "monitor" and self.phone_inflight in ("monitor", "report", "combined") and self.pending_camera_request is None:
                 self.pending_camera_request = (command, restart)
                 self.phone_status = "Polecenie oczekuje na zakończenie odczytu…"
+            elif command != "monitor":
+                self.phone_status = "Trwa polecenie USB. Spróbuj ponownie."
             return
         if self.worker and self.worker.is_alive() and not self.active_usb:
             self.phone_status = "Najpierw rozłącz sieć. Sterowanie przez USB."
@@ -1989,6 +1999,8 @@ class UnifiedReceiverWindow:
         self.camera_report_utc = None
         self.camera_history.clear()
         self.camera_report_serial = None
+        self.camera_auto_serial = None
+        self.camera_poll_at = 0.0
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         if use_usb: self.worker.usb_serial = expected_serial
         self.worker.start()

@@ -103,3 +103,12 @@ def undo_patch(before, actual, applied):
     """Only revert fields that were actually changed by the last acknowledged write."""
     return {k: before[k] for k, wanted in applied.items()
             if k in before and k in actual and actual[k] == wanted and before[k] != wanted}
+
+
+def refresh_camera_draft(original, draft, current_serial, incoming_serial, config, explicit=False):
+    """Seed from any valid snapshot; passive reads never overwrite same-device edits."""
+    if not isinstance(config, dict) or not config or not incoming_serial:
+        return False
+    if explicit or not original or current_serial != incoming_serial:
+        return True
+    return not changes(original, draft)[0] and original != config

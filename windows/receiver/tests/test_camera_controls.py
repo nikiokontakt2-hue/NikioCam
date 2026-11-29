@@ -2,7 +2,7 @@ import base64
 import json
 import unittest
 from unittest.mock import Mock
-from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch
+from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft
 from usb_transport import camera_request, PHONE_PACKAGE
 
 
@@ -86,3 +86,14 @@ class CameraControlTests(unittest.TestCase):
         actual = {"fps":60,"bitrate":20,"manual":False}
         self.assertEqual(undo_patch(before,actual,{"bitrate":20,"manual":True}),{"bitrate":30})
         self.assertEqual(undo_patch(before,actual,{"fps":60}),{})
+
+    def test_passive_snapshot_seeds_and_preserves_edits(self):
+        config = {"fps": 60, "bitrate": 30}
+        self.assertTrue(refresh_camera_draft({}, {}, None, "phone", config))
+        self.assertFalse(refresh_camera_draft(config, config, "phone", "phone", config))
+        self.assertTrue(refresh_camera_draft(config, config, "phone", "phone", {"fps": 30, "bitrate": 30}))
+        self.assertFalse(refresh_camera_draft(config, {"fps": 60, "bitrate": 20}, "phone", "phone", {"fps": 30, "bitrate": 30}))
+        self.assertTrue(refresh_camera_draft(config, {"fps": 60, "bitrate": 20}, "phone", "other", config))
+        self.assertTrue(refresh_camera_draft(config, {"fps": 60, "bitrate": 20}, "phone", "phone", config, explicit=True))
+        self.assertFalse(refresh_camera_draft({}, {}, None, "phone", {}))
+        self.assertFalse(refresh_camera_draft({}, {}, None, None, config))
