@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.61. Następna: v0.6.62.
+Wersja funkcjonalna: v0.6.62. Następna: v0.6.63.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
 - v0.6.40: fizyczny raport S22 Ultra: w ciemności matryca ok. 30 FPS / 30.3 ms / ISO 3200; przy lepszym świetle ok. 59.7 FPS / 16.7 ms. H.265 CPU powodował narastanie opóźnienia; termiczny stop level 4. Nie traktować jako aktualny benchmark v0.6.56.
@@ -16,10 +16,11 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 - v0.6.59: F8 whole_session, ograniczone pamięciowo statystyki całej sesji (FPS, bateria, temperatura, powroty, obserwacje bez obrazu i standby), zachowane po STOP aż do nowej sesji. 6/6 testów modułu lokalnie (symulacja 12 h, zatrzymanie termiczne, liczniki końcowe); fizyczny test otwarty.
 - v0.6.60: poprawiona klasyfikacja FPS (zerowy koder/wyjście, limit kamery wirtualnej, brak danych, nieaktualny odbiornik); F8 po aktualizacji standby, STOP ma pierwszeństwo przed połączeniem po START. 18/18 testów lokalnie (12 quality, 6 runtime), F8 zapisuje nieprawidłowe pomiary NaN/Infinity jako null bez zmiany ustawień; integracja Windows oczekuje.
 - v0.6.61: STOP przerywa lokalne oczekiwanie na USB_READ, nie przerywa rozpoczętego zapisu; opóźniony F8 nie blokuje STOP. Dalszy monitoring GPU po akceptacji, jednorazowy fallback, ciągłość próbek zasilania po zmianie źródła; preflight PowerShell i lock przed buildem. Testy 16/16 Python i 2 programy testowe Java PASS w izolacji, pełna integracja niepotwierdzona.
+- v0.6.62: lokalna pamięć ostatniego sprawdzonego trybu obrazu dla telefonu/aparatu (>=120 s i >=9 zgodnych próbek, tylko jawny szkic), kolejka konfiguracji przypięta do urządzenia, anulowanie odczytu przy rozłączeniu, kontrola aktualności telemetrii i odzyskanie po cofnięciu zegara. 14/14 testów izolowanych lokalnie (9 profili, 5 zegara), pełna integracja oczekuje.
 ## Następne priorytety
 1. Weryfikacja rzeczywistego buildera, pełnego zestawu Python/Java, GUI, USB, OBS. Nie utożsamiać izolowanych testów z działającym EXE/APK. Zebrać F8 z bieżącej wersji, test 1080p60 przy dobrym świetle, 15 min i wielogodzinny pomiar zasilania, temperatury, opóźnienia i FPS.
 2. Builder ciągły dodany w v0.6.56; zweryfikować go na Windows (30 s, błąd, nowe SHA, -Retry, skróty, brak przerwania streamu). Wspólną blokadę skryptów dodano w v0.6.57; sprawdzić jej działanie i instalator OBS na Windows. Bezpośredni Gradle/IDE poza lockiem. Brak in-app internet updater, zachować działającą instalację. Obecny potwierdzony plik: Aktualizuj-i-zbuduj-wszystko.bat; EXE windows/receiver/dist/NikioCam/NikioCam.exe, APK release.
-3. Optymalizacja bez restartów, stabilny tryb statywu, USB recovery po zmianach stanu, dalszy audyt regresji; pamięć najlepszej konfiguracji na podstawie pomiarów bez samoczynnego zmieniania wybranego trybu.
+3. Optymalizacja bez restartów, stabilny tryb statywu, USB recovery po zmianach stanu, dalszy audyt regresji; weryfikacja pamięci ostatniego sprawdzonego trybu z v0.6.62 na fizycznym telefonie; nie utożsamiać z globalnie optymalną konfiguracją.
 4. Android języki, kreator pierwszego uruchomienia, czytelna diagnostyka. Nie zmieniać natywnej matrycy bez fizycznego dowodu. Zasilanie/termika pozostają otwarte.
 ## Prompt przenośny
 Kontynuuj wyłącznie NikioCam w nikiokontakt2-hue/NikioCam, main. Pobierz świeży HEAD, przeczytaj AGENTS.md, docs/ai-context/PROJECT_RULES.md, docs/ai-context/CONTINUATION.md, docs/NIKIOCAM_ROADMAP.md, docs/LOCAL_ACCEPTANCE_PL.md, docs/USB_STATYW_PL.md i docs/CAMERA_60FPS_SAMSUNG.md. Kontynuuj konkretny duży pakiet stabilności i bezobsługowego statywu, zgodnie z otwartymi priorytetami. Nie wymuszaj 60 FPS w ciemności, nie zmieniaj automatycznie wybranych FPS/rozdzielczości/ekspozycji, nie omijaj STOP/termiki/zgód. Lokalny builder, bez Actions. Wykonuj rzeczywiste testy, commituj, aktualizuj wersję i checkpoint. Na końcu każdej odpowiedzi daj aktualny prompt kontynuacji z HEAD i realnym zakresem testów.

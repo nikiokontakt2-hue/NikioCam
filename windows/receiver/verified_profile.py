@@ -45,6 +45,7 @@ class VerifiedProfile:
 
     def begin(self):
         self.saved = False
+        self.attempted = False
         self.missing()
 
     def missing(self):
@@ -56,7 +57,7 @@ class VerifiedProfile:
         return {k:v for k,v in saved.items() if k in config}
 
     def observe(self, now, serial, snapshot, stats):
-        if self.saved:
+        if self.attempted:
             return False
         c = snapshot.get("config") if isinstance(snapshot,dict) else None
         d = snapshot.get("diagnostics") if isinstance(snapshot,dict) else None
@@ -100,11 +101,12 @@ class VerifiedProfile:
         records.pop(key, None)
         records[key] = m
         records = dict(list(records.items())[-8:])
+        self.attempted = True
         if records != self.records:
             try:
                 save_json_atomic(self.path, records)
             except (OSError, ValueError):
-                self.saved = True  # no recurring disk retry in a session
+                # No recurring disk retry in a session. Do not report success.
                 return False
         self.records = records
         self.saved = True

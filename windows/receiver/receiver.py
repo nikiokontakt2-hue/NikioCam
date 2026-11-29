@@ -41,6 +41,7 @@ from draft_merge import merge_draft, draft_conflicts, confirmed_auto_write
 from session_health import SessionHealth, trend_text
 from session_audit import SessionAudit
 from verified_profile import VerifiedProfile
+from phone_clock import PhoneClock
 from tripod_policy import TripodSetup
 from standby_policy import StandbyPolicy, power_advice
 from local_apk import package_root, find_package, install_update
@@ -64,7 +65,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.61"
+APP_VERSION = "0.6.62"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -666,6 +667,7 @@ class UnifiedReceiverWindow:
         self.session_health = SessionHealth()
         self.session_audit = SessionAudit()
         self.verified_profile = VerifiedProfile(Path.home() / '.nikio_verified_profiles.json')
+        self.phone_clock = PhoneClock()
         self.pending_diagnostics = False
         self.camera_report_serial = None
         self.phone_inflight = None
@@ -860,6 +862,25 @@ class UnifiedReceiverWindow:
                 if snapshot is not None and self.active_usb and self.worker is not None and self.worker.usb_serial and serial != self.worker.usb_serial:
                     snapshot = None
                     self.phone_status = "Odpowiedź innego telefonu odrzucona. Odczytaj ponownie."
+                if snapshot is None:
+                    self.phone_clock.missing()
+                else:
+                    clock = self.phone_clock.observe(serial, snapshot)
+                    if clock == "reject":
+                        snapshot = None
+                        self.phone_status = "Odczytaj stan ponownie."
+                    elif clock == "epoch":
+                        # Keep whole-session counters and existing standby/consent;
+                        # only reset timestamp-dependent sample windows.
+                        self.session_health.samples.clear()
+                        self.session_health.event(time.monotonic(), "phone_clock_epoch")
+                        self.camera_history.clear()
+                        self.session_audit.phone_stamp = None
+                        self.standby.last_stamp = None
+                        self.standby.missing()
+                        self.auto_tune.last_sample = None
+                        self.auto_tune.missing()
+                        self.verified_profile.missing()
                 if snapshot is not None:
                     if self.camera_report_serial != serial:
                         self.camera_history.clear()
@@ -919,6 +940,7 @@ class UnifiedReceiverWindow:
                     self.camera_read_at = 0.0
                     self.camera_report_serial = None
                     self.camera_report_utc = None
+                    self.phone_clock.reset()
                     self.camera_history.clear()
                     self.session_health.clear()
                     self.camera_undo = {}
@@ -2029,7 +2051,8 @@ class UnifiedReceiverWindow:
                         and self.camera_report_serial == self.camera_serial
                         and 0 <= time.monotonic()-self.camera_read_at < 25
                         and (not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined"))):
-                    patch = self.verified_profile.stage(self.camera_serial, self.camera_original)
+                    patch = (self.verified_profile.stage(self.camera_serial, self.camera_original)
+                             if self.camera_draft.get("camera_id") == self.camera_original.get("camera_id") else {})
                     if patch:
                         self.camera_draft.update(patch)
                         self.phone_status = "Profil przygotowany. Kliknij Zapisz + restart."
@@ -2697,6 +2720,7 @@ class UnifiedReceiverWindow:
             self.camera_undo_serial = None
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         if use_usb: self.worker.usb_serial = expected_serial
+        self.phone_clock.reset()
         self.verified_profile.begin()
         self.session_audit.begin(time.monotonic())
         self.worker.start()

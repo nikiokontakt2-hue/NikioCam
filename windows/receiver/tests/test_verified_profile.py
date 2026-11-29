@@ -90,3 +90,10 @@ class VerifiedTests(unittest.TestCase):
     def test_corrupt_file(self):
         self.path.write_text('{"bad":null}')
         self.assertEqual(VerifiedProfile(self.path).records,{})
+
+    def test_failed_save_not_reported(self):
+        self.p.path = Path(self.tmp.name)/"missing"/"profiles.json"
+        self.assertFalse(self.run_window())
+        self.assertTrue(self.p.attempted)
+        self.assertFalse(self.p.saved)
+        self.assertFalse(self.p.observe(150,"phone",sample(150),stats(150)))

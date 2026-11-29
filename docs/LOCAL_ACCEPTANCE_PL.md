@@ -154,3 +154,6 @@ F8: invalid non-finite numeric telemetry must be written as null with replacemen
 
 ## v0.6.61
 Run combined builder (preflight syntax and temporary lock test). During passive monitor and combined F8 request STOP; check read wait cancellation, pinned device, no later START, cached report if fresh unavailable. During configuration write STOP waits for completion, skips optional readback; verify actual camera stopped, not just receiver. Test long GPU AUTO with sustained backlog and busy decoder, no repeated GPU trials after fallback; low-light FPS alone must not cause a switch. Power source changes must reset streak without bypassing thermal cap. Full Windows, actual ADB and long-run tests still required.
+
+## v0.6.62
+Use active USB and good lighting; after two minutes of qualifying samples (may take longer) check F8 verified_profile and Settings > Last verified profile. Verify only four mode fields staged, no automatic apply, different phone/lens does not reuse record, no saved success on disk failure, no record under thermal cap or poor FPS. Change clock backwards on test phone during safe idle or stream; confirm first reply ignored, second increasing reply restores telemetry, no automatic START and no reset of AUTO budgets. Disconnect during passive read; queue must not dispatch to another device. Physical validation pending.
