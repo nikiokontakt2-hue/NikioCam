@@ -1,22 +1,41 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
+function Test-Python {
+    param([string]$Exe, [string[]]$Arguments = @())
+    # Windows PowerShell 5.1 treats redirected native stderr as an ErrorRecord.
+    # A missing interpreter must be a failed probe, not a terminating exception.
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Exe @Arguments -c "import sys; sys.exit(0 if sys.version_info[:2] in ((3,12),(3,13)) and sys.maxsize > 2**32 else 1)" *> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
+}
+
 function Find-Python {
-    $py = Get-Command py -ErrorAction SilentlyContinue
-    if ($py) {
-        & py -3.12 --version *> $null
-        if ($LASTEXITCODE -eq 0) { return @("py", "-3.12") }
-        & py -3.13 --version *> $null
-        if ($LASTEXITCODE -eq 0) { return @("py", "-3.13") }
-        & py --version *> $null
-        if ($LASTEXITCODE -eq 0) { return @("py") }
+    $py = Get-Command py.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($py -and $py.Source -notlike "*\Microsoft\WindowsApps\*") {
+        foreach ($version in @("-3.12", "-3.13")) {
+            if (Test-Python -Exe $py.Source -Arguments @($version)) { return @($py.Source, $version) }
+        }
+        if (Test-Python -Exe $py.Source) { return @($py.Source) }
     }
-    $python = Get-Command python -ErrorAction SilentlyContinue
-    if ($python) {
-        & python --version *> $null
-        if ($LASTEXITCODE -eq 0) { return @("python") }
+    # New installers may not yet be visible in the existing terminal PATH.
+    foreach ($root in @("$env:LOCALAPPDATA\Programs\Python", "$env:ProgramFiles")) {
+        foreach ($version in @("Python312", "Python313")) {
+            $candidate = Join-Path (Join-Path $root $version) "python.exe"
+            if ((Test-Path -LiteralPath $candidate) -and (Test-Python -Exe $candidate)) {
+                return @($candidate)
+            }
+        }
     }
-    throw "Nie znaleziono Pythona. Zainstaluj Python 3.12 lub 3.13 i ponow."
+    foreach ($python in @(Get-Command python.exe -CommandType Application -All -ErrorAction SilentlyContinue)) {
+        if ($python.Source -like "*\Microsoft\WindowsApps\*") { continue }
+        if (Test-Python -Exe $python.Source) { return @($python.Source) }
+    }
+    throw "Brak Python 3.12/3.13 (64-bit). Uruchom: winget install --id Python.Python.3.12 -e . Nastepnie ponow builder."
 }
 
 # PowerShell unwraps a one-element function result into a string.

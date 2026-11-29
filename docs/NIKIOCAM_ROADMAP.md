@@ -161,3 +161,6 @@ Final USB regression run on pinned-command version: 13/13 PASS, syntax check pas
 
 ### v0.6.38 Windows builder hotfix (user build report)
 User screenshot confirms successful Android APK packaging and failure in setup_windows.ps1: scalar PowerShell function output from Find-Python made $launcher[0] evaluate to 'p'. Collect the result with @(Find-Python), check the count, print selected launcher, and validate the python fallback. No application source or version change; reuse the already built APK. Windows setup/build must be retried locally; no PowerShell runtime test performed here.
+
+### Windows Python discovery hotfix
+Second local screenshot confirms the Microsoft Store python.exe alias is not a real interpreter, and its stderr terminates PowerShell 5.1 probing. Skip WindowsApps aliases, handle failed native probes, require Python 3.12/3.13 64-bit, and check normal per-user and Program Files installation paths even with stale PATH. Provide explicit winget install command when unavailable. No source/version changes or PowerShell runtime test here.
