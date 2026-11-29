@@ -448,6 +448,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setContentView(R.layout.activity_main);
 
         bindViews();
+        findViewById(R.id.creatorLinksButton).setOnClickListener(v -> showCreatorLinks());
         IntentFilter foregroundFilter = new IntentFilter(StreamForegroundService.ACTION_READY);
         foregroundFilter.addAction(StreamForegroundService.ACTION_ENDED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(foregroundReceiver, foregroundFilter, Context.RECEIVER_NOT_EXPORTED);
@@ -762,7 +763,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (automatic) {
             int level = readThermalLevel();
             if (!isStreamingNow() || thermalStopped || !thermalProtectionSwitch.isChecked()
-                    || level < 0 || level >= 3 || !payload.optBoolean("restart", false)) return 14;
+                    || level < 0 || level >= 3) return 14;
+            boolean liveOnly = patch.length() == 1 && patch.has("bitrate") && !payload.optBoolean("restart", false);
+            if (!liveOnly && !payload.optBoolean("restart", false)) return 14;
             java.util.Iterator<String> autoKeys = patch.keys();
             while (autoKeys.hasNext()) {
                 String k = autoKeys.next();
@@ -801,9 +804,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
         // Bitrate-only live write uses the same policy as the local spinner.
         if (isStreamingNow() && patch.length() == 1 && patch.has("bitrate")
-                && !payload.optBoolean("restart", false) && !automatic) {
+                && !payload.optBoolean("restart", false)) {
             if (thermalProtectionSwitch.isChecked() && readThermalLevel() >= 4) return 14;
             int mbps = patch.getInt("bitrate");
+            if (automatic && mbps >= current.getInt("bitrate")) return 23;
             for (int i = 0; i < BITRATE_MBPS.length; i++) if (BITRATE_MBPS[i] == mbps) bitrateSpinner.setSelection(i);
             persistSelection("bitrate", mbps);
             requestedBitrateMbps = mbps;
@@ -888,6 +892,19 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             remoteConfigApplying = false;
             if (!isStreamingNow() && !foregroundPending) startPreviewSafely();
         }
+    }
+
+    private void showCreatorLinks() {
+        String[] labels = {"Strona: nikio.pl", "TikTok: @nikio1337", "YouTube: @nikiogaming"};
+        String[] urls = {"https://nikio.pl", "https://www.tiktok.com/@nikio1337", "https://www.youtube.com/@nikiogaming"};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("NikioCam • " + BuildConfig.VERSION_NAME)
+                .setItems(labels, (dialog, which) -> {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urls[which]))); }
+                    catch (android.content.ActivityNotFoundException e) { toast("Brak aplikacji do otwarcia linku."); }
+                })
+                .setNegativeButton("Zamknij", null)
+                .show();
     }
 
     private org.json.JSONObject batterySnapshot() throws org.json.JSONException {

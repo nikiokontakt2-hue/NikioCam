@@ -99,6 +99,14 @@
                 </LinearLayout>
 
                 <Button
+                    android:id="@+id/creatorLinksButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:text="nikio.pl"
+                    android:textAllCaps="false"
+                    android:contentDescription="NikioCam – strona i kanały twórcy" />
+
+                <Button
                     android:id="@+id/themeToggleButton"
                     android:layout_width="wrap_content"
                     android:layout_height="44dp"

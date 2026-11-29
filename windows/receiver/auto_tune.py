@@ -15,6 +15,7 @@ class AutoTune:
     def reset(self):
         self.count = 0
         self.refreshes = 0
+        self.live_changes = 0
         self.next_at = 0
         self.streak = 0
         self.signature = None
@@ -41,7 +42,7 @@ class AutoTune:
             return None
         d = snapshot.get("diagnostics", {})
         c = snapshot.get("config", {})
-        if d.get("version") != "0.6.46-nikio":
+        if d.get("version") != "0.6.47-nikio":
             self.stop("AUTO: zaktualizuj APK")
             return None
         if not d.get("streaming"):
@@ -78,7 +79,7 @@ class AutoTune:
             if c.get("no_preview") is False and d.get("local_preview_active") is not False:
                 patch["no_preview"] = True
             # AMOLED already dims the display; preserve the user's manual brightness preference.
-            if number(c.get("bitrate")) and c["bitrate"] > 20:
+            if number(c.get("bitrate")) and c["bitrate"] > 20 and d.get("power_limited") is not True and level < 2:
                 patch["bitrate"] = 20
             if c.get("hevc") is True and (pressure or stalled):
                 patch["hevc"] = False
@@ -89,7 +90,10 @@ class AutoTune:
                     number(s.get("fps")) and s["fps"] < 50 and
                     number(s.get("exposure_ms")) and s["exposure_ms"] > 18):
                 patch["adaptive_ev"] = True
-        action = ("apply", patch) if patch else (("refresh", {}) if stalled and self.refreshes < 2 else None)
+        if set(patch) == {"bitrate"}:
+            action = ("live", patch) if self.live_changes < 1 else (("refresh", {}) if stalled and self.refreshes < 2 else None)
+        else:
+            action = ("apply", patch) if patch else (("refresh", {}) if stalled and self.refreshes < 2 else None)
         if action is None:
             self.missing()
             self.status = "AUTO: gorący telefon, bez restartu" if level >= 3 else "AUTO: obserwuję obraz"
@@ -107,6 +111,9 @@ class AutoTune:
         if action[0] == "apply":
             self.count += 1
             self.status = "AUTO: zapis i restart kamery"
+        elif action[0] == "live":
+            self.live_changes += 1
+            self.status = "AUTO: bitrate bez restartu"
         else:
             self.refreshes += 1
             self.status = "AUTO: odświeżam odbiornik"

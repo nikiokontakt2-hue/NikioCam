@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = 'CamDroid'
+rootProject.name = 'NikioCam'
 include ':app'

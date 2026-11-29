@@ -52,7 +52,8 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.46"
+APP_VERSION = "0.6.47"
+CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -72,7 +73,7 @@ def _set_windows_app_identity() -> None:
     try:
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "CamDroid.Host"
+            "NikioCam.Host"
         )
     except Exception:
         pass
@@ -604,7 +605,7 @@ class UnifiedReceiverWindow:
 
         self.window = pyglet.window.Window(
             width=1280,
-            height=720,
+            height=max(720, MIN_HEIGHT),
             caption=APP_TITLE,
             resizable=True,
             visible=not self_test,
@@ -857,8 +858,8 @@ class UnifiedReceiverWindow:
                     if decision:
                         action, patch = decision
                         self.auto_history.append({"action": action, "patch": patch})
-                        if action == "apply":
-                            self.remote_camera("auto_apply", restart=True, automatic_patch=patch)
+                        if action in ("apply", "live"):
+                            self.remote_camera("auto_apply", restart=action == "apply", automatic_patch=patch)
                         else:
                             self.worker.refresh_event.set()
                             self._clear_preview()
@@ -1420,9 +1421,9 @@ class UnifiedReceiverWindow:
         self._add_label("version", "v" + APP_VERSION, x + 155, top - 28, 9, color=p["muted"])
         self._add_button("theme", x + 244, top - 45, 68, 32, "Motyw")
         self._add_button("hide", x + 320, top - 45, 68, 32, "Ukryj")
-        self._add_label("subtitle", "Telefon jako kamera komputerowa" + (" • USB" if self.active_usb else ""), x, top - 63, 10, color=p["muted"])
-        for i, (tab, label) in enumerate(zip(TABS, ("Sieć", "USB", "Kamera", "Ustaw.", "Diag."))):
-            self._add_button("tab_" + tab, x + i * 78, top - 110, 74, 32, label, active=self.active_tab == tab)
+        self._add_label("subtitle", "Telefon jako kamera komputerowa • nikio.pl" + (" • USB" if self.active_usb else ""), x, top - 63, 10, color=p["muted"])
+        for i, (tab, label) in enumerate(zip(TABS, ("Sieć", "USB", "Kamera", "Ustaw.", "Diag.", "O nas"))):
+            self._add_button("tab_" + tab, x + i * 65, top - 110, 61, 32, label, active=self.active_tab == tab)
         self._add_label("state", "", x, top - 132, 11, emphasis=True)
         if self.active_tab != "connection" and self.worker and self.worker.is_alive():
             self._add_button("connect", x + 282, top - 143, 106, 24, "Rozłącz", danger=True)
@@ -1511,7 +1512,7 @@ class UnifiedReceiverWindow:
             self._add_button("eco", x + 198, top - 458, 190, 34, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
             self._add_button("preset_eco", x, top - 500, 190, 30, "Małe obciążenie")
             self._add_button("preset_quality", x + 198, top - 500, 190, 30, "Pełny podgląd")
-        else:
+        elif self.active_tab == "diagnostics":
             for i, (name, label) in enumerate((("input_fps", "DEKODER"), ("output_fps", "WYJŚCIE"), ("preview_fps", "PODGLĄD"))):
                 bx = x + i * 132
                 self._add_rect(name + "_card", bx, top - 244, 124, 62, p["field"])
@@ -1524,6 +1525,14 @@ class UnifiedReceiverWindow:
             self._add_button("help", x + 198, top - 464, 190, 34, "Pomoc (F9)")
             self._add_label("battery_line", "", x, top - 500, 10)
             self._add_label("battery_hint", "", x, top - 520, 9, color=p["muted"])
+        elif self.active_tab == "about":
+            self._add_label("about_title", "NikioCam • " + APP_VERSION, x, top - 196, 16, emphasis=True)
+            self._add_label("about_text", "Darmowa kamera do OBS • bez znaku wodnego", x, top - 224, 10)
+            self._add_label("about_support", "Obserwuj twórcę i wspieraj rozwój projektu", x, top - 253, 10, color=p["muted"])
+            self._add_button("brand_website", x, top - 300, w, 36, "Strona • nikio.pl", accent=True)
+            self._add_button("brand_tiktok", x, top - 348, w, 36, "TikTok • @nikio1337")
+            self._add_button("brand_youtube", x, top - 396, w, 36, "YouTube • @nikiogaming")
+            self._add_label("about_license", "MIT • na bazie CamDroid, z zachowaniem licencji", x, top - 430, 9, color=p["muted"])
         self._add_label("footer", "F1 panel  •  F2 start/stop  •  F3 USB  •  F8 raport", x, 18, 9, color=p["muted"])
         if not self.preview_enabled or self.texture is None:
             left, _, pw, ph = preview_bounds(self.window.width, self.window.height, True)
@@ -1696,6 +1705,14 @@ class UnifiedReceiverWindow:
                 self.request_combined_diagnostics()
             elif name == "folder":
                 self.open_diagnostics_folder()
+            elif name.startswith("brand_"):
+                import webbrowser
+                url = CREATOR_LINKS.get(name[6:])
+                if url and not self.self_test:
+                    try:
+                        webbrowser.open(url)
+                    except Exception:
+                        self.status_text = "Nie można otworzyć przeglądarki."
             elif name == "help":
                 self.show_camera_help()
             elif name == "show":
@@ -1897,7 +1914,7 @@ class UnifiedReceiverWindow:
                         raise UsbSetupError("Zmieniono telefon. Odczytaj ustawienia ponownie.")
                     code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart, automatic=command == "auto_apply")
                     if code in (20,21,26,30,31):
-                        applied = patch
+                        applied = patch if command != "auto_apply" or code not in (26,30) else {}
                         _, _, snapshot = camera_request("read", run, expected_serial=target)
                         if snapshot is None:
                             message += " Odczytaj stan ponownie."
@@ -2004,7 +2021,7 @@ class UnifiedReceiverWindow:
         if sys.platform == "win32":
             import ctypes
             ctypes.windll.user32.MessageBoxW(None,
-                "1. Uruchom transmisję w telefonie.\n2. Wybierz wyjście obrazu przed połączeniem.\n3. Połącz przez USB lub sieć.\n\nKamera OBS wymaga zainstalowanego sterownika OBS Virtual Camera. Nie włączaj równocześnie kamery wirtualnej w OBS. Unity Capture wymaga osobnego sterownika. Mostek OBS korzysta z wtyczki NikioCam.\n\nKamera wirtualna przekazuje tylko obraz. F8 zapisuje raport bez adresu RTSP.", APP_TITLE, 0x40)
+                "1. Uruchom transmisję w telefonie.\n2. Wybierz wyjście obrazu przed połączeniem.\n3. Połącz przez USB lub sieć.\n\nKamera OBS wymaga zainstalowanego sterownika OBS Virtual Camera. Nie włączaj równocześnie kamery wirtualnej w OBS. Unity Capture wymaga osobnego sterownika. Mostek OBS korzysta z wtyczki NikioCam.\n\nKamera wirtualna przekazuje tylko obraz. F8 zapisuje raport bez adresu RTSP.\n\nStrona: nikio.pl • TikTok: @nikio1337 • YouTube: @nikiogaming", APP_TITLE, 0x40)
 
     def open_diagnostics_folder(self):
         try:

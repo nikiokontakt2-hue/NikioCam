@@ -214,3 +214,6 @@ PowerPolicy samples battery net current every 15s while existing thermal protect
 
 ### v0.6.46 verification
 Executed javac and PowerPolicyTest in isolated Linux: all 24 assertions passed (sustained deficit, requested ceiling, unknown, recovery, interrupted deficit, unplug). Exact Git blob hashes verified: PowerPolicy.java cd7e7cf552eea2c4da009c8d4f7d8b1fead2337d and PowerPolicyTest.java 42e25f1fa7ef216d6bc445cd80681660163b9ab4. New Python tests not executed in this session. No Windows package, Android Gradle build, ADB or physical measurement. No Actions.
+
+## v0.6.47 — creator branding and live AUTO
+UI creator links on Android and Windows About tab; user-initiated only, no watermark, no tracking, no automatic browser opening. AUTO bitrate-only change uses existing live encoder path with automatic guard and one live action budget, never increases bitrate, avoids redundant bitrate changes while thermal/power cap already active. Failed encoder write or restart no longer counts as confirmed AUTO patch. Camera native configuration untouched. Local builds and hardware verification pending.
