@@ -235,3 +235,6 @@ Translated help and AUTO consent in all five languages, plus known driver and AD
 
 ## v0.6.49 — 13 desktop languages
 Add Portuguese (Portugal), Italian, Dutch, Ukrainian, Russian, Turkish, Simplified Chinese and Japanese. Each new locale supplies all 172 core and 77 runtime catalog entries plus complete F9 help and AUTO consent. English remains default; existing language settings remain valid. Two-column native-name picker, CJK font names selected separately for language buttons and UI, no changes to camera/OBS data path. Exact coverage validated at import and local tests. Windows glyph/font rendering and translation review by native speakers remain pending; known raw device/exception text may remain untranslated. Android still Polish. No Actions.
+
+### v0.6.49 follow-up
+All 77 runtime entries now translated in German, Spanish and French too (231 additional values). All 12 non-Polish locales cover the same 249 source catalog keys. The 13-locale smoke suite is longer, so packaged-test timeout is 90 seconds; normal runtime is unchanged. No native-speaker review or packaged Windows run yet.

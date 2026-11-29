@@ -3,6 +3,7 @@ import re
 from functools import lru_cache
 from i18n_extra_europe import CORE as EUROPE, RUNTIME as EUROPE_RUNTIME
 from i18n_extra_world import CORE as WORLD, RUNTIME as WORLD_RUNTIME
+from i18n_runtime_legacy import RUNTIME as LEGACY_RUNTIME
 
 LANGUAGES = {
     "en": "English", "pl": "Polski", "de": "Deutsch", "es": "Español",
@@ -282,7 +283,9 @@ for row in _EN.strip().splitlines():
     source, value = row.split("|")
     _TABLE["en"][source] = value
 for lang in ("de", "es", "fr"):
-    _TABLE[lang] = {**_TABLE["en"], **_TABLE[lang]}
+    if set(LEGACY_RUNTIME[lang]) != {row.split("|")[0] for row in _EN.strip().splitlines()}:
+        raise ValueError("Incomplete runtime localization: " + lang)
+    _TABLE[lang] = {**_TABLE["en"], **_TABLE[lang], **LEGACY_RUNTIME[lang]}
 for lang, core in {**EUROPE, **WORLD}.items():
     runtime = {**EUROPE_RUNTIME, **WORLD_RUNTIME}[lang]
     if set(core) != {row.split("|")[0] for row in _ROWS.strip().splitlines()}:

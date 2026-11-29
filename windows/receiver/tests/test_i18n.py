@@ -23,7 +23,7 @@ class LanguageTests(unittest.TestCase):
     def test_fallback_and_numbers(self):
         self.assertEqual(translate("xx","Zapisz"),"Save")
         self.assertEqual(translate("en","Matryca: 59.7 FPS • 16.7 ms • ISO 1250"),"Sensor: 59.7 FPS • 16.7 ms • ISO 1250")
-        self.assertEqual(translate("de","Telefon przyjął STOP."),"Phone accepted STOP.")
+        self.assertEqual(translate("de","Telefon przyjął STOP."),"Handy hat STOP angenommen.")
         self.assertEqual(translate("en","nikio.pl"),"nikio.pl")
 
     def test_modal_languages(self):
@@ -69,3 +69,11 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(translate("tr","Zapisz"),"Kaydet")
         for lang in ("pt","it","nl","uk","ru","tr","zh-CN","ja"):
             self.assertNotEqual(translate(lang,"Telefon przyjął STOP."),"Phone accepted STOP.")
+
+    def test_legacy_runtime_complete(self):
+        from i18n import _EN
+        from i18n_runtime_legacy import RUNTIME
+        keys = {row.split('|')[0] for row in _EN.strip().splitlines()}
+        for lang in ('de','es','fr'):
+            self.assertEqual(set(RUNTIME[lang]),keys)
+            self.assertTrue(all(v.strip() for v in RUNTIME[lang].values()))
