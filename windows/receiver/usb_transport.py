@@ -9,6 +9,7 @@ import base64
 import json
 from pathlib import Path
 from messages_pl import usb_error
+from usb_priority import passive_read
 
 
 class UsbSetupError(RuntimeError):
@@ -36,9 +37,13 @@ def find_adb() -> str:
     raise UsbSetupError("Brak ADB. Zainstaluj Android SDK Platform-Tools.")
 
 
-def _run(adb: str, *args: str) -> str:
+def _run(adb: str, *args: str, cancel=None) -> str:
     try:
-        result = subprocess.run([adb, *args], capture_output=True, text=True,
+        # Only USB_READ can be interrupted. Other ADB operations stay serialized.
+        if cancel is not None and PHONE_PACKAGE + ".USB_READ" in args:
+            result = passive_read([adb, *args], cancel)
+        else:
+            result = subprocess.run([adb, *args], capture_output=True, text=True,
                                 encoding="utf-8", errors="replace", timeout=15 if any(a.endswith(".USB_CONFIG") for a in args) else 5,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:

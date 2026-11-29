@@ -52,3 +52,43 @@ class DecoderTrialTests(unittest.TestCase):
         for n in range(4):
             self.assertIsNone(d.sample(10+n,60,30,900,"GPU D3D11VA","hevc"))
         self.assertEqual(d.sample(14,60,30,900,"GPU D3D11VA","hevc"),"cpu")
+
+    def accepted(self):
+        d = self.arm()
+        for n in range(10,15):
+            d.sample(n,60,30,10,"GPU D3D11VA","hevc")
+        self.assertEqual(d.state,"gpu")
+        return d
+
+    def test_late_degradation(self):
+        d = self.accepted()
+        for n in range(3600,3607):
+            self.assertIsNone(d.sample(n,45,95,900,"GPU D3D11VA","hevc"))
+        self.assertEqual(d.sample(3607,45,95,900,"GPU D3D11VA","hevc"),"cpu")
+        self.assertEqual(d.attempts,1)
+        self.assertIsNone(d.sample(3608,45,95,900,"CPU","hevc"))
+
+    def test_low_light_or_missing_delay(self):
+        d = self.accepted()
+        for n in range(15,100):
+            self.assertIsNone(d.sample(n,30,95,None,"GPU D3D11VA","hevc"))
+        for n in range(100,200):
+            self.assertIsNone(d.sample(n,30,50,100,"GPU D3D11VA","hevc"))
+        self.assertEqual(d.state,"gpu")
+
+    def test_gap_and_format_reset(self):
+        d = self.accepted()
+        for n in range(15,22):
+            d.sample(n,45,95,900,"GPU D3D11VA","hevc")
+        self.assertIsNone(d.sample(100,45,95,900,"GPU D3D11VA","hevc"))
+        self.assertEqual(d.degraded,1)
+        self.assertIsNone(d.sample(101,45,95,900,"GPU D3D11VA","h264"))
+        self.assertEqual(d.degraded,0)
+
+    def test_late_failures_and_transport(self):
+        d = self.accepted()
+        for _ in range(20):
+            self.assertIsNone(d.failure(decoder_related=False))
+        self.assertIsNone(d.failure())
+        self.assertEqual(d.failure(),"cpu")
+        self.assertIsNone(d.failure())
