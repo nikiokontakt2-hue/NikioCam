@@ -54,7 +54,8 @@ from hardware_decode import hardware_options, active_decoder
 from decoder_policy import DecoderTrial
 from stream_health import VideoWatchdog, frame_state
 from runtime_policy import RetryBackoff, save_json_atomic, diagnostic_json
-from preview_policy import preview_size, DecodeWindow
+from preview_policy import DecodeWindow
+from preview_work import PreviewWork
 from render_policy import update_interval, saved_bool, saved_threads, saved_url, gpu_retry_on_cpu
 from instance_guard import InstanceGuard
 from virtual_camera import VirtualCameraBridge
@@ -67,7 +68,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.68"
+APP_VERSION = "0.6.69"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -636,6 +637,7 @@ class UnifiedReceiverWindow:
         self.url_text = saved_url(self.settings, "rtsp://192.168.0.5:8554/")
         self.preview_enabled = saved_bool(self.settings, "preview_enabled", True)
         self.eco_preview = saved_bool(self.settings, "eco_preview", False)
+        self.preview_work = PreviewWork(lambda: av.video.reformatter.VideoReformatter())
         self._last_preview_at = 0.0
         self._last_preview_arrival = 0.0
         self.window_hidden = False
@@ -1225,6 +1227,8 @@ class UnifiedReceiverWindow:
                 self.status_text = str(payload)
 
     def _clear_preview(self) -> None:
+        self.preview_work.clear_converter()
+        self.preview_work.clear_metrics()
         self.texture = None
         self._preview_texture = None
         self.texture_w = self.texture_h = 0
@@ -1236,21 +1240,24 @@ class UnifiedReceiverWindow:
         self.window.invalid = True
 
     def _consume_latest_frame(self) -> bool:
+        if not self.preview_work.ready(time.monotonic()):
+            return False
         item = self.slot.take_if_new(self.last_seq)
         if item is None:
             return False
         seq, frame, decoded_at, overwritten = item
         self.last_seq = seq
         started = time.perf_counter()
+        queue_wait = max(0.0, (time.monotonic() - decoded_at) * 1000.0)
         try:
-            width, height = preview_size(frame.width, frame.height, self.eco_preview)
-            rgb = frame.reformat(width=width, height=height, format="rgb24")
+            rgb = self.preview_work.convert(frame, self.eco_preview)
             plane = rgb.planes[0]
             raw_rgb = bytes(plane)
             line_size = int(plane.line_size)
             image = pyglet.image.ImageData(
                 rgb.width, rgb.height, "RGB", raw_rgb, pitch=-line_size
             )
+            rgb_prepared = time.perf_counter()
             texture_changed = self.texture is None or self.texture_w != rgb.width or self.texture_h != rgb.height
             if texture_changed:
                 self.texture = pyglet.image.Texture.create(rgb.width, rgb.height)
@@ -1262,15 +1269,20 @@ class UnifiedReceiverWindow:
                 self._aspect_candidate_hits = 0
                 self._aspect_probe_last = 0.0
             self.texture.blit_into(image, 0, 0, 0)
+            texture_uploaded = time.perf_counter()
             self._sync_window_to_visible_video(
                 rgb.width, rgb.height, raw_rgb, line_size, force=texture_changed
             )
         except Exception as exc:
+            self.preview_work.failure(time.monotonic())
+            self._clear_preview()
             self.status_text = f"Błąd podglądu OpenGL: {exc}"
             self._ui_dirty = True
             return False
 
         now = time.perf_counter()
+        self.preview_work.success(queue_wait, (rgb_prepared - started) * 1000.0,
+                                  (texture_uploaded - rgb_prepared) * 1000.0)
         self.handoff_ms = max(0.0, (time.monotonic() - decoded_at) * 1000.0)
         self.upload_ms = max(0.0, (now - started) * 1000.0)
         self.overwritten = overwritten
@@ -2625,6 +2637,7 @@ class UnifiedReceiverWindow:
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,
+                        "work": self.preview_work.snapshot(),
                         "texture_width": self.texture_w if self.texture is not None else 0,
                         "texture_height": self.texture_h if self.texture is not None else 0},
             "requested": {"usb_on_launch": self.usb_on_launch, "usb": self.auto_usb, "active_usb": self.active_usb,
@@ -2696,6 +2709,7 @@ class UnifiedReceiverWindow:
         self._save_settings()
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events = queue.Queue(maxsize=100)
+        self.preview_work.reset()
         self.last_seq = 0
         self._last_preview_at = 0.0
         self._clear_preview()
@@ -2830,6 +2844,20 @@ def _self_test() -> int:
                 receiver = UnifiedReceiverWindow(self_test=True)
                 receiver.window.switch_to()
                 receiver.window.set_size(MIN_WIDTH, MIN_HEIGHT)
+                receiver.preview_enabled = True
+                receiver.slot.set_enabled(True)
+                source = av.VideoFrame(32, 24, "yuv420p")
+                for plane in source.planes:
+                    plane.update(bytes([128]) * plane.buffer_size)
+                for _ in range(2):
+                    receiver.slot.publish(source)
+                    if not receiver._consume_latest_frame() or receiver.texture_w != 32 or receiver.texture_h != 24:
+                        raise RuntimeError("Preview conversion/upload failed")
+                if receiver.preview_work.snapshot()["texture_upload_ms"] is None:
+                    raise RuntimeError("Missing preview upload timing")
+                receiver._clear_preview()
+                if receiver.preview_work.converter is not None:
+                    raise RuntimeError("Preview conversion context retained")
                 for lang in LANGUAGES:
                     receiver._choose_language(lang)
                     for theme in ("dark", "light"):

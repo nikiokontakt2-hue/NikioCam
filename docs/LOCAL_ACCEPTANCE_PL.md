@@ -175,3 +175,6 @@ Run full local Python suite, including native shared memory and simulated virtua
 
 ## v0.6.68
 Run full local Python suite and EXE smoke test. Compare native OBS bytes for tight and padded I420, portrait crop, malformed planes, reset/close, virtual camera geometry and clean bars. Check audio monitor toggle/stop and OBS-only PCM, timestamps, latency and underruns; compare CPU/GPU/RAM and real FPS on identical 1080p60 USB setup. Synthetic copy timing does not establish end-to-end performance. Physical Windows/Android/OBS, USB and PowerShell tests pending.
+
+## v0.6.69
+Run local builder and packaged EXE smoke test (synthetic two-frame texture upload). During real USB 1080p60 compare preview full/ECO/disabled, rotate phone, hide/show, reconnect, STOP; inspect F8 preview.work timing and failure count. On a preview error OBS output should remain independent and preview retries bounded; confirm the stale texture clears. CPU-side GL call duration is not measured GPU completion or end-to-end latency. Full Windows/phone/OBS tests pending.
