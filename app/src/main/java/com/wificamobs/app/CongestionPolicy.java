@@ -4,6 +4,19 @@ package com.wificamobs.app;
 final class CongestionPolicy {
     private int ceiling = Integer.MAX_VALUE;
     private int busy, quiet;
+    private long lastSampleAt = -1;
+
+    int sampleAt(long now, int requested, Boolean connected, Boolean congested) {
+        if (lastSampleAt >= 0 && (now < lastSampleAt || now - lastSampleAt > 10000L)) {
+            busy = quiet = 0;
+        }
+        lastSampleAt = now;
+        if (connected == null) {
+            busy = quiet = 0;
+            return Math.min(requested, ceiling);
+        }
+        return sample(requested, connected, congested);
+    }
 
     int sample(int requested, boolean connected, Boolean congested) {
         if (!connected) {

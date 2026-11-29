@@ -187,3 +187,6 @@ Run local Android builder with EnergyContinuityTest and full Windows tests. Veri
 
 ## v0.6.72
 Run local builder and full Android/Windows tests. Compare F8 numeric sensor fields and text, 30/60 FPS, stale/unknown metrics, camera switch, focus, rotation, hide/show, AMOLED exit, STOP, multiple clients and bitrate callbacks. Verify adaptive exposure unchanged when explicitly enabled and not enabled by AUTO. Verify local diagnostics refresh on returning from black screen and OBS still receives genuine frames. Compare CPU, battery, temperature under identical 1080p60 settings with AMOLED and without. No physical gain claimed.
+
+## v0.6.73
+Run local builder and all policy tests. Verify multiple clients, disconnect/reconnect, visible bitrate label, paused/AMOLED callback suppression, immediate refresh on exit, old generation callbacks ignored, explicit STOP and thermal STOP. F8 network_probe must distinguish idle from unknown; a failed query or interrupted sample series must not release a cap. Verify with real RTSP USB and Wi-Fi, identical requested mode, latency and A/V sync. No synthetic callback stress result is a physical performance measurement.

@@ -96,7 +96,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch dimScreenSwitch;
     private Button blackScreenButton;
     private View blackScreenOverlay;
-    private boolean blackScreenActive;
+    private volatile boolean blackScreenActive;
     private int savedSystemUiFlags;
     private int savedStatusBarColor;
     private int savedNavigationBarColor;
@@ -179,6 +179,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private CongestionPolicy congestionPolicy;
     private Switch autoBitrateSwitch;
     private int networkTargetMbps;
+    private String networkProbe = "inactive";
     private Spinner focusDistanceSpinner;
     private View advancedPanel;
     private Button advancedButton;
@@ -196,14 +197,19 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             long now = android.os.SystemClock.elapsedRealtime();
             thermalLevel = readThermalLevel();
             networkTargetMbps = requestedBitrateMbps;
-            if (congestionPolicy != null && highSpeedStream != null) {
-                boolean connected = currentClientCount() > 0;
+            networkProbe = "inactive";
+            if (congestionPolicy != null && highSpeedStream != null
+                    && !(thermalPolicy != null && thermalLevel >= 4)) {
+                Boolean connected = null;
                 Boolean busy = null;
-                if (connected) {
-                    try { busy = highSpeedStream.getStreamClient().hasCongestion(50f); }
-                    catch (Exception ignored) { }
-                }
-                networkTargetMbps = congestionPolicy.sample(requestedBitrateMbps, connected, busy);
+                try {
+                    int count = highSpeedStream.getStreamClient().getNumClients();
+                    if (count >= 0) connected = count > 0;
+                    if (Boolean.TRUE.equals(connected)) busy = highSpeedStream.getStreamClient().hasCongestion(50f);
+                } catch (Exception ignored) { }
+                networkProbe = connected == null ? "unknown" : !connected ? "idle"
+                        : busy == null ? "unknown" : busy ? "busy" : "clear";
+                networkTargetMbps = congestionPolicy.sampleAt(now, requestedBitrateMbps, connected, busy);
             }
             int target = thermalPolicy == null ? networkTargetMbps : thermalPolicy.sampleAt(now, thermalLevel, networkTargetMbps);
             if (target == 0) {
@@ -233,7 +239,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             thermalHandler.postDelayed(this, 5000L);
         }
     };
-    private boolean activityResumed = false;
+    private volatile boolean activityResumed = false;
     private boolean activityDestroyed;
     private long streamGeneration;
     private boolean keyframeRecoveryRequested;
@@ -291,16 +297,26 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             @Override public void onDisconnect() { sessionUi(generation, MainActivity.this::onDisconnect); }
             @Override public void onAuthError() { sessionUi(generation, MainActivity.this::onAuthError); }
             @Override public void onAuthSuccess() { sessionUi(generation, MainActivity.this::onAuthSuccess); }
-            @Override public void onNewBitrate(long bitrate) { sessionUi(generation, () -> MainActivity.this.onNewBitrate(bitrate)); }
+            // Encoder FPS and the health tick already refresh the badge.
+            @Override public void onNewBitrate(long bitrate) { }
         };
     }
 
     private ClientListener sessionClientListener(long generation) {
         return new ClientListener() {
+            private final BitrateUiGate bitrateUi = new BitrateUiGate();
+            private final Runnable renderBitrate = () -> {
+                long latest = bitrateUi.take();
+                if (!activityDestroyed && generation == streamGeneration && highSpeedStream != null) {
+                    MainActivity.this.onClientNewBitrate(latest, null);
+                }
+            };
             @Override public void onClientConnected(ServerClient client) { sessionUi(generation, () -> MainActivity.this.onClientConnected(client)); }
             @Override public void onClientDisconnected(ServerClient client) { sessionUi(generation, () -> MainActivity.this.onClientDisconnected(client)); }
             @Override public void onClientNewBitrate(long bitrate, ServerClient client) {
-                sessionUi(generation, () -> MainActivity.this.onClientNewBitrate(bitrate, client));
+                if (!activityResumed || blackScreenActive) return;
+                if (bitrateUi.offer(android.os.SystemClock.elapsedRealtime(), bitrate)
+                        && !sessionHandler.post(renderBitrate)) bitrateUi.take();
             }
         };
     }
@@ -972,6 +988,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("usb_control", usbControlSwitch.isChecked());
             report.put("active_mbps", activeBitrateMbps);
             report.put("network_target_mbps", networkTargetMbps);
+            report.put("network_probe", networkProbe);
             report.put("auto_bitrate", autoBitrateSwitch.isChecked());
             report.put("focus", highSpeedSource == null ? "" : highSpeedSource.getImageControlsStatus());
             report.put("thermal_level", readThermalLevel());
@@ -2597,6 +2614,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalHandler.removeCallbacksAndMessages(null);
         thermalPolicy = null;
         congestionPolicy = null;
+        networkProbe = "inactive";
         powerPolicy = null;
         powerSampleAt = -1;
         powerAction = "";
@@ -2645,6 +2663,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalHandler.removeCallbacks(thermalTick);
         thermalPolicy = streaming && Build.VERSION.SDK_INT >= 29 && thermalProtectionSwitch.isChecked() ? new ThermalPolicy() : null;
         congestionPolicy = streaming && autoBitrateSwitch.isChecked() ? new CongestionPolicy() : null;
+        networkProbe = "inactive";
         powerPolicy = thermalPolicy != null ? new PowerPolicy() : null;
         powerSampleAt = -1;
         powerAction = "";

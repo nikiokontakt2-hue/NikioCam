@@ -85,13 +85,14 @@ $PolicyOutput = Join-Path $Repo "build\nikio-policy-tests"
 New-Item -ItemType Directory -Force -Path $PolicyOutput | Out-Null
 $PolicySource = Join-Path $Repo "app\src\main\java\com\wificamobs\app"
 $PolicyTests = Join-Path $Repo "tests\java\com\wificamobs\app"
-$Classes = @("AdaptiveExposure", "ThermalPolicy", "CongestionPolicy", "SelectionPolicy", "PowerPolicy", "FpsWindow", "SensorSample")
+$Classes = @("AdaptiveExposure", "ThermalPolicy", "CongestionPolicy", "SelectionPolicy", "PowerPolicy", "FpsWindow", "SensorSample", "BitrateUiGate")
 $SourceFiles = @()
 foreach ($Class in $Classes) {
     $SourceFiles += (Join-Path $PolicySource ($Class + ".java"))
     $SourceFiles += (Join-Path $PolicyTests ($Class + "Test.java"))
 }
 $SourceFiles += (Join-Path $PolicyTests "EnergyContinuityTest.java")
+$SourceFiles += (Join-Path $PolicyTests "CongestionContinuityTest.java")
 & $Javac -encoding UTF-8 -d $PolicyOutput @SourceFiles
 if ($LASTEXITCODE -ne 0) { throw "Kompilacja testow polityk Android nie powiodla sie." }
 foreach ($Class in $Classes) {
@@ -101,6 +102,8 @@ foreach ($Class in $Classes) {
 
 & $Java -cp $PolicyOutput "com.wificamobs.app.EnergyContinuityTest"
 if ($LASTEXITCODE -ne 0) { throw "Nieudany test: EnergyContinuity" }
+& $Java -cp $PolicyOutput "com.wificamobs.app.CongestionContinuityTest"
+if ($LASTEXITCODE -ne 0) { throw "Nieudany test: CongestionContinuity" }
 
 # Repos limpos normalmente nao carregam local.properties. Se o Android Studio
 # ainda nao criou o arquivo, tente o SDK padrao do usuario atual.
