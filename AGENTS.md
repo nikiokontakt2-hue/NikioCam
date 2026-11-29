@@ -14,3 +14,5 @@ Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
 - User-facing brand is NikioCam; creator links: https://nikio.pl, https://www.tiktok.com/@nikio1337, https://www.youtube.com/@nikiogaming. No watermark, overlays in stream, tracking or automatic external navigation. Preserve upstream MIT attribution and protocol identifiers for compatibility.
 
 - Desktop language preference uses stable ISO code, English default, first-run choice and always accessible Language/F6. Localize UI only, never protocol identifiers or raw RTSP URLs. Keep translations offline and avoid per-frame work.
+
+- User explicitly prioritizes unattended tripod operation and stability over forcing 60 FPS in darkness. Preserve chosen resolution/FPS/exposure; AUTO must not enable adaptive exposure or fixed60. Advise additional light instead. No automatic camera START after STOP, thermal stop, crash or lock; keep manual START/STOP and security protections. Reconnect the receiver to an already active stream only.

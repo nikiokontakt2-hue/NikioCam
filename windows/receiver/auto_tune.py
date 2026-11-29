@@ -2,7 +2,7 @@
 import math
 
 # v0.6.50 and v0.6.51 change APK metadata only; v0.6.49 has the same USB controls.
-COMPATIBLE_PHONE_VERSIONS = frozenset(("0.6.49-nikio", "0.6.50-nikio", "0.6.51-nikio", "0.6.52-nikio", "0.6.53-nikio"))
+COMPATIBLE_PHONE_VERSIONS = frozenset(("0.6.49-nikio", "0.6.50-nikio", "0.6.51-nikio", "0.6.52-nikio", "0.6.53-nikio", "0.6.54-nikio"))
 
 
 def number(value):
@@ -98,15 +98,7 @@ class AutoTune:
                 patch["bitrate"] = 20
             if c.get("hevc") is True and (pressure or stalled):
                 patch["hevc"] = False
-            s = d.get("sensor_metrics", {})
-            if not isinstance(s, dict):
-                s = {}
-            if (d.get("native_samsung") is True and c.get("fps") == 60 and
-                    c.get("manual") is False and c.get("fixed60") is False and
-                    c.get("adaptive_ev") is False and s.get("fresh") is True and
-                    number(s.get("fps")) and s["fps"] < 50 and
-                    number(s.get("exposure_ms")) and s["exposure_ms"] > 18):
-                patch["adaptive_ev"] = True
+            # Preserve exposure, resolution and FPS. Low light is advisory only.
         if set(patch) == {"bitrate"}:
             action = ("live", patch) if self.live_changes < 1 else (("refresh", {}) if stalled and self.refreshes < 2 else None)
         else:

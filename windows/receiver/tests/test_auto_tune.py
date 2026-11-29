@@ -3,7 +3,7 @@ from auto_tune import AutoTune
 
 
 def snapshot(**kw):
-    d = {"version":"0.6.53-nikio","streaming":True,"thermal_level":1,
+    d = {"version":"0.6.54-nikio","streaming":True,"thermal_level":1,
          "thermal_protection":True,"uptime_s":30,"encoder_fps":60,
          "native_samsung":True,"sensor_metrics":{"fresh":True,"fps":60,"exposure_ms":15}}
     d.update(kw)
@@ -50,10 +50,11 @@ class AutoTuneTests(unittest.TestCase):
 
     def test_low_light_and_manual(self):
         s = snapshot(sensor_metrics={"fresh":True,"fps":30,"exposure_ms":30})
-        self.assertTrue(self.run_samples(s)[2][1]["adaptive_ev"])
+        self.assertNotIn("adaptive_ev",self.run_samples(s)[2][1])
         self.policy.reset()
         s["config"]["manual"] = True
-        self.assertNotIn("adaptive_ev",self.run_samples(s,100)[2][1])
+        patch = self.run_samples(s,100)[2][1]
+        self.assertFalse(set(patch) & {"adaptive_ev","manual","fixed60","fps","resolution","ev"})
 
     def test_budget_and_duplicate(self):
         s = snapshot()

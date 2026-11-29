@@ -113,3 +113,6 @@ During an observed GPU trial camera AUTO should pause decisions. Confirm selecto
 
 ## v0.6.53
 Build both locally to produce matching manifest. Disconnect receiver, STOP camera, keep phone app open and ADB control enabled, then USB > Update APK; verify data retained and no automatic start. If signature mismatch, do not uninstall. Test presets: select, inspect staged draft, explicit save/restart. Compare F8 possible_bottlenecks with known lighting and actual FPS; test missing/stale readings. Local tests and physical validation required.
+
+## v0.6.54
+Test dim light: AUTO must not change exposure, fixed60, FPS or resolution. Improve lighting manually. Test initial tripod AMOLED command, definite not-ready retry, manual wake after successful command, STOP cancellation and thermal stop. Reconnect receiver without automatic camera START. Verify F8 and AUTO status. APK 0.6.49–54 compatible.
