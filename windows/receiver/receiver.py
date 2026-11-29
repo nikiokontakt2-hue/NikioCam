@@ -34,6 +34,7 @@ except ImportError:
 
 from media_buffers import pcm_bytes
 from audio_monitor import AudioMonitor
+from av_timing import AvTiming, audio_timestamp, frame_seconds
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
@@ -69,7 +70,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.73"
+APP_VERSION = "0.6.74"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -116,6 +117,7 @@ class RuntimeStats:
     obs_video_drops: int = 0
     obs_video_fps: float = 0.0
     relative_delay_ms: Optional[float] = None
+    av_timing: Optional[dict] = None
     decoder_threads: int = 0
     decoder_backend: str = "—"
     latency_recoveries: int = 0
@@ -154,14 +156,7 @@ class AudioPcmRouter:
         self.monitor._clear_queue()
         self.last_error = ""
 
-    @staticmethod
-    def _timestamp_ns(frame) -> tuple[int, bool]:
-        try:
-            if frame.pts is not None and frame.time_base is not None:
-                return int(float(frame.pts * frame.time_base) * 1_000_000_000), True
-        except Exception:
-            pass
-        return time.monotonic_ns(), False
+    _timestamp_ns = staticmethod(audio_timestamp)
 
     def submit(self, frame) -> None:
         if not self.enabled or av is None:
@@ -357,6 +352,7 @@ class ReceiverWorker(threading.Thread):
                 self.stats.decode_busy_percent = 0.0
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
+                self.stats.av_timing = None
                 self.stats.decoder_backend = "—"
                 self.stats.decoder_trial = self.decoder_trial.state if self.config.auto_decoder else 'manual'
                 self.stats.decoder_trials = self.decoder_trial.attempts
@@ -400,6 +396,8 @@ class ReceiverWorker(threading.Thread):
         self.stats.decoder_threads = int(video_stream.codec_context.thread_count or 0)
         self.stats.decoder_backend = "GPU: oczekiwanie" if self.try_gpu else ("CPU (awaryjnie)" if self.gpu_fallback else "CPU")
         delay = RelativeDelay()
+        av_timing = AvTiming()
+        self.stats.av_timing = None
         if self.latency_recovery is not None:
             self.latency_recovery.new_connection()
         self.stats.relative_delay_ms = None
@@ -453,7 +451,9 @@ class ReceiverWorker(threading.Thread):
                     if self.healthy_since is None:
                         self.healthy_since = self.stats.last_frame_at
                         self.stats.session_first_frame_ms = (self.healthy_since - connection_started) * 1000
-                    self.stats.relative_delay_ms = delay.observe(frame.time, self.stats.last_frame_at)
+                    pts = frame_seconds(frame)
+                    self.stats.relative_delay_ms = delay.observe(pts, self.stats.last_frame_at)
+                    av_timing.observe('video', pts, self.stats.last_frame_at)
                     if self.latency_recovery is not None:
                         self.latency_recovery.observe(self.stats.relative_delay_ms)
                     count_window += 1
@@ -463,6 +463,7 @@ class ReceiverWorker(threading.Thread):
                         if self.stop_event.is_set() or self.refresh_event.is_set():
                             break
                         self.audio_router.submit(frame)
+                        av_timing.observe('audio', frame_seconds(frame), time.monotonic())
                 except Exception as exc:
                     self.audio_router.last_error = type(exc).__name__
 
@@ -472,6 +473,7 @@ class ReceiverWorker(threading.Thread):
             elapsed = now - window_started
             if elapsed >= 1.0:
                 self.stats.decode_fps = count_window / elapsed
+                self.stats.av_timing = av_timing.snapshot(now)
                 (self.stats.input_video_mbps, self.stats.decode_ms_per_frame,
                  self.stats.decode_busy_percent) = decode_window.metrics(elapsed)
                 decode_window.reset()

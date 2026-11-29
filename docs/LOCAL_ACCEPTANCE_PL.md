@@ -190,3 +190,6 @@ Run local builder and full Android/Windows tests. Compare F8 numeric sensor fiel
 
 ## v0.6.73
 Run local builder and all policy tests. Verify multiple clients, disconnect/reconnect, visible bitrate label, paused/AMOLED callback suppression, immediate refresh on exit, old generation callbacks ignored, explicit STOP and thermal STOP. F8 network_probe must distinguish idle from unknown; a failed query or interrupted sample series must not release a cap. Verify with real RTSP USB and Wi-Fi, identical requested mode, latency and A/V sync. No synthetic callback stress result is a physical performance measurement.
+
+## v0.6.74
+Run full local builder and tests. Collect F8 with audio disabled, enabled for OBS only, enabled for PC monitor, reconnect, missing/invalid timestamps, stable and congested USB/RTSP. Check receiver.av_timing comparability, separate drift and reset; no claim of absolute lip sync. Record visible clap/flash and sound in OBS under identical lighting and settings, compare actual offsets near start and after 15 min, 2 h and safe long run. Compare OBS native audio/video timestamp behavior, including zero/missing PTS, clock discontinuities and receiver restart. Do not deliberately overheat. Verify no automatic source restart or audio correction. Native common clock audit still open.
