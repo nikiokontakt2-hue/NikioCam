@@ -263,6 +263,10 @@ class LatencyReconnect(Exception):
     """Intentional reconnect; not a decoder failure."""
 
 
+class ManualRefreshReconnect(Exception):
+    """User requested fresh decoding session."""
+
+
 class VideoStallReconnect(Exception):
     """No fresh decoded video despite incoming packets."""
 
@@ -320,11 +324,12 @@ class ReceiverWorker(threading.Thread):
                 self.refresh_event.clear()
                 self._receive_once()
                 if self.refresh_event.is_set() and not self.stop_event.is_set():
-                    self.stats.reconnects += 1
-                    self.emit("status", "Ręczne odświeżenie dekodera…")
-                    continue
+                    raise ManualRefreshReconnect()
                 if not self.stop_event.is_set():
                     raise RuntimeError("Strumień zakończony")
+            except ManualRefreshReconnect:
+                self.stats.reconnects += 1
+                self.emit("status", "Ręczne odświeżenie dekodera…")
             except VideoStallReconnect:
                 if self.stop_event.is_set():
                     break
@@ -341,7 +346,7 @@ class ReceiverWorker(threading.Thread):
                 if self.stop_event.is_set():
                     break
                 self.stats.reconnects += 1
-                if self.try_gpu and gpu_retry_on_cpu(self.failure_stage):
+                if self.try_gpu and not self.refresh_event.is_set() and gpu_retry_on_cpu(self.failure_stage):
                     self.try_gpu = False
                     self.gpu_fallback = True
                     self.stats.gpu_fallbacks += 1
@@ -377,7 +382,7 @@ class ReceiverWorker(threading.Thread):
                 self.stats.relative_delay_ms = None
                 healthy = 0.0 if self.healthy_since is None else max(0.0, time.monotonic() - self.healthy_since)
                 delay_s = self.retry_backoff.next_delay(healthy)
-                self.stats.retry_delay_s = max(1.0, delay_s) if self.config.auto_usb else delay_s
+                self.stats.retry_delay_s = 0.0 if self.refresh_event.is_set() else (max(1.0, delay_s) if self.config.auto_usb else delay_s)
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
                 self.stop_event.wait(self.stats.retry_delay_s)
         self.emit("status", "Odbiornik zatrzymany")
@@ -561,6 +566,11 @@ class UnifiedReceiverWindow:
         self.camera_read_at = 0.0
         self.camera_poll_at = 0.0
         self.camera_report_utc = None
+        self.phone_inflight = None
+        self.phone_inflight_serial = None
+        self.pending_phone_stop = False
+        self.pending_phone_stop_serial = None
+        self.pending_camera_request = None
         self.phone_command_busy = False
         self.phone_connect_after_start = False
         self.startup_available = not self_test and windows_startup.supported()
@@ -732,9 +742,10 @@ class UnifiedReceiverWindow:
 
     def update(self, _dt: float) -> None:
         try:
-            command, self.phone_status = self.phone_commands.get_nowait()
+            command, payload = self.phone_commands.get_nowait()
+            request = None
             if command == "camera_result":
-                message, snapshot, serial, request, refresh_draft = self.phone_status
+                message, snapshot, serial, request, refresh_draft = payload
                 if request != "monitor" or snapshot is None:
                     self.phone_status = message
                 if snapshot is not None:
@@ -747,7 +758,11 @@ class UnifiedReceiverWindow:
                         self.camera_original = dict(snapshot["config"])
                         self.camera_draft = dict(self.camera_original)
                         self.camera_serial = serial
+            else:
+                self.phone_status = payload
             self.phone_command_busy = False
+            self.phone_inflight = None
+            self.phone_inflight_serial = None
             if command == "camera_result" and request == "combined":
                 self.export_diagnostics(fresh_phone=snapshot is not None)
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
@@ -758,6 +773,16 @@ class UnifiedReceiverWindow:
                 self.connect_usb()
             if command != "camera_result" or request != "monitor":
                 self._ui_dirty = True
+            if self.pending_phone_stop:
+                stop_serial = self.pending_phone_stop_serial
+                self.pending_phone_stop = False
+                self.pending_phone_stop_serial = None
+                self.pending_camera_request = None
+                self.send_phone_command("stop", pinned_serial=stop_serial)
+            elif self.pending_camera_request is not None and not self.closing:
+                pending, restart = self.pending_camera_request
+                self.pending_camera_request = None
+                self.remote_camera(pending, restart=restart)
         except queue.Empty:
             pass
         if (not self.closing and not self.stopping_worker and not self.phone_command_busy and self.active_usb
@@ -1658,10 +1683,19 @@ class UnifiedReceiverWindow:
         self.window.invalid = True
 
     def remote_camera(self, command, restart=False):
-        if self.closing or self.phone_command_busy:
+        if self.closing:
+            return
+        if self.phone_command_busy:
+            if command != "monitor" and self.phone_inflight == "monitor":
+                self.pending_camera_request = (command, restart)
+                self.phone_status = "Polecenie oczekuje na zakończenie odczytu…"
             return
         if self.worker and self.worker.is_alive() and not self.active_usb:
             self.phone_status = "Najpierw rozłącz sieć. Sterowanie przez USB."
+            return
+        if self.active_usb and self.worker is not None and not self.worker.usb_serial:
+            self.phone_status = "Poczekaj na identyfikację telefonu USB."
+            if command == "combined": self.export_diagnostics(fresh_phone=False)
             return
         patch, expected = changes(self.camera_original, self.camera_draft)
         if command == "apply" and (not self.camera_original or (not patch and not restart)):
@@ -1674,6 +1708,8 @@ class UnifiedReceiverWindow:
             self._ui_dirty = True
         serial = self.worker.usb_serial if self.active_usb and self.worker is not None else None
         previous = self.camera_serial
+        self.phone_inflight = command
+        self.phone_inflight_serial = serial
         def work():
             snapshot = None
             target = serial
@@ -1691,6 +1727,8 @@ class UnifiedReceiverWindow:
                     code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart)
                     if code in (20,21,26):
                         _, _, snapshot = camera_request("read", run, expected_serial=target)
+                        if snapshot is None:
+                            message += " Odczytaj stan ponownie."
                 else:
                     _, message, snapshot = camera_request("read", run, expected_serial=target)
                     if command == "report" and snapshot is not None:
@@ -1705,8 +1743,17 @@ class UnifiedReceiverWindow:
             self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply"))))
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
-    def send_phone_command(self, command):
-        if self.closing or self.phone_command_busy:
+    def send_phone_command(self, command, pinned_serial=None):
+        if self.closing:
+            return
+        if self.phone_command_busy:
+            if command == "stop":
+                self.pending_phone_stop = True
+                self.pending_phone_stop_serial = self.phone_inflight_serial or (self.worker.usb_serial if self.active_usb and self.worker is not None else None)
+                self.phone_connect_after_start = False
+                self.phone_status = "STOP oczekuje na zakończenie polecenia…"
+            else:
+                self.phone_status = "Trwa polecenie USB. Spróbuj ponownie."
             return
         self.phone_command_busy = True
         if command == "start" and self.worker and self.worker.is_alive() and not self.active_usb:
@@ -1717,7 +1764,9 @@ class UnifiedReceiverWindow:
         self.phone_connect_after_start = command == "start" and not self.stopping_worker and not (self.worker and self.worker.is_alive())
         self.phone_status = "Wysyłanie polecenia do telefonu…"
         self._ui_dirty = True
-        serial = self.worker.usb_serial if self.active_usb and self.worker is not None else None
+        serial = pinned_serial or (self.worker.usb_serial if self.active_usb and self.worker is not None else None)
+        self.phone_inflight = command
+        self.phone_inflight_serial = serial
         def work():
             try:
                 result = phone_command(command, expected_serial=serial)
@@ -1781,7 +1830,7 @@ class UnifiedReceiverWindow:
         self.window.invalid = True
 
     def request_combined_diagnostics(self):
-        if self.active_usb and not self.phone_command_busy and not self.stopping_worker:
+        if self.active_usb and not self.stopping_worker and (not self.phone_command_busy or self.phone_inflight == "monitor"):
             self.remote_camera("combined")
         else:
             self.export_diagnostics(fresh_phone=False)
@@ -1887,6 +1936,9 @@ class UnifiedReceiverWindow:
             self.obs_video_bridge = self._new_video_output()
         self.obs_video_bridge.reset()
         self.active_usb = use_usb
+        self.camera_report = None
+        self.camera_read_at = 0.0
+        self.camera_report_utc = None
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         self.worker.start()
         self.status_text = "Łączenie RTSP/TCP…"

@@ -709,7 +709,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         out.put("config", remoteValues());
         org.json.JSONArray lenses = new org.json.JSONArray();
         for (CameraOption option : cameraOptions) {
-            if (option == null || lenses.length() >= 32) continue;
+            if (option == null || "Niedostępny".equals(option.facingName) || lenses.length() >= 32) continue;
             lenses.put(new org.json.JSONObject().put("value", option.id).put("label", option.facingName + " / ID " + option.id));
         }
         org.json.JSONArray inputs = new org.json.JSONArray();
@@ -770,7 +770,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         int fps = patch.optInt("fps", desiredFps);
         String lens = patch.optString("camera_id", current.getString("camera_id"));
         CameraOption target = findCameraOption(lens);
-        if (target == null || (!patch.has("camera_id") && !desiredCameraAvailable) || !cameraSupportsResolution(lens, resolution)
+        if (target == null || "Niedostępny".equals(target.facingName) || (!patch.has("camera_id") && !desiredCameraAvailable) || !cameraSupportsResolution(lens, resolution)
                 || (fps == 60 && !cameraSupportsHighSpeed(lens, resolution))) return 25;
         AudioInputOption audio = null;
         String audioWanted = patch.optString("audio_input", current.getString("audio_input"));

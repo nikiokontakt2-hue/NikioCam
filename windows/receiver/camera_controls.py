@@ -65,7 +65,9 @@ def changes(original, draft):
 
 
 def camera_telemetry(snapshot):
-    d = (snapshot or {}).get("diagnostics", {})
+    if not snapshot:
+        return "Brak telemetrii"
+    d = snapshot.get("diagnostics", {})
     if not isinstance(d, dict):
         return "Brak telemetrii"
     if not d.get("streaming"):
