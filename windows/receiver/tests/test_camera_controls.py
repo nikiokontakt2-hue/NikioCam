@@ -2,7 +2,7 @@ import base64
 import json
 import unittest
 from unittest.mock import Mock
-from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry, sensor_telemetry, telemetry_sample
+from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch
 from usb_transport import camera_request, PHONE_PACKAGE
 
 
@@ -80,3 +80,9 @@ class CameraControlTests(unittest.TestCase):
         self.assertEqual(sample["sensor"]["iso"],800)
         self.assertEqual(sample["decode_fps"],30)
         self.assertNotIn("config",sample)
+
+    def test_undo_only_acknowledged_fields(self):
+        before = {"fps":60,"bitrate":30,"manual":False}
+        actual = {"fps":60,"bitrate":20,"manual":False}
+        self.assertEqual(undo_patch(before,actual,{"bitrate":20,"manual":True}),{"bitrate":30})
+        self.assertEqual(undo_patch(before,actual,{"fps":60}),{})

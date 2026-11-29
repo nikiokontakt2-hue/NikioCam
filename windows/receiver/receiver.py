@@ -33,8 +33,8 @@ except ImportError:
     mouse = None
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
-from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request
-from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample
+from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -564,6 +564,8 @@ class UnifiedReceiverWindow:
         self.camera_page = 0
         self.camera_serial = None
         self.camera_choices = {}
+        self.camera_undo = {}
+        self.camera_undo_serial = None
         self.camera_read_at = 0.0
         self.camera_poll_at = 0.0
         self.camera_report_utc = None
@@ -747,8 +749,10 @@ class UnifiedReceiverWindow:
         try:
             command, payload = self.phone_commands.get_nowait()
             request = None
+            completed_serial = None
             if command == "camera_result":
-                message, snapshot, serial, request, refresh_draft = payload
+                message, snapshot, serial, request, refresh_draft, applied = payload
+                completed_serial = serial
                 if request != "monitor" or snapshot is None:
                     self.phone_status = message
                 if snapshot is not None and self.active_usb and self.worker is not None and self.worker.usb_serial and serial != self.worker.usb_serial:
@@ -765,12 +769,18 @@ class UnifiedReceiverWindow:
                     sample = telemetry_sample(snapshot, self.camera_report_utc, self.last_stats.decode_fps, self.last_stats.relative_delay_ms)
                     if sample is not None: self.camera_history.append(sample)
                     if refresh_draft:
+                        if applied:
+                            self.camera_undo = undo_patch(self.camera_original, snapshot["config"], applied)
+                            self.camera_undo_serial = serial
+                        elif serial != self.camera_serial:
+                            self.camera_undo = {}
+                            self.camera_undo_serial = None
                         self.camera_choices = snapshot.get("choices", {})
                         self.camera_original = dict(snapshot["config"])
                         self.camera_draft = dict(self.camera_original)
                         self.camera_serial = serial
             else:
-                self.phone_status = payload
+                self.phone_status, completed_serial = payload
             self.phone_command_busy = False
             self.phone_inflight = None
             self.phone_inflight_serial = None
@@ -781,15 +791,18 @@ class UnifiedReceiverWindow:
             if command == "stop" and self.phone_status == REMOTE_RESULTS[11] and self.active_usb:
                 self.stop_receiver()
             elif should_connect and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
-                self.connect_usb()
+                self.connect_usb(expected_serial=completed_serial)
             if command != "camera_result" or request != "monitor":
                 self._ui_dirty = True
             if self.pending_phone_stop:
-                stop_serial = self.pending_phone_stop_serial
+                stop_serial = self.pending_phone_stop_serial or completed_serial
                 self.pending_phone_stop = False
                 self.pending_phone_stop_serial = None
                 self.pending_camera_request = None
-                self.send_phone_command("stop", pinned_serial=stop_serial)
+                if stop_serial:
+                    self.send_phone_command("stop", pinned_serial=stop_serial)
+                else:
+                    self.phone_status = "STOP: telefon nierozpoznany. Ponów polecenie."
             elif self.pending_camera_request is not None and not self.closing:
                 pending, restart = self.pending_camera_request
                 self.pending_camera_request = None
@@ -1387,8 +1400,9 @@ class UnifiedReceiverWindow:
             self._add_button("windows_startup", x, top - 500, w, 34,
                 "Start z Windowsem: " + on(self.startup_enabled) if self.startup_available else "Start z Windowsem (tylko EXE)", active=self.startup_enabled)
         elif self.active_tab == "camera":
-            self._add_button("cam_read", x, top - 210, 190, 32, "Odczytaj z telefonu", accent=True)
-            self._add_button("cam_safe", x + 198, top - 210, 190, 32, "Profil 1080p60 / 20")
+            self._add_button("cam_read", x, top - 210, 124, 32, "Odczytaj", accent=True)
+            self._add_button("cam_safe", x + 132, top - 210, 124, 32, "1080p60 / 20")
+            self._add_button("cam_undo", x + 264, top - 210, 124, 32, "Cofnij zapis")
             for i, (title, _) in enumerate(PAGES):
                 self._add_button("cam_page_" + str(i), x + i*98, top - 250, 94, 30, title, active=self.camera_page == i)
             for i, field in enumerate(PAGES[self.camera_page][1]):
@@ -1520,6 +1534,13 @@ class UnifiedReceiverWindow:
             elif name.startswith("cam_page_"):
                 self.camera_page = int(name.rsplit("_",1)[1])
                 self._ui_dirty = True
+            elif name == "cam_undo":
+                if self.camera_undo and self.camera_undo_serial == self.camera_serial and not self.phone_command_busy:
+                    self.camera_draft.update(self.camera_undo)
+                    self.phone_status = "Przygotowano cofnięcie. Zapisz + restart."
+                    self._ui_dirty = True
+                else:
+                    self.phone_status = "Brak poprzedniej konfiguracji do cofnięcia."
             elif name == "cam_safe":
                 if self.camera_original and not self.phone_command_busy:
                     self.camera_draft.update({k:v for k,v in SAFE.items() if k in self.camera_original})
@@ -1700,7 +1721,7 @@ class UnifiedReceiverWindow:
         if self.closing:
             return
         if self.phone_command_busy:
-            if command != "monitor" and self.phone_inflight == "monitor":
+            if command != "monitor" and self.phone_inflight == "monitor" and self.pending_camera_request is None:
                 self.pending_camera_request = (command, restart)
                 self.phone_status = "Polecenie oczekuje na zakończenie odczytu…"
             return
@@ -1726,9 +1747,9 @@ class UnifiedReceiverWindow:
         self.phone_inflight_serial = serial
         def work():
             snapshot = None
+            applied = {}
             target = serial
             try:
-                from usb_transport import find_adb, _run
                 adb = find_adb()
                 run = lambda *args: _run(adb, *args)
                 if target is None:
@@ -1740,6 +1761,7 @@ class UnifiedReceiverWindow:
                         raise UsbSetupError("Zmieniono telefon. Odczytaj ustawienia ponownie.")
                     code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart)
                     if code in (20,21,26):
+                        applied = patch
                         _, _, snapshot = camera_request("read", run, expected_serial=target)
                         if snapshot is None:
                             message += " Odczytaj stan ponownie."
@@ -1754,7 +1776,7 @@ class UnifiedReceiverWindow:
                         message = "Raport telefonu zapisany w folderze diagnostyki."
             except Exception as exc:
                 message = str(exc) if isinstance(exc, UsbSetupError) else "Błąd odczytu lub zapisu. Odczytaj stan telefonu."
-            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply"))))
+            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply"), applied)))
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
     def send_phone_command(self, command, pinned_serial=None):
@@ -1785,20 +1807,28 @@ class UnifiedReceiverWindow:
         self.phone_inflight = command
         self.phone_inflight_serial = serial
         def work():
+            target = serial
             try:
-                result = phone_command(command, expected_serial=serial)
+                adb = find_adb()
+                run = lambda *args: _run(adb, *args)
+                if target is None:
+                    target = run("-d", "get-serialno").strip()
+                    if not target or target == "unknown":
+                        target = None
+                        raise UsbSetupError("Nie znaleziono telefonu USB.")
+                result = phone_command(command, run, expected_serial=target)
             except UsbSetupError as exc:
                 result = str(exc)
             except Exception:
                 result = "Nie udało się wykonać polecenia ADB."
-            self.phone_commands.put_nowait((command, result))
+            self.phone_commands.put_nowait((command, (result, target)))
         threading.Thread(target=work, name="nikio-phone-command", daemon=True).start()
 
-    def connect_usb(self):
+    def connect_usb(self, expected_serial=None):
         if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
             self.status_text = "Najpierw rozłącz bieżące połączenie."
         else:
-            self.start_receiver(usb=True)
+            self.start_receiver(usb=True, expected_serial=expected_serial)
         self._ui_dirty = True
         self.window.invalid = True
 
@@ -1925,7 +1955,7 @@ class UnifiedReceiverWindow:
         else:
             self.start_receiver()
 
-    def start_receiver(self, usb=None) -> None:
+    def start_receiver(self, usb=None, expected_serial=None) -> None:
         if self.closing or self.stopping_worker or self.phone_command_busy or (self.worker and self.worker.is_alive()):
             return
         self.stopping_worker = False
@@ -1960,6 +1990,7 @@ class UnifiedReceiverWindow:
         self.camera_history.clear()
         self.camera_report_serial = None
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
+        if use_usb: self.worker.usb_serial = expected_serial
         self.worker.start()
         self.status_text = "Łączenie RTSP/TCP…"
         self._ui_dirty = True

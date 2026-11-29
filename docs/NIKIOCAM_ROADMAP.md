@@ -182,3 +182,6 @@ Fix monitor result handling to avoid replacing status string with a tuple. Queue
 
 ### Structured sensor telemetry
 Immutable once-per-second native result sample, generation/freshness checked, numeric sensor FPS, ISO, exposure/frame duration and AE range. No changes to request configuration. Report actual manual/adaptive status; PC displays sensor data separately from encoder, keeps at most 30 recent sampled observations for F8, clears on new device/session and drops mismatched responses. No background monitoring outside visible Camera tab. This is diagnostic instrumentation, not a verified 60 FPS low-light fix.
+
+### Explicit undo and same-device START
+Keep previous values of acknowledged changed fields for a one-step, explicit staged undo. Read does not erase same-device undo. No automatic reversion; missing acknowledgement requires reread. Resolve ADB serial once for ordinary commands, use it for START plus receiver startup and deferred STOP; reject late snapshots from a different active device. Audio labels show human-readable type, not raw address/product. No capture changes.

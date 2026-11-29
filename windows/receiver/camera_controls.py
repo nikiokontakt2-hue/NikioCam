@@ -97,3 +97,9 @@ def telemetry_sample(snapshot, utc, decode_fps, relative_delay_ms):
             "encoder_fps": d.get("encoder_fps"), "active_mbps": d.get("active_mbps"),
             "thermal": d.get("thermal_level"), "sensor": sensor if isinstance(sensor, dict) else {},
             "decode_fps": decode_fps, "relative_delay_ms": relative_delay_ms}
+
+
+def undo_patch(before, actual, applied):
+    """Only revert fields that were actually changed by the last acknowledged write."""
+    return {k: before[k] for k, wanted in applied.items()
+            if k in before and k in actual and actual[k] == wanted and before[k] != wanted}

@@ -715,7 +715,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         org.json.JSONArray inputs = new org.json.JSONArray();
         for (AudioInputOption option : audioInputOptions) {
             if (option.isUnavailable() || inputs.length() >= 32) continue;
-            inputs.put(new org.json.JSONObject().put("value", audioToken(option.key)).put("label", option.isAutomatic() ? "Auto" : "Wejście " + inputs.length() + " (typ " + option.device.getType() + ")"));
+            inputs.put(new org.json.JSONObject().put("value", audioToken(option.key)).put("label", option.isAutomatic() ? "Auto" : audioDeviceTypeName(option.device.getType()) + " #" + inputs.length()));
         }
         out.put("choices", new org.json.JSONObject().put("camera_id", lenses).put("audio_input", inputs));
         out.put("diagnostics", diagnosticSnapshot());
