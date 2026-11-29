@@ -3,9 +3,16 @@ package com.wificamobs.app;
 /** Sample no more than every 15s. Current is net battery current, not USB input. */
 final class PowerPolicy {
     private int bad, good;
+    private int lastPlugged = -1;
     private boolean limited;
 
     int sample(int plugged, double currentMa, int requested) {
+        // Do not accumulate evidence across different power sources. Keep a
+        // previously active cap until recovery is confirmed on the new source.
+        if (plugged != lastPlugged) {
+            bad = good = 0;
+            lastPlugged = plugged;
+        }
         if (plugged == 0) {
             bad = good = 0;
             limited = false;

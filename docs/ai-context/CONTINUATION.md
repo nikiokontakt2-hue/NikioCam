@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.60. Następna: v0.6.61.
+Wersja funkcjonalna: v0.6.61. Następna: v0.6.62.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
 - v0.6.40: fizyczny raport S22 Ultra: w ciemności matryca ok. 30 FPS / 30.3 ms / ISO 3200; przy lepszym świetle ok. 59.7 FPS / 16.7 ms. H.265 CPU powodował narastanie opóźnienia; termiczny stop level 4. Nie traktować jako aktualny benchmark v0.6.56.
@@ -15,6 +15,7 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 - v0.6.58: trójstronna synchronizacja konfiguracji bez utraty niezapisanych zmian, wykrycie konfliktów, odczyt po odrzuconym zapisie, ostrzejsze potwierdzenie AUTO oraz mniej restartów przy brakujących lub sprzecznych danych. 25/25 testów Python lokalnie (19 AUTO, 6 synchronizacja), zgodne bloby Git, compileall 4 plików; integracja Windows/ADB oczekuje.
 - v0.6.59: F8 whole_session, ograniczone pamięciowo statystyki całej sesji (FPS, bateria, temperatura, powroty, obserwacje bez obrazu i standby), zachowane po STOP aż do nowej sesji. 6/6 testów modułu lokalnie (symulacja 12 h, zatrzymanie termiczne, liczniki końcowe); fizyczny test otwarty.
 - v0.6.60: poprawiona klasyfikacja FPS (zerowy koder/wyjście, limit kamery wirtualnej, brak danych, nieaktualny odbiornik); F8 po aktualizacji standby, STOP ma pierwszeństwo przed połączeniem po START. 18/18 testów lokalnie (12 quality, 6 runtime), F8 zapisuje nieprawidłowe pomiary NaN/Infinity jako null bez zmiany ustawień; integracja Windows oczekuje.
+- v0.6.61: STOP przerywa lokalne oczekiwanie na USB_READ, nie przerywa rozpoczętego zapisu; opóźniony F8 nie blokuje STOP. Dalszy monitoring GPU po akceptacji, jednorazowy fallback, ciągłość próbek zasilania po zmianie źródła; preflight PowerShell i lock przed buildem. Testy 16/16 Python i 2 programy testowe Java PASS w izolacji, pełna integracja niepotwierdzona.
 ## Następne priorytety
 1. Weryfikacja rzeczywistego buildera, pełnego zestawu Python/Java, GUI, USB, OBS. Nie utożsamiać izolowanych testów z działającym EXE/APK. Zebrać F8 z bieżącej wersji, test 1080p60 przy dobrym świetle, 15 min i wielogodzinny pomiar zasilania, temperatury, opóźnienia i FPS.
 2. Builder ciągły dodany w v0.6.56; zweryfikować go na Windows (30 s, błąd, nowe SHA, -Retry, skróty, brak przerwania streamu). Wspólną blokadę skryptów dodano w v0.6.57; sprawdzić jej działanie i instalator OBS na Windows. Bezpośredni Gradle/IDE poza lockiem. Brak in-app internet updater, zachować działającą instalację. Obecny potwierdzony plik: Aktualizuj-i-zbuduj-wszystko.bat; EXE windows/receiver/dist/NikioCam/NikioCam.exe, APK release.

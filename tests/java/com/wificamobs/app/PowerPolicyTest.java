@@ -17,6 +17,13 @@ public final class PowerPolicyTest {
         eq(12,p.sample(2,-400,20));
         eq(20,p.sample(0,-400,20));
         eq(20,p.sample(-1,-400,20));
-        System.out.println("PASS: sustained deficit, recovery, unknown, interruption, unplug, requested limit");
+        PowerPolicy changed = new PowerPolicy();
+        for (int i=0;i<3;i++) eq(20,changed.sample(2,-400,20));
+        for (int i=0;i<3;i++) eq(20,changed.sample(1,-400,20));
+        eq(12,changed.sample(1,-400,20));
+        for (int i=0;i<5;i++) eq(12,changed.sample(1,150,20));
+        for (int i=0;i<5;i++) eq(12,changed.sample(2,150,20));
+        eq(20,changed.sample(2,150,20));
+        System.out.println("PASS: sustained deficit, recovery, unknown, interruption, unplug, requested limit, source changes");
     }
 }

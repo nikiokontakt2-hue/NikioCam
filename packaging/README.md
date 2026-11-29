@@ -18,3 +18,6 @@ Uruchom `BUILDER-NikioCam.bat` z katalogu repo. Tworzy skroty `BUILDER (NikioCam
 
 ## v0.6.57: migracja buildera
 Zamknij stary builder, w repo wykonaj `git pull --ff-only`, uruchom `BUILDER-NikioCam.bat`. Jezeli stary builder oznaczyl juz nowy SHA jako nieudany, uzyj `BUILDER-NikioCam.bat -Retry`. Wspolna blokada obejmuje skrypty kompilacji, setup, plugin i instalator w tym samym checkout. Reczny Gradle/IDE nadal poza nia. Test: `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/test_build_lock.ps1`. Weryfikacja Windows oczekuje.
+
+## v0.6.61
+Combined builder runs PowerShell syntax/lock preflight before dependency installation and compilation. Manual: `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/test_build_scripts.ps1`. Physical Windows execution pending. Final manifest refused if HEAD changed during the build; this does not make APK/EXE publication a single transaction.

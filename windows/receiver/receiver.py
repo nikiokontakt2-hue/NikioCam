@@ -63,7 +63,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.60"
+APP_VERSION = "0.6.61"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -381,7 +381,8 @@ class ReceiverWorker(threading.Thread):
                     break
                 self.stats.reconnects += 1
                 self.stats.last_reconnect_reason = "relative_delay"
-                if self.decoder_trial.state == "trial":
+                if (self.decoder_trial.state == "trial"
+                        or self.decoder_trial.failure(decoder_related=self.stats.decode_busy_percent >= 85) == "cpu"):
                     self.decoder_trial.reject()
                     self.try_gpu = False
                     self.gpu_fallback = True
@@ -2318,6 +2319,8 @@ class UnifiedReceiverWindow:
                         raise UsbSetupError("Nie znaleziono telefonu USB.")
                 read_run = lambda *args: _run(adb, *args, cancel=cancel)
                 if command in ("apply", "auto_apply"):
+                    if cancel.is_set():
+                        raise PassiveCancelled()
                     if previous != target:
                         raise UsbSetupError("Zmieniono telefon. Odczytaj ustawienia ponownie.")
                     code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart, automatic=command == "auto_apply")

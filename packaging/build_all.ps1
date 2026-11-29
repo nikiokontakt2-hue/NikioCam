@@ -48,6 +48,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Nie mozna sprawdzic zmian lokalnych." }
     $Dirty = [bool]$Changes
     Write-Host "HEAD: $Head; tracked changes: $Dirty"
+    & (Join-Path $PSScriptRoot "test_build_scripts.ps1")
     & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build Android nieudany." }
     if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
@@ -56,6 +57,8 @@ try {
     }
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build Windows nieudany." }
+    $FinalHead = & git rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $FinalHead -ne $Head) { throw "HEAD changed during build; no manifest published." }
     $Match = [regex]::Match((Get-Content -Raw "app\build.gradle"), "versionName\s+\x27([^\x27]+)\x27")
     if (-not $Match.Success) { throw "Brak versionName." }
     $Version = $Match.Groups[1].Value

@@ -151,3 +151,6 @@ Check thermal_stop_seen only from actual received stop telemetry; final counter 
 With 60 FPS decoder and intentional 30 FPS virtual profile, output diagnosis should not report a fault solely for the cap. Zero measured output should report OUTPUT, missing output data should not. Test stale stats, missing stream status, F8 during transition into standby, START followed by STOP before reply. No physical test performed.
 
 F8: invalid non-finite numeric telemetry must be written as null with replacement count, without losing valid measurements. Settings writes remain strict and atomic.
+
+## v0.6.61
+Run combined builder (preflight syntax and temporary lock test). During passive monitor and combined F8 request STOP; check read wait cancellation, pinned device, no later START, cached report if fresh unavailable. During configuration write STOP waits for completion, skips optional readback; verify actual camera stopped, not just receiver. Test long GPU AUTO with sustained backlog and busy decoder, no repeated GPU trials after fallback; low-light FPS alone must not cause a switch. Power source changes must reset streak without bypassing thermal cap. Full Windows, actual ADB and long-run tests still required.
