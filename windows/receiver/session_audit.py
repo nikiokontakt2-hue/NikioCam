@@ -1,9 +1,10 @@
 """Bounded whole-session observations, not a continuous uptime guarantee."""
 import math
+from diagnostic_charts import TrendHistory
 
 
 def valid(value, low, high):
-    return type(value) in (int, float) and math.isfinite(value) and low <= value <= high
+    return type(value) in (int, float) and low <= value <= high and math.isfinite(value)
 
 
 class SessionAudit:
@@ -19,6 +20,7 @@ class SessionAudit:
         self.phone_samples = 0
         self.thermal_stop_seen = False
         self.power_sources = set()
+        self.trends = TrendHistory()
 
     def begin(self, now):
         self.clear()
@@ -64,6 +66,7 @@ class SessionAudit:
         state = "standby" if standby else ("fresh" if fresh else "no_frame")
         self.counts[state] += 1
         self._counters(stats)
+        self.trends.add_receiver(now-self.started, stats, state == "fresh")
         if state == "fresh":
             for key, high in (("decode_fps", 1000), ("obs_video_fps", 1000),
                               ("relative_delay_ms", 10**7)):
@@ -86,6 +89,7 @@ class SessionAudit:
             return
         self.last_phone = now
         self.phone_samples += 1
+        self.trends.add_phone(now-self.started, d)
         self._metric("thermal_level", d.get("thermal_level"), 0, 6)
         b = d.get("battery")
         if isinstance(b, dict):

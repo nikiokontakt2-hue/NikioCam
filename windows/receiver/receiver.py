@@ -40,6 +40,7 @@ from control_policy import AutoRollback, queue_explicit, pending_for_device
 from draft_merge import merge_draft, draft_conflicts, confirmed_auto_write
 from session_health import SessionHealth, trend_text
 from session_audit import SessionAudit
+from diagnostic_charts import render_html
 from verified_profile import VerifiedProfile
 from phone_clock import PhoneClock
 from tripod_policy import TripodSetup
@@ -65,7 +66,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.62"
+APP_VERSION = "0.6.63"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -2595,6 +2596,7 @@ class UnifiedReceiverWindow:
             "possible_bottlenecks": list(self._quality_codes()),
             "receiver_standby": self.standby.state,
             "whole_session": self.session_audit.summary(time.monotonic()),
+            "recent_trends": self.session_audit.trends.snapshot(),
             "verified_profile": {"observed_this_session": self.verified_profile.saved,
                                  "available": bool(self.verified_profile.stage(self.camera_serial, self.camera_original))},
             "monitor_failures": self.monitor_failures,
@@ -2627,6 +2629,12 @@ class UnifiedReceiverWindow:
             name = datetime.now(timezone.utc).strftime("NikioCam-%Y%m%d-%H%M%S-%f.json")
             save_json_atomic(folder / name, diagnostic_json(report))
             self.status_text = "Zapisano: " + name
+            # JSON is the primary report; a sidecar failure must not invalidate it.
+            try:
+                (folder / name).with_suffix(".html").write_text(render_html(report["recent_trends"]), encoding="utf-8")
+                self.status_text += " + HTML"
+            except (OSError, ValueError) as exc:
+                self.status_text += " (HTML: " + type(exc).__name__ + ")"
         except (OSError, ValueError) as exc:
             self.status_text = "Nie zapisano diagnostyki: " + type(exc).__name__
         self._ui_dirty = True
