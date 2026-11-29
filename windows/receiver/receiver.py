@@ -36,6 +36,7 @@ from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, Latenc
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
 from auto_tune import AutoTune
+from i18n import LANGUAGES, DEFAULT, saved_language, translate
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -51,8 +52,8 @@ from usb_transport import UsbSetupError
 from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_RATE
 from video_bridge import ObsVideoBridge
 
-APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.47"
+APP_TITLE = "NikioCam"
+APP_VERSION = "0.6.48"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -547,6 +548,9 @@ class UnifiedReceiverWindow:
 
         self.self_test = self_test
         self.settings = {} if self_test else self._load_settings()
+        self.language = saved_language(self.settings) or DEFAULT
+        self.language_selected = self_test or saved_language(self.settings) is not None
+        self.language_picker = not self.language_selected
         self.theme_name = self.settings.get("theme", "dark")
         if not isinstance(self.theme_name, str) or self.theme_name not in self.PALETTES:
             self.theme_name = "dark"
@@ -680,7 +684,7 @@ class UnifiedReceiverWindow:
         self._update_interval = 0.1
         if not self_test:
             pyglet.clock.schedule_interval(self.update, self._update_interval)
-            if self.usb_on_launch:
+            if self.usb_on_launch and self.language_selected:
                 self.connect_usb()
 
     def _load_settings(self) -> dict:
@@ -705,6 +709,7 @@ class UnifiedReceiverWindow:
         try:
             save_json_atomic(SETTINGS_PATH, {
                         "theme": self.theme_name,
+                        "language": self.language if self.language_selected else None,
                         "preview_enabled": self.preview_enabled,
                         "eco_preview": self.eco_preview,
                         "auto_usb": self.auto_usb,
@@ -1363,7 +1368,7 @@ class UnifiedReceiverWindow:
         if color is None:
             color = self.palette["text"]
         label = pyglet.text.Label(
-            text,
+            self._translated(name, text),
             x=x,
             y=y,
             font_name="Segoe UI",
@@ -1384,8 +1389,9 @@ class UnifiedReceiverWindow:
         self._add_rect(name + "_rect", x, y, w, h, color)
         self.hitboxes[name] = (x, y, w, h)
         text_color = (255, 255, 255, 255) if accent or active or danger else p["text"]
-        self._add_label(name + "_label", text, x + w // 2, y + h // 2, 10,
+        label = self._add_label(name + "_label", text, x + w // 2, y + h // 2, 10,
                         color=text_color, emphasis=True, anchor_x="center")
+        self._fit_button(name + "_label", label)
 
     def _rebuild_ui_cache(self) -> None:
         # Drop the previous batch as a whole; this happens only on resize/theme/control
@@ -1404,26 +1410,83 @@ class UnifiedReceiverWindow:
         self.ui_rects = {}
         self.hitboxes.clear()
 
-        if self.controls_visible:
+        if self.language_picker:
+            self._build_language_cache()
+        elif self.controls_visible:
             self._build_controls_cache()
         else:
             self._build_compact_cache()
         self._ui_dirty = False
         self._refresh_ui_text()
 
+    def _translated(self, name, value):
+        if name == "url" or name.startswith("choose_lang_"):
+            return value
+        return translate(self.language, value)
+
+    def _fit_button(self, name, label):
+        if not name.endswith("_label"):
+            return
+        box = self.hitboxes.get(name[:-6])
+        if box is None:
+            return
+        label.font_size = 11
+        while label.content_width > box[2] - 10 and label.font_size > 8:
+            label.font_size -= 1
+
+    def _open_language(self):
+        self.controls_visible = True
+        self.language_picker = True
+        self.editing_url = False
+        self._ui_dirty = True
+        self.window.invalid = True
+
+    def _choose_language(self, language):
+        if language not in LANGUAGES:
+            return
+        first = not self.language_selected
+        self.language = language
+        self.language_selected = True
+        self.language_picker = False
+        self._save_settings()
+        self._ui_dirty = True
+        self.window.invalid = True
+        if first and self.usb_on_launch and not self.self_test and self.worker is None:
+            self.connect_usb()
+
+    def _build_language_cache(self):
+        p = self.palette
+        x, top, w = 16, self.window.height, SIDEBAR - 32
+        self._add_rect("panel", 0, 0, SIDEBAR, top, p["panel"])
+        self._add_rect("brand", x, top - 55, 4, 36, p["accent"])
+        self._add_label("title", "NikioCam", x + 14, top - 35, 23, emphasis=True)
+        self._add_label("language_title", "Language / Choose your language", x, top - 100, 15, emphasis=True)
+        self._add_label("language_hint", "Wybierz język • Sprache • Idioma • Langue", x, top - 129, 10, color=p["muted"])
+        for index, (code, native) in enumerate(LANGUAGES.items()):
+            self._add_button("choose_lang_" + code, x, top - 186 - index*54, w, 44,
+                             native + ("  ✓" if code == self.language else ""), active=code == self.language)
+        self._add_label("language_saved", "Your choice is saved on this computer.", x, top - 435, 10, color=p["muted"])
+        if self.language_selected:
+            self._add_button("language_cancel", x, top - 489, w, 36, "Cancel / Back")
+        self._add_label("language_site", "nikio.pl", x, 22, 10, color=p["muted"])
+
     def _build_controls_cache(self) -> None:
         p = self.palette
         x, top, w = 16, self.window.height, SIDEBAR - 32
         self._add_rect("panel", 0, 0, SIDEBAR, top, p["panel"])
+        self._add_rect("header_surface", 0, top - 119, SIDEBAR, 119, p["field"])
         self._add_rect("separator", SIDEBAR, 0, 1, top, p["border"])
         self._add_rect("brand", x, top - 43, 4, 28, p["accent"])
         self._add_label("title", "NikioCam", x + 12, top - 28, 20, emphasis=True)
-        self._add_label("version", "v" + APP_VERSION, x + 155, top - 28, 9, color=p["muted"])
-        self._add_button("theme", x + 244, top - 45, 68, 32, "Motyw")
-        self._add_button("hide", x + 320, top - 45, 68, 32, "Ukryj")
+        self._add_label("version", "v" + APP_VERSION, x + 132, top - 28, 8, color=p["muted"])
+        self._add_button("language", x + 188, top - 45, 100, 32, "Language", accent=True)
+        self._add_button("theme", x + 294, top - 45, 45, 32, "Motyw")
+        self._add_button("hide", x + 345, top - 45, 43, 32, "Ukryj")
         self._add_label("subtitle", "Telefon jako kamera komputerowa • nikio.pl" + (" • USB" if self.active_usb else ""), x, top - 63, 10, color=p["muted"])
         for i, (tab, label) in enumerate(zip(TABS, ("Sieć", "USB", "Kamera", "Ustaw.", "Diag.", "O nas"))):
             self._add_button("tab_" + tab, x + i * 65, top - 110, 61, 32, label, active=self.active_tab == tab)
+            if self.active_tab == tab:
+                self._add_rect("tab_indicator", x + i * 65 + 5, top - 114, 51, 2, p["accent"])
         self._add_label("state", "", x, top - 132, 11, emphasis=True)
         if self.active_tab != "connection" and self.worker and self.worker.is_alive():
             self._add_button("connect", x + 282, top - 143, 106, 24, "Rozłącz", danger=True)
@@ -1540,19 +1603,22 @@ class UnifiedReceiverWindow:
             self._add_label("empty_subtitle", "Wyjście kamery działa niezależnie od podglądu", left + pw // 2, ph // 2 - 16, 9, color=(150, 164, 184, 255), anchor_x="center")
 
     def _build_compact_cache(self) -> None:
-        self._add_button("show", 12, self.window.height - 46, 100, 34, "Pokaż panel")
+        self._add_button("show", 12, self.window.height - 46, 114, 34, "Pokaż panel")
+        self._add_button("language", 132, self.window.height - 46, 100, 34, "Language")
 
     def _set_label(self, name, value):
         label = self.ui_labels.get(name)
         if label is None:
             return False
+        value = self._translated(name, value)
         if label.text == value:
             return False
         label.text = value
+        self._fit_button(name, label)
         return True
 
     def _refresh_ui_text(self) -> bool:
-        if self._ui_dirty or not self.controls_visible:
+        if self._ui_dirty or not self.controls_visible or self.language_picker:
             return False
         changed = False
         def put(name, value):
@@ -1567,8 +1633,8 @@ class UnifiedReceiverWindow:
         if "state" in self.ui_labels and self.ui_labels["state"].color != self.palette[tone]:
             self.ui_labels["state"].color = self.palette[tone]
             changed = True
-        put("status", self.status_text[:56])
-        put("phone_status", self.phone_status[:62])
+        put("status", translate(self.language, self.status_text)[:65] if self.language != "pl" else self.status_text[:65])
+        put("phone_status", translate(self.language, self.phone_status)[:70] if self.language != "pl" else self.phone_status[:70])
         battery_line, battery_hint = battery_labels(self.camera_report if time.monotonic() - self.camera_read_at < 25 else None)
         put("battery_line", battery_line)
         put("battery_hint", battery_hint)
@@ -1586,7 +1652,7 @@ class UnifiedReceiverWindow:
             put("cam_health", thermal)
             put("cam_lag", lag)
             put("cam_auto_label", "AUTO: " + ("WŁ." if self.auto_tune.enabled else "WYŁ."))
-            put("cam_auto_status", self.auto_tune.status[:65])
+            put("cam_auto_status", self.auto_tune.status)
         shown = display_address(self.url_text, self.editing_url)
         caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
         put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
@@ -1629,7 +1695,14 @@ class UnifiedReceiverWindow:
             if self.auto_tune.enabled and (name in ("cam_undo", "cam_safe", "cam_apply", "cam_restart", "cam_flush") or name.startswith("cam_field_")):
                 self.auto_tune.stop("AUTO: przejęto sterowanie ręczne")
                 self._ui_dirty = True
-            if name.startswith("tab_"):
+            if name == "language":
+                self._open_language()
+            elif name.startswith("choose_lang_"):
+                self._choose_language(name[12:])
+            elif name == "language_cancel":
+                self.language_picker = False
+                self._ui_dirty = True
+            elif name.startswith("tab_"):
                 self.active_tab = name[4:]
                 if self.active_tab in ("camera", "usb", "diagnostics"):
                     self.camera_poll_at = 0.0
@@ -1798,6 +1871,15 @@ class UnifiedReceiverWindow:
 
     def on_key_press(self, symbol: int, modifiers: int):
         if self.closing:
+            return
+        if key is not None and symbol == key.F6:
+            self._open_language()
+            return
+        if self.language_picker:
+            if key is not None and symbol == key.ESCAPE and self.language_selected:
+                self.language_picker = False
+                self._ui_dirty = True
+                self.window.invalid = True
             return
         if not self.editing_url or key is None:
             if key is not None and symbol == key.F2:
@@ -2247,6 +2329,16 @@ def _self_test() -> int:
                 receiver = UnifiedReceiverWindow(self_test=True)
                 receiver.window.switch_to()
                 receiver.window.set_size(MIN_WIDTH, MIN_HEIGHT)
+                for lang in LANGUAGES:
+                    receiver._choose_language(lang)
+                    receiver.on_draw()
+                    if "language" not in receiver.hitboxes:
+                        raise RuntimeError("Missing Language button")
+                    receiver._open_language()
+                    receiver.on_draw()
+                    if not all("choose_lang_" + code in receiver.hitboxes for code in LANGUAGES):
+                        raise RuntimeError("Missing language choices")
+                receiver._choose_language("pl")
                 for theme in ("dark", "light"):
                     receiver.theme_name = theme
                     for tab in TABS:
@@ -2278,7 +2370,7 @@ def _self_test() -> int:
                 receiver.controls_visible = False
                 receiver._ui_dirty = True
                 receiver.on_draw()
-                if "show" not in receiver.hitboxes:
+                if "show" not in receiver.hitboxes or "language" not in receiver.hitboxes:
                     return 7
             except Exception:
                 _write_self_test_error()

@@ -91,3 +91,6 @@ Check bitrate-only Zapisz during active USB: no stream restart, requested vs act
 
 ## v0.6.47
 Use new dist/NikioCam/NikioCam.exe, update shortcut/autostart. Verify existing settings, OBS scenes, all six tabs and Android creator dialog. Links open only on explicit click. AUTO bitrate-only adjustment should not reconnect; check F8 and requested vs actual bitrate. No advertising in OBS output. Test installer separately on local Windows before distributing.
+
+## v0.6.48
+First launch (or old config without language) choose a language; restart and verify saved selection. Click Language/F6 during a stream, switch languages, check no reconnect. Hide controls and verify Language still available. Test all five languages in dark/light theme, check all tabs and long labels at minimum window size. Unknown device error strings may remain original; Android still Polish.
