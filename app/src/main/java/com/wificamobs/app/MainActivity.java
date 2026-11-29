@@ -195,6 +195,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private final Runnable thermalTick = new Runnable() {
         @Override public void run() {
             if (!isStreamingNow() || (thermalPolicy == null && congestionPolicy == null)) return;
+            long now = android.os.SystemClock.elapsedRealtime();
             thermalLevel = readThermalLevel();
             networkTargetMbps = requestedBitrateMbps;
             if (congestionPolicy != null && highSpeedStream != null) {
@@ -206,7 +207,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 }
                 networkTargetMbps = congestionPolicy.sample(requestedBitrateMbps, connected, busy);
             }
-            int target = thermalPolicy == null ? networkTargetMbps : thermalPolicy.sample(thermalLevel, networkTargetMbps);
+            int target = thermalPolicy == null ? networkTargetMbps : thermalPolicy.sampleAt(now, thermalLevel, networkTargetMbps);
             if (target == 0) {
                 thermalStopped = true;
                 exitBlackScreen(false);
@@ -216,17 +217,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             }
             thermalAction = target < networkTargetMbps ? "Ochrona: ograniczony bitrate" : "";
             if (powerPolicy != null) {
-                long now = android.os.SystemClock.elapsedRealtime();
-                if (powerSampleAt < 0 || now - powerSampleAt >= 15000L) {
+                if (powerSampleAt < 0 || now < powerSampleAt || now - powerSampleAt >= 15000L) {
                     powerSampleAt = now;
-                    try {
-                        org.json.JSONObject battery = batterySnapshot();
-                        double current = battery.optDouble("average_ma", Double.NaN);
-                        if (!Double.isFinite(current)) current = battery.optDouble("current_ma", Double.NaN);
-                        powerPolicy.sample(battery.optInt("plugged", -1), current, target);
-                    } catch (Exception ignored) {
-                        powerPolicy.sample(-1, Double.NaN, target);
-                    }
+                    samplePowerPolicy(now, target);
                 }
                 target = powerPolicy.cap(target);
                 powerAction = powerPolicy.limited() ? "Zasilanie: utrzymujący się deficyt energii" : "";
@@ -907,6 +900,28 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 .show();
     }
 
+    private void samplePowerPolicy(long now, int target) {
+        // Runtime protection needs only power source and net battery current.
+        // Do not construct the full diagnostic JSON or read unused properties.
+        int plugged = -1;
+        double current = Double.NaN;
+        try {
+            Intent state = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (state != null) plugged = state.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
+            BatteryManager manager = (BatteryManager) getSystemService(BATTERY_SERVICE);
+            if (manager != null && PowerPolicy.validPlugged(plugged) > 0) {
+                current = PowerPolicy.currentMa(manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE));
+                if (!Double.isFinite(current)) {
+                    current = PowerPolicy.currentMa(manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW));
+                }
+            }
+        } catch (Exception ignored) {
+            plugged = -1;
+            current = Double.NaN;
+        }
+        powerPolicy.sampleAt(now, plugged, current, target);
+    }
+
     private org.json.JSONObject batterySnapshot() throws org.json.JSONException {
         org.json.JSONObject b = new org.json.JSONObject();
         Intent state = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -1151,10 +1166,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (previewBadge == null) return;
         if (!controlsVisible && isStreamingNow()) {
             int fps = activeFps > 0 ? activeFps : selectedFpsOrDefault();
-            previewBadge.setText((!encoderFpsFresh() ? "–" : Integer.toString(measuredFps)) + "/" + fps + " FPS");
-            previewBadge.setVisibility(View.VISIBLE);
+            String badge = (!encoderFpsFresh() ? "–" : Integer.toString(measuredFps)) + "/" + fps + " FPS";
+            if (!android.text.TextUtils.equals(previewBadge.getText(), badge)) previewBadge.setText(badge);
+            if (previewBadge.getVisibility() != View.VISIBLE) previewBadge.setVisibility(View.VISIBLE);
         } else {
-            previewBadge.setVisibility(View.GONE);
+            if (previewBadge.getVisibility() != View.GONE) previewBadge.setVisibility(View.GONE);
         }
     }
 
@@ -2792,7 +2808,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     verdict = measuredFpsAverage >= 27.0 ? " • ✅ 30 FPS" : " • ⚠ poniżej 30 FPS";
                 }
             }
-            fpsDiagnosticsText.setText("Wybrane: " + desiredFps + " FPS | sesja: " + requested + " FPS | koder: "
+            String diagnostics = "Wybrane: " + desiredFps + " FPS | sesja: " + requested + " FPS | koder: "
                     + (!fresh ? "—" : Integer.toString(measuredFps))
                     + " FPS | średnia: " + measured + " | bitrate: " + activeBitrateMbps + " Mbps"
                     + (requestedBitrateMbps != activeBitrateMbps ? " (cel " + requestedBitrateMbps + ")" : "")
@@ -2804,7 +2820,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                         + " | " + highSpeedSource.getModeStatus()
                         + (highSpeedSource.getImageControlsStatus().isEmpty() ? "" : "\n" + highSpeedSource.getImageControlsStatus())
                         + (manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getManualStatus() : "")
-                        + (adaptiveExposureSwitch.isChecked() && !manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getAdaptiveStatus() : "") : ""));
+                        + (adaptiveExposureSwitch.isChecked() && !manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getAdaptiveStatus() : "") : "");
+            if (!android.text.TextUtils.equals(fpsDiagnosticsText.getText(), diagnostics)) fpsDiagnosticsText.setText(diagnostics);
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean hs60 = resolution != null && cameraSupportsHighSpeed(selectedCameraId, resolution);

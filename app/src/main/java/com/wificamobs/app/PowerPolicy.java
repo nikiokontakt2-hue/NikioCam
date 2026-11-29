@@ -5,8 +5,26 @@ final class PowerPolicy {
     private int bad, good;
     private int lastPlugged = -1;
     private boolean limited;
+    private long lastSampleAt = -1;
+
+    static int validPlugged(int plugged) {
+        return plugged == 0 || plugged == 1 || plugged == 2 || plugged == 4 || plugged == 8 ? plugged : -1;
+    }
+
+    static double currentMa(int rawMicroamps) {
+        return rawMicroamps >= -20000000 && rawMicroamps <= 20000000 ? rawMicroamps / 1000.0 : Double.NaN;
+    }
+
+    int sampleAt(long now, int plugged, double currentMa, int requested) {
+        if (lastSampleAt >= 0 && (now < lastSampleAt || now - lastSampleAt > 30000L)) {
+            bad = good = 0;
+        }
+        lastSampleAt = now;
+        return sample(plugged, currentMa, requested);
+    }
 
     int sample(int plugged, double currentMa, int requested) {
+        plugged = validPlugged(plugged);
         // Do not accumulate evidence across different power sources. Keep a
         // previously active cap until recovery is confirmed on the new source.
         if (plugged != lastPlugged) {
@@ -16,7 +34,7 @@ final class PowerPolicy {
         if (plugged == 0) {
             bad = good = 0;
             limited = false;
-        } else if (plugged < 0 || !Double.isFinite(currentMa)) {
+        } else if (plugged < 0 || !Double.isFinite(currentMa) || Math.abs(currentMa) > 20000) {
             bad = good = 0;
         } else if (currentMa <= -300) {
             good = 0;

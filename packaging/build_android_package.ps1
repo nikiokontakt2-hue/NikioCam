@@ -91,12 +91,16 @@ foreach ($Class in $Classes) {
     $SourceFiles += (Join-Path $PolicySource ($Class + ".java"))
     $SourceFiles += (Join-Path $PolicyTests ($Class + "Test.java"))
 }
+$SourceFiles += (Join-Path $PolicyTests "EnergyContinuityTest.java")
 & $Javac -encoding UTF-8 -d $PolicyOutput @SourceFiles
 if ($LASTEXITCODE -ne 0) { throw "Kompilacja testow polityk Android nie powiodla sie." }
 foreach ($Class in $Classes) {
     & $Java -cp $PolicyOutput ("com.wificamobs.app." + $Class + "Test")
     if ($LASTEXITCODE -ne 0) { throw "Nieudany test: $Class" }
 }
+
+& $Java -cp $PolicyOutput "com.wificamobs.app.EnergyContinuityTest"
+if ($LASTEXITCODE -ne 0) { throw "Nieudany test: EnergyContinuity" }
 
 # Repos limpos normalmente nao carregam local.properties. Se o Android Studio
 # ainda nao criou o arquivo, tente o SDK padrao do usuario atual.

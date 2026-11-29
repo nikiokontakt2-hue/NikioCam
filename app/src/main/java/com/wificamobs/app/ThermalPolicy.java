@@ -4,6 +4,16 @@ package com.wificamobs.app;
 final class ThermalPolicy {
     private int cap = Integer.MAX_VALUE;
     private int coolSamples;
+    private long lastSampleAt = -1;
+
+    int sampleAt(long now, int level, int requestedMbps) {
+        if (lastSampleAt >= 0 && (now < lastSampleAt || now - lastSampleAt > 10000L)) {
+            coolSamples = 0;
+        }
+        lastSampleAt = now;
+        return sample(level, requestedMbps);
+    }
+
     int sample(int level, int requestedMbps) {
         if (level >= 4) return 0;
         if (level >= 2) {

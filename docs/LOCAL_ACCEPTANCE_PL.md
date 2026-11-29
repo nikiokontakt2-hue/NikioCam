@@ -181,3 +181,6 @@ Run local builder and packaged EXE smoke test (synthetic two-frame texture uploa
 
 ## v0.6.70
 Run full local Python suite and packaged EXE smoke test. Test OBS audio independently of local speaker monitor, toggle monitor rapidly, connect/disconnect with audio active, unplug output device, explicitly reenable after error. Inspect F8 audio_monitor (pending_blocks <=8, drops, error flag); confirm no PCM from old queued blocks after reconnect. A native in-flight write can finish after reset, and real sound driver latency and A/V sync remain unverified. Check USB 1080p60 with audio and without audio; test safe multi-hour run.
+
+## v0.6.71
+Run local Android builder with EnergyContinuityTest and full Windows tests. Verify F8 battery fields unchanged, valid net current, fallback/unknown current, plugged source changes, gap reset and recovery, no changes to requested exposure/FPS/resolution. Compare current, charge delta and temperature for identical camera mode, screen state, lighting, cable and audio after 15 min and 2 h; longer test only if safe. Do not deliberately heat the device. Verify FPS text and badge on rotation, controls hide/show and STOP. No physical tests performed here.
