@@ -94,3 +94,6 @@ Use new dist/NikioCam/NikioCam.exe, update shortcut/autostart. Verify existing s
 
 ## v0.6.48
 First launch (or old config without language) choose a language; restart and verify saved selection. Click Language/F6 during a stream, switch languages, check no reconnect. Hide controls and verify Language still available. Test all five languages in dark/light theme, check all tabs and long labels at minimum window size. Unknown device error strings may remain original; Android still Polish.
+
+## v0.6.49
+Verify all 13 locales in both themes, including Japanese and Simplified Chinese glyphs on a Windows machine with corresponding fonts installed. Verify F6, first run, persistence, help and consent dialog, and switch during active stream without reconnect. Check minimum size and all language buttons, camera settings, USB errors and thermal warnings. Android remains Polish.

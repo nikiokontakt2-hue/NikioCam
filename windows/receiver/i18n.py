@@ -1,8 +1,21 @@
 """Offline desktop translations. Polish source strings remain internal protocol/UI keys."""
 import re
 from functools import lru_cache
+from i18n_extra_europe import CORE as EUROPE, RUNTIME as EUROPE_RUNTIME
+from i18n_extra_world import CORE as WORLD, RUNTIME as WORLD_RUNTIME
 
-LANGUAGES = {"en": "English", "pl": "Polski", "de": "Deutsch", "es": "Español", "fr": "Français"}
+LANGUAGES = {
+    "en": "English", "pl": "Polski", "de": "Deutsch", "es": "Español",
+    "fr": "Français", "pt": "Português", "it": "Italiano", "nl": "Nederlands",
+    "uk": "Українська", "ru": "Русский", "tr": "Türkçe", "zh-CN": "简体中文", "ja": "日本語",
+}
+FONTS = {"zh-CN": "Microsoft YaHei UI", "ja": "Yu Gothic UI"}
+
+def picker_positions(width=388, start_y=186):
+    """Two columns, seven rows at current locale count; stable native ordering."""
+    return [(code, native, (index % 2) * ((width + 8) // 2),
+             start_y + (index // 2) * 44, (width - 8) // 2, 38)
+            for index, (code, native) in enumerate(LANGUAGES.items())]
 DEFAULT = "en"
 
 # Source | English | German | Spanish | French. Keep technical IDs untranslated.
@@ -270,6 +283,13 @@ for row in _EN.strip().splitlines():
     _TABLE["en"][source] = value
 for lang in ("de", "es", "fr"):
     _TABLE[lang] = {**_TABLE["en"], **_TABLE[lang]}
+for lang, core in {**EUROPE, **WORLD}.items():
+    runtime = {**EUROPE_RUNTIME, **WORLD_RUNTIME}[lang]
+    if set(core) != {row.split("|")[0] for row in _ROWS.strip().splitlines()}:
+        raise ValueError("Incomplete core localization: " + lang)
+    if set(runtime) != {row.split("|")[0] for row in _EN.strip().splitlines()}:
+        raise ValueError("Incomplete runtime localization: " + lang)
+    _TABLE[lang] = {**_TABLE["en"], **core, **runtime}
 _PATTERNS = {
     lang: re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)) + r")(?!\w)")
     for lang, table in _TABLE.items()
@@ -305,3 +325,24 @@ HELP = {
     "es": "1. Inicia la emisión en el móvil.\n2. Elige la salida de vídeo antes de conectar.\n3. Conecta por USB o red.\n\nLa cámara OBS requiere OBS Virtual Camera. No actives a la vez la salida de cámara virtual de OBS. Unity Capture requiere su propio controlador. El puente OBS usa el plugin NikioCam.\nLa cámara virtual solo envía vídeo. F8 guarda el diagnóstico sin dirección RTSP.",
     "fr": "1. Démarrer le flux sur le téléphone.\n2. Choisir la sortie vidéo avant la connexion.\n3. Connecter par USB ou réseau.\n\nLa caméra OBS nécessite OBS Virtual Camera. Ne pas activer simultanément la sortie caméra virtuelle OBS. Unity Capture nécessite son pilote. Le pont OBS utilise le plugin NikioCam.\nLa caméra virtuelle transmet seulement la vidéo. F8 enregistre le diagnostic sans adresse RTSP.",
 }
+
+AUTO_CONSENT.update({
+    "pt": "O AUTO pode guardar definições no telemóvel e reiniciar a transmissão ativa até duas vezes. Nunca inicia uma câmara parada. As alterações ficam guardadas e podem ser editadas manualmente. O AUTO desliga-se ao perder a ligação ou ao assumir o controlo manual. Ativar?",
+    "it": "AUTO può salvare le impostazioni del telefono e riavviare lo streaming attivo fino a due volte. Non avvia mai una camera ferma. Le modifiche rimangono salvate e possono essere cambiate manualmente. AUTO si disattiva alla disconnessione o al controllo manuale. Attivare?",
+    "nl": "AUTO kan telefooninstellingen opslaan en de actieve stream maximaal twee keer herstarten. Het start nooit een gestopte camera. Wijzigingen blijven opgeslagen en kunnen handmatig worden aangepast. AUTO schakelt uit bij verbreken of handmatige bediening. Inschakelen?",
+    "uk": "AUTO може зберігати налаштування телефона й до двох разів перезапускати активну трансляцію. Зупинену камеру він не запускає. Зміни зберігаються та доступні для ручного редагування. AUTO вимикається після від'єднання або переходу до ручного керування. Увімкнути?",
+    "ru": "AUTO может сохранить настройки телефона и до двух раз перезапустить активную трансляцию. Остановленную камеру он не запускает. Изменения сохраняются и доступны для ручного редактирования. AUTO выключается при отключении или ручном управлении. Включить?",
+    "tr": "AUTO telefon ayarlarını kaydedebilir ve etkin yayını en fazla iki kez yeniden başlatabilir. Durdurulmuş kamerayı asla başlatmaz. Değişiklikler kaydedilir ve elle düzenlenebilir. Bağlantı kesildiğinde veya manuel kontrole geçildiğinde AUTO kapanır. Etkinleştirilsin mi?",
+    "zh-CN": "AUTO可以保存手机设置，并最多两次重启正在进行的推流。不会启动已停止的摄像头。更改会被保存，也可以手动修改。断开连接或切换到手动控制时，AUTO将关闭。是否启用？",
+    "ja": "AUTOはスマホの設定を保存し、配信中のカメラを最大2回再起動することがあります。停止中のカメラは起動しません。変更は保存され、手動で編集できます。切断または手動操作でAUTOはオフになります。有効にしますか？",
+})
+HELP.update({
+    "pt": "1. Inicia a transmissão no telemóvel.\n2. Escolhe a saída de vídeo antes de ligar.\n3. Liga por USB ou rede.\n\nA câmara OBS requer OBS Virtual Camera. Não atives em simultâneo a saída de câmara virtual do OBS. Unity Capture requer controlador próprio. A ponte OBS usa o plugin NikioCam.\nA câmara virtual só envia vídeo. F8 guarda diagnóstico sem endereço RTSP.",
+    "it": "1. Avvia lo streaming sul telefono.\n2. Scegli l'uscita video prima di connetterti.\n3. Connetti via USB o rete.\n\nLa camera OBS richiede OBS Virtual Camera. Non attivare contemporaneamente l'uscita camera virtuale di OBS. Unity Capture richiede un driver proprio. Il bridge OBS usa il plugin NikioCam.\nLa camera virtuale invia solo video. F8 salva la diagnostica senza indirizzo RTSP.",
+    "nl": "1. Start de stream op de telefoon.\n2. Kies de video-uitvoer vóór verbinding.\n3. Verbind via USB of netwerk.\n\nOBS-camera vereist OBS Virtual Camera. Activeer de virtuele camera-uitvoer van OBS niet tegelijk. Unity Capture vereist een eigen stuurprogramma. De OBS-brug gebruikt de NikioCam-plugin.\nVirtuele camera stuurt alleen video. F8 bewaart diagnose zonder RTSP-adres.",
+    "uk": "1. Запустіть трансляцію на телефоні.\n2. Виберіть відеовихід перед підключенням.\n3. Підключіться через USB або мережу.\n\nКамера OBS потребує OBS Virtual Camera. Не вмикайте одночасно вихід віртуальної камери OBS. Unity Capture потребує власного драйвера. Міст OBS використовує плагін NikioCam.\nВіртуальна камера передає лише відео. F8 зберігає діагностику без адреси RTSP.",
+    "ru": "1. Запустите трансляцию на телефоне.\n2. Выберите видеовыход перед подключением.\n3. Подключитесь через USB или сеть.\n\nКамера OBS требует OBS Virtual Camera. Не включайте одновременно выход виртуальной камеры OBS. Unity Capture требует собственный драйвер. Мост OBS использует плагин NikioCam.\nВиртуальная камера передаёт только видео. F8 сохраняет диагностику без адреса RTSP.",
+    "tr": "1. Telefonda yayını başlat.\n2. Bağlanmadan önce video çıkışını seç.\n3. USB veya ağ üzerinden bağlan.\n\nOBS kamerası OBS Virtual Camera gerektirir. OBS sanal kamera çıkışını aynı anda başlatma. Unity Capture kendi sürücüsünü gerektirir. OBS köprüsü NikioCam eklentisini kullanır.\nSanal kamera yalnızca video gönderir. F8 tanıyı RTSP adresi olmadan kaydeder.",
+    "zh-CN": "1. 在手机上启动推流。\n2. 连接前选择视频输出。\n3. 通过USB或网络连接。\n\nOBS摄像头需要OBS Virtual Camera。请勿同时启动OBS虚拟摄像头输出。Unity Capture需要独立驱动。OBS桥接使用NikioCam插件。\n虚拟摄像头仅传输视频。F8保存不含RTSP地址的诊断报告。",
+    "ja": "1. スマホで配信を開始します。\n2. 接続前に映像出力を選択します。\n3. USBまたはネットワークで接続します。\n\nOBSカメラにはOBS Virtual Cameraが必要です。OBSの仮想カメラ出力を同時に開始しないでください。Unity Captureには専用ドライバーが必要です。OBSブリッジはNikioCamプラグインを使用します。\n仮想カメラは映像のみ送信します。F8でRTSPアドレスを含まない診断を保存します。",
+})

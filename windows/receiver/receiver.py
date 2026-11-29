@@ -36,7 +36,7 @@ from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, Latenc
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
 from auto_tune import AutoTune
-from i18n import LANGUAGES, DEFAULT, saved_language, translate, AUTO_CONSENT, HELP
+from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -53,7 +53,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.48"
+APP_VERSION = "0.6.49"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -1371,7 +1371,7 @@ class UnifiedReceiverWindow:
             self._translated(name, text),
             x=x,
             y=y,
-            font_name="Segoe UI",
+            font_name=FONTS.get(name[12:-6] if name.startswith("choose_lang_") else self.language, "Segoe UI"),
             font_size=size + (1 if emphasis else 0),
             color=color,
             anchor_x=anchor_x,
@@ -1462,13 +1462,13 @@ class UnifiedReceiverWindow:
         self._add_rect("brand", x, top - 55, 4, 36, p["accent"])
         self._add_label("title", "NikioCam", x + 14, top - 35, 23, emphasis=True)
         self._add_label("language_title", "Language / Choose your language", x, top - 100, 15, emphasis=True)
-        self._add_label("language_hint", "Wybierz język • Sprache • Idioma • Langue", x, top - 129, 10, color=p["muted"])
-        for index, (code, native) in enumerate(LANGUAGES.items()):
-            self._add_button("choose_lang_" + code, x, top - 186 - index*54, w, 44,
+        self._add_label("language_hint", "13 languages • Select your preferred language", x, top - 129, 10, color=p["muted"])
+        for code, native, dx, dy, bw, bh in picker_positions(w):
+            self._add_button("choose_lang_" + code, x + dx, top - dy, bw, bh,
                              native + ("  ✓" if code == self.language else ""), active=code == self.language)
-        self._add_label("language_saved", "Your choice is saved on this computer.", x, top - 435, 10, color=p["muted"])
+        self._add_label("language_saved", "Your choice is saved on this computer.", x, top - 485, 10, color=p["muted"])
         if self.language_selected:
-            self._add_button("language_cancel", x, top - 489, w, 36, "Cancel / Back")
+            self._add_button("language_cancel", x, top - 542, w, 38, "Cancel / Back")
         self._add_label("language_site", "nikio.pl", x, 22, 10, color=p["muted"])
 
     def _build_controls_cache(self) -> None:
@@ -2346,6 +2346,10 @@ def _self_test() -> int:
                     receiver.on_draw()
                     if not all("choose_lang_" + code in receiver.hitboxes for code in LANGUAGES):
                         raise RuntimeError("Missing language choices")
+                    for code in LANGUAGES:
+                        x,y,w,h = receiver.hitboxes["choose_lang_" + code]
+                        if min(x,y,w,h) < 0 or x+w > receiver.window.width or y+h > receiver.window.height:
+                            raise RuntimeError("Language outside window: " + code)
                 receiver._choose_language("pl")
                 for theme in ("dark", "light"):
                     receiver.theme_name = theme

@@ -2,7 +2,7 @@
 
 **[nikio.pl](https://nikio.pl) • [TikTok @nikio1337](https://www.tiktok.com/@nikio1337) • [YouTube @nikiogaming](https://www.youtube.com/@nikiogaming)**
 
-NikioCam is a fork of CamDroid (MIT). Existing Android package and OBS bridge identifiers are retained for compatibility. Windows UI: English default, Polish, German, Spanish and French. Choose on first launch or click Language / F6 at any time. Android remains Polish for now. Current local Windows build: `windows/receiver/dist/NikioCam/NikioCam.exe`. Previous CamDroid build is left untouched; update your shortcut. Local APK is debug-signed. Installer requires separate validation.
+NikioCam is a fork of CamDroid (MIT). Existing Android package and OBS bridge identifiers are retained for compatibility. Windows UI: English default, Polish, German, Spanish, French, Portuguese, Italian, Dutch, Ukrainian, Russian, Turkish, Simplified Chinese and Japanese. Choose on first launch or click Language / F6 at any time. Android remains Polish for now. Current local Windows build: `windows/receiver/dist/NikioCam/NikioCam.exe`. Previous CamDroid build is left untouched; update your shortcut. Local APK is debug-signed. Installer requires separate validation.
 
 NikioCam is an open-source Android webcam project that sends a phone camera and optional microphone audio to a PC over the local network, with a native OBS Studio source for direct video + audio capture.
 

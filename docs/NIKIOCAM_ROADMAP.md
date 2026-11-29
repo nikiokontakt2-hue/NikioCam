@@ -232,3 +232,6 @@ English default and mandatory first-run language picker (also shown once for exi
 
 ### v0.6.48 follow-up
 Translated help and AUTO consent in all five languages, plus known driver and ADB failures. Language button displays active ISO code. Packaged GUI smoke expanded to all six tabs and both themes in every language. Status translation performed once, raw address excluded. Remaining advanced/runtime strings may use English fallback or original text. No Android localization yet.
+
+## v0.6.49 — 13 desktop languages
+Add Portuguese (Portugal), Italian, Dutch, Ukrainian, Russian, Turkish, Simplified Chinese and Japanese. Each new locale supplies all 172 core and 77 runtime catalog entries plus complete F9 help and AUTO consent. English remains default; existing language settings remain valid. Two-column native-name picker, CJK font names selected separately for language buttons and UI, no changes to camera/OBS data path. Exact coverage validated at import and local tests. Windows glyph/font rendering and translation review by native speakers remain pending; known raw device/exception text may remain untranslated. Android still Polish. No Actions.
