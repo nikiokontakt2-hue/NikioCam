@@ -18,3 +18,9 @@ endif()
 target_compile_features(${CMAKE_PROJECT_NAME} PRIVATE cxx_std_17)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/plugin-main.cpp)
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+
+# Standalone clock regression: no OBS runtime or hardware required.
+enable_testing()
+add_executable(nikio-clock-test src/bridge_clock_test.cpp)
+target_compile_features(nikio-clock-test PRIVATE cxx_std_17)
+add_test(NAME nikio-clock-test COMMAND nikio-clock-test)

@@ -52,3 +52,6 @@ O resultado esperado é vídeo direto no canvas + áudio no Mixer, sem capturar 
 ## Diagnóstico
 
 O log do OBS usa o prefixo `[NikioCam]` e mostra separadamente áudio e vídeo. O receiver também possui `run_video_probe.bat` para validar somente a shared memory antes do OBS.
+
+## v0.6.75 — timestamp compatibility
+The reserved 32-bit video slot field now identifies valid media timestamps (1) or local monotonic fallback (2). Legacy zero flags retain legacy interpretation; the 64-byte slot and all V1 identifiers are unchanged. New plugin preserves valid zero video PTS. Audio fallback continues the previous block end with rational remainder when packet sequence and arrival are continuous, otherwise anchors to OBS local time. Valid media PTS remains unchanged, even after reconnect. OBS logs fallback/anchors/media_resumes. This is not a common RTP epoch or a physical lip-sync guarantee. Rebuild and explicitly reinstall the DLL with OBS closed to use the new interpretation. The local CMake build runs the standalone clock test via CTest before publishing the DLL.

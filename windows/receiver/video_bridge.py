@@ -9,6 +9,7 @@ from multiprocessing import shared_memory
 from typing import Optional
 from latest_mailbox import LatestMailbox
 from media_buffers import copy_plane_region, plane_view
+from av_timing import video_timestamp
 
 SHM_NAME = "CamDroidVideoV1"
 MAGIC = b"CDV1"
@@ -30,7 +31,7 @@ _GLOBAL = struct.Struct("<4sIIIIIIIQQQII")
 
 # Slot header (exactly 64 bytes):
 # token_begin, sequence, timestamp_ns, width, height, pixel_format,
-# payload_bytes, stride_y, stride_u, stride_v, reserved, token_end
+# payload_bytes, stride_y, stride_u, stride_v, timestamp_flags (legacy reserved), token_end
 _SLOT = struct.Struct("<QQQIIIIIIIIQ")
 assert _SLOT.size == SLOT_HEADER_SIZE
 
@@ -237,12 +238,7 @@ class ObsVideoBridge:
 
     @staticmethod
     def _timestamp_ns(frame) -> int:
-        try:
-            if frame.pts is not None and frame.time_base is not None:
-                return max(0, int(float(frame.pts * frame.time_base) * 1_000_000_000))
-        except Exception:
-            pass
-        return time.monotonic_ns()
+        return video_timestamp(frame)[0]
 
     _plane_view = staticmethod(plane_view)
 
@@ -464,6 +460,7 @@ class ObsVideoBridge:
         payload_bytes = width * height + 2 * cw * ch
         if payload_bytes > MAX_PAYLOAD:
             raise ValueError(f"Za duża klatka I420: {payload_bytes} bytes")
+        timestamp_ns, timestamp_flags = video_timestamp(frame)
         return (
             yuv,
             crop_x,
@@ -473,7 +470,8 @@ class ObsVideoBridge:
             cw,
             ch,
             payload_bytes,
-            self._timestamp_ns(frame),
+            timestamp_ns,
+            timestamp_flags,
         )
 
     def _slot_offset(self, slot: int) -> int:
@@ -532,6 +530,7 @@ class ObsVideoBridge:
             ch,
             payload_bytes,
             timestamp_ns,
+            timestamp_flags,
         ) = self._prepare_i420(frame)
 
         self._sequence += 1
@@ -557,7 +556,7 @@ class ObsVideoBridge:
             width,
             cw,
             cw,
-            0,
+            timestamp_flags,
             0,
         )
 

@@ -116,6 +116,8 @@ try {
     Write-Host "Compilando plugin..."
     & cmake --build --preset windows-x64
     if ($LASTEXITCODE -ne 0) { Fail "Falha na compilacao do plugin." }
+    & ctest --test-dir (Join-Path $Stage "build_x64") -C RelWithDebInfo --output-on-failure
+    if ($LASTEXITCODE -ne 0) { Fail "NikioCam: test zegara OBS nie powiodl sie." }
 } finally {
     Pop-Location
 }

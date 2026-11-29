@@ -5,6 +5,8 @@ from time import monotonic_ns
 
 
 MAX_TIMESTAMP_NS = (1 << 64) - 1
+VIDEO_TS_MEDIA = 1
+VIDEO_TS_LOCAL = 2
 
 
 def media_timestamp_ns(frame):
@@ -16,13 +18,18 @@ def media_timestamp_ns(frame):
         if value < 0 or value > MAX_TIMESTAMP_NS:
             return None
         return int(value)
-    except (ArithmeticError, TypeError, ValueError, AttributeError):
+    except Exception:
         return None
 
 
 def audio_timestamp(frame):
     value = media_timestamp_ns(frame)
     return (monotonic_ns(), False) if value is None else (value, True)
+
+
+def video_timestamp(frame):
+    stamp, media = audio_timestamp(frame)
+    return stamp, VIDEO_TS_MEDIA if media else VIDEO_TS_LOCAL
 
 
 def frame_seconds(frame):

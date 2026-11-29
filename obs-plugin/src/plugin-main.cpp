@@ -8,6 +8,7 @@
 #include <cstring>
 #include <thread>
 #include <vector>
+#include "bridge_clock.hpp"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -141,8 +142,7 @@ struct CamDroidSource {
     uint64_t audio_gaps = 0;
     uint64_t audio_invalid = 0;
     uint64_t last_audio_log_ns = 0;
-    bool synthetic_audio_clock_started = false;
-    uint64_t synthetic_audio_timestamp_ns = 0;
+    nikio::AudioClock audio_clock;
 
     uint64_t last_video_sequence = 0;
     uint64_t video_frames = 0;
@@ -164,21 +164,6 @@ bool valid_audio_header(const AudioBridgeHeader &h, size_t datagram_size)
     if (expected != h.payload_bytes)
         return false;
     return AUDIO_HEADER_SIZE + static_cast<size_t>(h.payload_bytes) == datagram_size;
-}
-
-uint64_t audio_packet_timestamp(CamDroidSource *ctx, const AudioBridgeHeader &h)
-{
-    if ((h.flags & FLAG_MEDIA_TIMESTAMP) != 0)
-        return h.timestamp_ns;
-
-    if (!ctx->synthetic_audio_clock_started) {
-        ctx->synthetic_audio_clock_started = true;
-        ctx->synthetic_audio_timestamp_ns = 0;
-    }
-    const uint64_t ts = ctx->synthetic_audio_timestamp_ns;
-    ctx->synthetic_audio_timestamp_ns +=
-        (static_cast<uint64_t>(h.frame_count) * NSEC_PER_SEC) / h.sample_rate;
-    return ts;
 }
 
 socket_handle_t create_bound_audio_socket()
@@ -258,20 +243,24 @@ void audio_receiver_loop(CamDroidSource *ctx)
         audio.speakers = h.channels == 1 ? SPEAKERS_MONO : SPEAKERS_STEREO;
         audio.format = AUDIO_FORMAT_16BIT;
         audio.samples_per_sec = h.sample_rate;
-        audio.timestamp = audio_packet_timestamp(ctx, h);
+        const uint64_t now = os_gettime_ns();
+        audio.timestamp = ctx->audio_clock.next((h.flags & FLAG_MEDIA_TIMESTAMP) != 0,
+                                                h.timestamp_ns, h.frame_count, h.sample_rate, h.sequence, now);
         obs_source_output_audio(ctx->source, &audio);
 
         ++ctx->audio_packets;
         ctx->audio_frames += h.frame_count;
 
-        const uint64_t now = os_gettime_ns();
         if (now - ctx->last_audio_log_ns >= 5ULL * NSEC_PER_SEC) {
             blog(LOG_INFO,
-                 "[NikioCam] audio OK: packets=%llu frames=%llu gaps=%llu invalid=%llu format=%uHz/%uch/s16le",
+                 "[NikioCam] audio OK: packets=%llu frames=%llu gaps=%llu invalid=%llu fallback=%llu anchors=%llu media_resumes=%llu format=%uHz/%uch/s16le",
                  static_cast<unsigned long long>(ctx->audio_packets),
                  static_cast<unsigned long long>(ctx->audio_frames),
                  static_cast<unsigned long long>(ctx->audio_gaps),
-                 static_cast<unsigned long long>(ctx->audio_invalid), h.sample_rate, h.channels);
+                 static_cast<unsigned long long>(ctx->audio_invalid),
+                 static_cast<unsigned long long>(ctx->audio_clock.fallback_packets),
+                 static_cast<unsigned long long>(ctx->audio_clock.fallback_anchors),
+                 static_cast<unsigned long long>(ctx->audio_clock.media_resumes), h.sample_rate, h.channels);
             ctx->last_audio_log_ns = now;
         }
     }
@@ -428,7 +417,7 @@ void output_i420(CamDroidSource *ctx, const VideoSlotHeader &h, std::vector<uint
     frame.linesize[2] = static_cast<uint32_t>(cw);
     frame.width = h.width;
     frame.height = h.height;
-    frame.timestamp = h.timestamp_ns ? h.timestamp_ns : os_gettime_ns();
+    frame.timestamp = nikio::video_timestamp(h.timestamp_ns, h.reserved, os_gettime_ns());
     frame.format = VIDEO_FORMAT_I420;
     frame.full_range = false;
     frame.flip = false;
