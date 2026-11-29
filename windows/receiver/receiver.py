@@ -33,6 +33,7 @@ except ImportError:
     mouse = None
 
 from media_buffers import pcm_bytes
+from audio_monitor import AudioMonitor
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
@@ -68,7 +69,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.69"
+APP_VERSION = "0.6.70"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -129,92 +130,6 @@ class RuntimeStats:
     decoder_trial: str = "—"
     decoder_trials: int = 0
     last_reconnect_reason: str = "—"
-
-
-class AudioMonitor:
-    """Optional local speaker monitor. Disabled by default to avoid feedback."""
-
-    def __init__(self) -> None:
-        self.available = sd is not None
-        self.enabled = False
-        self._queue: queue.Queue[bytes] = queue.Queue(maxsize=8)
-        self._stop = threading.Event()
-        self._wake = threading.Event()
-        self._thread: Optional[threading.Thread] = None
-        self.drops = 0
-        self.last_error = ""
-
-    def start(self) -> None:
-        if not self.available or (self._thread and self._thread.is_alive()):
-            return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="wifi-cam-audio-monitor", daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop.set()
-        self._wake.set()
-        if self._thread and self._thread is not threading.current_thread():
-            self._thread.join(timeout=1.0)
-        self._thread = None
-        self._clear_queue()
-
-    def set_enabled(self, enabled: bool) -> None:
-        self.enabled = bool(enabled and self.available)
-        if self.enabled:
-            self.start()
-            self._wake.set()
-        else:
-            self._clear_queue()
-            self._wake.set()
-
-    def submit_pcm(self, pcm: bytes) -> None:
-        if not self.enabled or not self.available or not pcm:
-            return
-        try:
-            self._queue.put_nowait(pcm)
-        except queue.Full:
-            try:
-                self._queue.get_nowait()
-            except queue.Empty:
-                pass
-            self.drops += 1
-            try:
-                self._queue.put_nowait(pcm)
-            except queue.Full:
-                self.drops += 1
-
-    def _clear_queue(self) -> None:
-        while True:
-            try:
-                self._queue.get_nowait()
-            except queue.Empty:
-                break
-
-    def _run(self) -> None:
-        while not self._stop.is_set():
-            if not self.enabled:
-                self._wake.wait()
-                self._wake.clear()
-                continue
-            try:
-                with sd.RawOutputStream(
-                    samplerate=PCM_SAMPLE_RATE,
-                    channels=PCM_CHANNELS,
-                    dtype="int16",
-                    latency="low",
-                    blocksize=0,
-                ) as stream:
-                    while self.enabled and not self._stop.is_set():
-                        try:
-                            pcm = self._queue.get(timeout=0.15)
-                        except queue.Empty:
-                            continue
-                        stream.write(pcm)
-            except Exception as exc:
-                self.last_error = str(exc)
-                self.enabled = False
-                self._clear_queue()
 
 
 class AudioPcmRouter:
@@ -729,7 +644,9 @@ class UnifiedReceiverWindow:
         self.window.set_minimum_size(MIN_WIDTH, MIN_HEIGHT)
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events: queue.Queue = queue.Queue(maxsize=100)
-        self.audio_monitor = AudioMonitor()
+        self.audio_monitor = AudioMonitor((lambda: sd.RawOutputStream(
+            samplerate=PCM_SAMPLE_RATE, channels=PCM_CHANNELS, dtype="int16",
+            latency="low", blocksize=0)) if sd is not None and not self_test else None)
         self.obs_audio_bridge = ObsAudioBridge(port=DEFAULT_PORT)
         self.obs_video_bridge = self._new_video_output()
         self.obs_audio_bridge.set_enabled(not self_test and saved_bool(self.settings, "obs_audio", True))
@@ -1179,6 +1096,8 @@ class UnifiedReceiverWindow:
         ui_changed = False
 
         audio_error = self.audio_router.last_error or self.audio_monitor.last_error
+        if not audio_error:
+            self._last_audio_error = ""
         if audio_error and audio_error != self._last_audio_error:
             self._last_audio_error = audio_error
             self.status_text = "Błąd dźwięku. Sprawdź urządzenie odtwarzania."
@@ -2608,6 +2527,7 @@ class UnifiedReceiverWindow:
                              "fps": output_stats.publish_fps, "error": bool(output_stats.last_error)},
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
+            "audio_monitor": self.audio_monitor.snapshot(),
             "phone_last_read": self.camera_report,
             "phone_read_utc": self.camera_report_utc,
             "phone_read_age_s": round(max(0, time.monotonic()-self.camera_read_at), 2) if self.camera_read_at else None,

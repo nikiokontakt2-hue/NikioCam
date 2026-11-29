@@ -178,3 +178,6 @@ Run full local Python suite and EXE smoke test. Compare native OBS bytes for tig
 
 ## v0.6.69
 Run local builder and packaged EXE smoke test (synthetic two-frame texture upload). During real USB 1080p60 compare preview full/ECO/disabled, rotate phone, hide/show, reconnect, STOP; inspect F8 preview.work timing and failure count. On a preview error OBS output should remain independent and preview retries bounded; confirm the stale texture clears. CPU-side GL call duration is not measured GPU completion or end-to-end latency. Full Windows/phone/OBS tests pending.
+
+## v0.6.70
+Run full local Python suite and packaged EXE smoke test. Test OBS audio independently of local speaker monitor, toggle monitor rapidly, connect/disconnect with audio active, unplug output device, explicitly reenable after error. Inspect F8 audio_monitor (pending_blocks <=8, drops, error flag); confirm no PCM from old queued blocks after reconnect. A native in-flight write can finish after reset, and real sound driver latency and A/V sync remain unverified. Check USB 1080p60 with audio and without audio; test safe multi-hour run.
