@@ -110,25 +110,30 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private boolean usbControlRegistered;
     private static final String USB_START = "com.wificamobs.app.USB_START";
     private static final String USB_STOP = "com.wificamobs.app.USB_STOP";
+    private static final String USB_STATUS = "com.wificamobs.app.USB_STATUS";
     private final BroadcastReceiver usbControlReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (activityDestroyed || usbControlSwitch == null || !usbControlSwitch.isChecked()) {
                 setResultCode(12); return;
             }
             String action = intent.getAction();
+            if (USB_STATUS.equals(action)) {
+                setResultCode(foregroundPending ? 17 : isStreamingNow() ? (encoderFpsFresh() && measuredFps > 0 ? 16 : 17) : 18);
+                return;
+            }
             if (USB_STOP.equals(action)) {
                 if (foregroundPending) stopBackgroundSupport();
                 if (isStreamingNow() || highSpeedStream != null) stopStreaming();
                 setResultCode(11); return;
             }
             if (!USB_START.equals(action)) return;
-            if (isStreamingNow()) { setResultCode(10); return; }
+            if (isStreamingNow() || foregroundPending) { setResultCode(10); return; }
             android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
             android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
             if (!activityResumed || lock == null || lock.isKeyguardLocked() || power == null || !power.isInteractive()) {
                 setResultCode(13); return;
             }
-            if (!cameraReady || highSpeedProbeRunning || foregroundPending || !hasCameraPermission()) {
+            if (!cameraReady || highSpeedProbeRunning || !hasCameraPermission()) {
                 setResultCode(14); return;
             }
             if (backgroundModeSwitch.isChecked() && !StreamForegroundService.notificationsAvailable(MainActivity.this)) {
@@ -196,6 +201,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         @Override public void run() {
             if (activityDestroyed || highSpeedStream == null || !usingStreamBase) return;
             if (!isStreamingNow()) {
+                exitBlackScreen(false);
                 stopStreaming();
                 status("Transmisja zakończyła się nieoczekiwanie. Uruchom ręcznie.");
                 return;
@@ -203,11 +209,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (highSpeedSource != null && !highSpeedSource.isRunning()
                     && highSpeedSource.getLastError() != null) {
                 String reason = highSpeedSource.getLastError();
+                exitBlackScreen(false);
                 stopStreaming();
                 status("Błąd aparatu: " + reason);
                 return;
             }
             if (foregroundToken != null && !StreamForegroundService.notificationsAvailable(MainActivity.this)) {
+                exitBlackScreen(false);
                 stopStreaming();
                 status("Wyłączono powiadomienia kamery. Transmisja zatrzymana.");
                 return;
@@ -218,7 +226,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 keyframeRecoveryRequested = true;
                 try { highSpeedStream.requestKeyframe(); } catch (Exception ignored) { }
             }
-            if (activityResumed) {
+            if (activityResumed && !blackScreenActive) {
                 updateFpsDiagnostics();
                 updateMinimalPreviewBadge();
             }
@@ -397,6 +405,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         // Only ADB shell / privileged senders holding DUMP may issue these commands.
         IntentFilter usbFilter = new IntentFilter(USB_START);
         usbFilter.addAction(USB_STOP);
+        usbFilter.addAction(USB_STATUS);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(usbControlReceiver, usbFilter, android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
         } else {
@@ -648,7 +657,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("encoder_min", sessionFpsSamples > 0 ? sessionMinFps : org.json.JSONObject.NULL);
             report.put("encoder_max", sessionFpsSamples > 0 ? sessionMaxFps : org.json.JSONObject.NULL);
             report.put("encoder_mean", sessionFpsSamples > 0 ? (double) sessionFpsSum / sessionFpsSamples : org.json.JSONObject.NULL);
-            report.put("target_mbps", requestedBitrateMbps);
+            report.put("target_mbps", bitrateMbpsForPosition(bitrateSpinner.getSelectedItemPosition()));
+            report.put("session_target_mbps", requestedBitrateMbps);
+            report.put("camera_available", desiredCameraAvailable);
+            report.put("resolution_available", desiredResolutionAvailable);
+            report.put("fps60_available", desired60Available);
+            report.put("usb_control", usbControlSwitch.isChecked());
             report.put("active_mbps", activeBitrateMbps);
             report.put("network_target_mbps", networkTargetMbps);
             report.put("auto_bitrate", autoBitrateSwitch.isChecked());
@@ -2084,7 +2098,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             sessionFpsSamples = sessionFpsSum = 0;
             lastClientUiAt = 0;
             highSpeedStream.startStream();
-            if (!noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
+            if (!blackScreenActive && !noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
 
             if (selectedCameraId != null) {
                 final String targetId = selectedCameraId;
@@ -2183,7 +2197,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             sessionFpsSamples = sessionFpsSum = 0;
             lastClientUiAt = 0;
             highSpeedStream.startStream();
-            if (!noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
+            if (!blackScreenActive && !noPreviewSwitch.isChecked() && foregroundToken == null) highSpeedStream.startPreview(previewView, true);
             highSpeedStream.getGlInterface().forceFpsLimit(outputFps);
 
             setStreamingUi(true);
@@ -2370,7 +2384,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         getWindow().setNavigationBarColor(savedNavigationBarColor);
         updateKeepScreenOn();
         applyScreenDim();
-        if (restorePreview && activityResumed && !isStreamingNow()) startPreviewSafely();
+        if (restorePreview && activityResumed) {
+            if (!isStreamingNow()) startPreviewSafely();
+            else if (highSpeedStream != null && !noPreviewSwitch.isChecked() && foregroundToken == null
+                    && previewView.getHolder().getSurface().isValid()) {
+                try { if (!highSpeedStream.isOnPreview()) highSpeedStream.startPreview(previewView, true); }
+                catch (Exception e) { status("Nie udało się przywrócić podglądu: " + safeMessage(e)); }
+            }
+        }
     }
 
     private void applyScreenDim() {
@@ -2460,9 +2481,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean normal60 = resolution != null && cameraSupportsFpsForResolution(selectedCameraId, resolution, 60);
             boolean hs60 = resolution != null && cameraSupportsHighSpeed(selectedCameraId, resolution);
-            if (normal60) fpsDiagnosticsText.setText("60 FPS dostępne w standardowej sesji Camera2.");
-            else if (hs60) fpsDiagnosticsText.setText("✅ 60 FPS dostępne w trybie high-speed 120→60.");
-            else fpsDiagnosticsText.setText("Dostępne 30 FPS; ten aparat/rozdzielczość nie obsługuje high-speed.");
+            if (!desiredCameraAvailable || !desiredResolutionAvailable) fpsDiagnosticsText.setText("Zapisany aparat lub rozdzielczość niedostępne. Ustawienie zachowane.");
+            else if (hs60) fpsDiagnosticsText.setText("Wybrano " + desiredFps + " FPS. Dostępna ścieżka NikioCam 60 FPS.");
+            else fpsDiagnosticsText.setText("Wybrano " + desiredFps + " FPS. Ścieżka NikioCam 60 FPS niedostępna; wybierz 30 FPS ręcznie.");
         }
     }
 
@@ -2561,7 +2582,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         int total = 0;
         for (int sample : recentFpsSamples) total += sample;
         measuredFpsAverage = recentFpsSamples.isEmpty() ? 0.0 : (double) total / recentFpsSamples.size();
-        if (activityResumed) {
+        if (activityResumed && !blackScreenActive) {
             updateFpsDiagnostics();
             updateLiveControlsStatus();
         }
@@ -2810,7 +2831,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     public void onClientConnected(ServerClient client) {
         runOnUiThread(() -> {
             updateClientCount();
-            statusText.setText("Połączony odbiornik: " + client.getAddress());
+            statusText.setText("Odbiornik połączony.");
+            if (highSpeedStream != null && highSpeedStream.isStreaming()) {
+                try { highSpeedStream.requestKeyframe(); } catch (Exception ignored) { }
+            }
         });
     }
 

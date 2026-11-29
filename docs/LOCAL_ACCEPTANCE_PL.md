@@ -1,4 +1,4 @@
-# NikioCam — lokalna weryfikacja v0.6.31
+# NikioCam — lokalna weryfikacja v0.6.36
 
 Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Nie używać GitHub Actions.
 
@@ -56,3 +56,5 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 ## Trwałość konfiguracji
 - Zmień rozdzielczość, FPS, obiektyw, bitrate, kodek, ekspozycję i przełączniki bez START. Zamknij i otwórz aplikację, obróć ekran, START/STOP/START, reconnect USB. Wartości powinny pozostać.
 - Wybierz 60 FPS i rozdzielczość, dla której jest niedostępne; START powinien odmówić zamiast zamienić na 30 FPS. Zmień świadomie na obsługiwany tryb.
+
+- USB: odczyt stanu telefonu z PC ma odróżnić zatrzymaną kamerę, uruchamianie i świeże próbki kodera; rzeczywisty obraz potwierdza odbiornik. Przy czarnym ekranie sprawdzić START/STOP/START i powrót podglądu.
