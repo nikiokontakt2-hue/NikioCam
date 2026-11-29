@@ -35,3 +35,21 @@ class QualityTests(unittest.TestCase):
 
     def test_no_receiver_frame(self):
         self.assertEqual(bottlenecks(snap(),{},None,True,receiver_fresh=False),("NO_FRAME",))
+
+    def test_zero_output_and_missing_output(self):
+        self.assertEqual(bottlenecks(snap(),{"decode_fps":60},0,True),("OUTPUT",))
+        self.assertEqual(bottlenecks(snap(),{"decode_fps":60},None,True),("NO_DATA",))
+
+    def test_virtual_output_target(self):
+        self.assertEqual(bottlenecks(snap(),{"decode_fps":60},30,True,output_target_fps=30),("OK",))
+        self.assertEqual(bottlenecks(snap(),{"decode_fps":60},15,True,output_target_fps=30),("OUTPUT",))
+
+    def test_stale_stats_ignored(self):
+        self.assertEqual(bottlenecks(snap(),{"decode_fps":10,"relative_delay_ms":900},0,True,receiver_fresh=False),("NO_FRAME",))
+
+    def test_unknown_stream_is_not_stopped(self):
+        self.assertEqual(bottlenecks(snap(streaming=None),{},None,True),("NO_DATA",))
+        self.assertEqual(bottlenecks(snap(streaming=False),{},None,True),("STOPPED",))
+
+    def test_zero_encoder(self):
+        self.assertEqual(bottlenecks(snap(encoder_fps=0),{},None,True),("ENCODER",))

@@ -62,7 +62,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.59"
+APP_VERSION = "0.6.60"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -923,9 +923,6 @@ class UnifiedReceiverWindow:
             self.phone_inflight_serial = None
             if command != "camera_result" or request != "monitor":
                 self.session_health.event(time.monotonic(), request or command)
-            if command == "camera_result" and request == "combined":
-                self.pending_diagnostics = False
-                self.export_diagnostics(fresh_phone=snapshot is not None)
             if command == "camera_result" and request == "monitor":
                 self.monitor_failures = min(3, self.monitor_failures+1) if snapshot is None else 0
                 if self.monitor_failures:
@@ -967,10 +964,13 @@ class UnifiedReceiverWindow:
                 self.auto_arm_until = time.monotonic()+120 if self.auto_on_usb else 0.0
             if command == "stop" and self.phone_status == REMOTE_RESULTS[11] and self.active_usb:
                 self.stop_receiver()
-            elif should_connect and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
+            elif should_connect and not self.pending_phone_stop and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
                 self.connect_usb(expected_serial=completed_serial)
             if command != "camera_result" or request != "monitor":
                 self._ui_dirty = True
+            if command == "camera_result" and request == "combined":
+                self.pending_diagnostics = False
+                self.export_diagnostics(fresh_phone=snapshot is not None)
             if self.pending_phone_stop:
                 stop_serial = self.pending_phone_stop_serial or completed_serial
                 self.pending_phone_stop = False
@@ -2333,7 +2333,8 @@ class UnifiedReceiverWindow:
         stats = vars(self.last_stats) if live else {}
         return bottlenecks(self.camera_report, stats,
                            self.last_stats.obs_video_fps if live else None,
-                           fresh and self.active_usb, receiver_fresh=live)
+                           fresh and self.active_usb, receiver_fresh=live,
+                           output_target_fps=PROFILES[self.virtual_profile][2] if self.video_output != "bridge" else None)
 
     def update_phone_apk(self):
         if self.self_test or self.closing:
