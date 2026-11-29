@@ -1,5 +1,12 @@
+param([System.IO.FileStream]$BuildLease = $null)
+
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+. (Join-Path $PSScriptRoot "..\..\packaging\build_lock.ps1")
+$Lease = Enter-NikioBuildLock (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) $BuildLease
+try {
+Push-Location $PSScriptRoot
+try {
+Assert-NikioReceiverIdle
 
 $pythonExe = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $pythonExe)) {
@@ -90,6 +97,7 @@ if ($Probe.ExitCode -ne 0) {
     throw "Test EXE nieudany: $Reason (kod $($Probe.ExitCode)). Poprzedni EXE pozostaje."
 }
 
+Assert-NikioReceiverIdle
 $Current = Join-Path $Dist "NikioCam"
 $Previous = Join-Path $Dist "NikioCam.previous"
 if (Test-Path $Current) {
@@ -110,4 +118,9 @@ Write-Host "Poprzednia wersja (jesli istniala): dist\NikioCam.previous"
 
 if (Test-Path (Join-Path $Dist "CamDroid\CamDroid.exe")) {
     Write-Host "Stara wersja CamDroid pozostala jako kopia. Uruchamiaj dist\NikioCam\NikioCam.exe i zaktualizuj skrot." -ForegroundColor Yellow
+}
+
+} finally { Pop-Location }
+} finally {
+    Exit-NikioBuildLock $Lease
 }

@@ -6,9 +6,10 @@ New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $Stamp = Get-Date -Format "yyyyMMdd-HHmmss-fff"
 $Log = Join-Path $Release "build-$Stamp.log"
 $Manifest = Join-Path $Release "build-$Stamp.json"
+. (Join-Path $PSScriptRoot "build_lock.ps1")
 try {
-    $BuildLock = [IO.File]::Open((Join-Path $Release "build-all.lock"), "OpenOrCreate", "ReadWrite", "None")
-} catch {
+    $Lease = Enter-NikioBuildLock $Repo
+} catch [System.IO.IOException] {
     Write-Host "Another combined build is running." -ForegroundColor Yellow
     exit 75
 }
@@ -16,6 +17,7 @@ try {
 Start-Transcript -Path $Log
 Push-Location $Repo
 try {
+    if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
     if ($ExpectedHead) {
         if ($ExpectedHead -notmatch '^[0-9a-f]{40}$') { throw "Invalid expected SHA." }
         if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
@@ -46,13 +48,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Nie mozna sprawdzic zmian lokalnych." }
     $Dirty = [bool]$Changes
     Write-Host "HEAD: $Head; tracked changes: $Dirty"
-    & powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_android_package.ps1
+    & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build Android nieudany." }
     if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
-        & powershell -NoProfile -ExecutionPolicy Bypass -File windows\receiver\setup_windows.ps1
+        & (Join-Path $Repo "windows\receiver\setup_windows.ps1") -BuildLease $Lease.Stream
         if ($LASTEXITCODE -ne 0) { throw "Setup Windows nieudany." }
     }
-    & powershell -NoProfile -ExecutionPolicy Bypass -File windows\receiver\build_exe.ps1
+    & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build Windows nieudany." }
     $Match = [regex]::Match((Get-Content -Raw "app\build.gradle"), "versionName\s+\x27([^\x27]+)\x27")
     if (-not $Match.Success) { throw "Brak versionName." }
@@ -76,5 +78,5 @@ try {
     Stop-Transcript
 }
 } finally {
-    $BuildLock.Dispose()
+    Exit-NikioBuildLock $Lease
 }

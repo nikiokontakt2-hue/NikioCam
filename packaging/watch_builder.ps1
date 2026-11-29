@@ -54,7 +54,7 @@ try {
     $LastNotice = ""
     while ($true) {
         try {
-            Repair-Shortcuts
+            try { Repair-Shortcuts } catch { Write-Warning "Shortcut repair failed: $($_.Exception.Message)" }
             $Branch = & git branch --show-current
             if ($LASTEXITCODE -ne 0 -or $Branch -ne "main") { throw "Checkout must be on main." }
             $Dirty = & git status --porcelain --untracked-files=no
@@ -66,6 +66,9 @@ try {
             $State = $null
             if (Test-Path -LiteralPath $StatePath) {
                 $State = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json
+            }
+            if ($State -and $State.sha -eq $Sha -and $State.status -eq "success" -and -not (Test-Path -LiteralPath $Exe)) {
+                $State = $null
             }
             if ($State -and $State.sha -eq $Sha -and -not $Retry) {
                 $Notice = "Waiting for new commit: $($Sha.Substring(0,12)) ($($State.status))"
@@ -82,7 +85,7 @@ try {
                     $Notice = "Build deferred; waiting for idle."
                 } elseif ($Code -eq 0) {
                     Save-State $Sha "success" 0
-                    Repair-Shortcuts
+                    try { Repair-Shortcuts } catch { Write-Warning "Shortcut repair failed: $($_.Exception.Message)" }
                     $Notice = "Build OK; waiting for a new commit."
                 } else {
                     Save-State $Sha "failed" $Code

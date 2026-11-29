@@ -1,5 +1,11 @@
+param([System.IO.FileStream]$BuildLease = $null)
+
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+. (Join-Path $PSScriptRoot "..\..\packaging\build_lock.ps1")
+$Lease = Enter-NikioBuildLock (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) $BuildLease
+try {
+Push-Location $PSScriptRoot
+try {
 
 function Test-Python {
     param([string]$Exe, [string[]]$Arguments = @())
@@ -61,3 +67,8 @@ if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
 
 Write-Host ""
 Write-Host "Gotowe. Uruchom run_receiver.bat" -ForegroundColor Green
+
+} finally { Pop-Location }
+} finally {
+    Exit-NikioBuildLock $Lease
+}

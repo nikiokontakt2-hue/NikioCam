@@ -1,8 +1,12 @@
 param(
-    [switch]$Clean
+    [switch]$Clean,
+    [System.IO.FileStream]$BuildLease = $null
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "..\packaging\build_lock.ps1")
+$Lease = Enter-NikioBuildLock (Split-Path -Parent $PSScriptRoot) $BuildLease
+try {
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Bootstrap = Join-Path $Root ".build-bootstrap"
 $Stage = Join-Path $Bootstrap "project"
@@ -12,7 +16,7 @@ $Dist = Join-Path $Root "dist"
 
 function Fail($Message) {
     Write-Host "ERRO: $Message" -ForegroundColor Red
-    exit 1
+    throw $Message
 }
 
 $cmake = Get-Command cmake -ErrorAction SilentlyContinue
@@ -126,3 +130,7 @@ Copy-Item -Force $dll.FullName $destDll
 Write-Host ""
 Write-Host "OK: $destDll" -ForegroundColor Green
 Write-Host "Agora execute: .\install_windows.ps1"
+
+} finally {
+    Exit-NikioBuildLock $Lease
+}

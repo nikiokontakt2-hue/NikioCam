@@ -1,8 +1,12 @@
 param(
-    [switch]$Clean
+    [switch]$Clean,
+    [System.IO.FileStream]$BuildLease = $null
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "build_lock.ps1")
+$Lease = Enter-NikioBuildLock (Split-Path -Parent $PSScriptRoot) $BuildLease
+try {
 $Repo = Split-Path -Parent $PSScriptRoot
 $ReleaseDir = Join-Path $Repo "release"
 $Gradle = Join-Path $Repo "gradlew.bat"
@@ -137,3 +141,7 @@ Write-Host ""
 Write-Host "OK: $Out" -ForegroundColor Green
 Write-Host "APK ma podpis debug i sluzy do testow."
 Write-Host "Podpis release wymaga osobnej konfiguracji."
+
+} finally {
+    Exit-NikioBuildLock $Lease
+}

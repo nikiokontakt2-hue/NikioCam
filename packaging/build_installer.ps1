@@ -1,9 +1,13 @@
 param(
     [switch]$RebuildHost,
-    [switch]$RebuildPlugin
+    [switch]$RebuildPlugin,
+    [System.IO.FileStream]$BuildLease = $null
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "build_lock.ps1")
+$Lease = Enter-NikioBuildLock (Split-Path -Parent $PSScriptRoot) $BuildLease
+try {
 $Repo = Split-Path -Parent $PSScriptRoot
 $Receiver = Join-Path $Repo "windows\receiver"
 $ObsPlugin = Join-Path $Repo "obs-plugin"
@@ -19,13 +23,13 @@ $ShaFile = Join-Path $ReleaseDir "NikioCam-Setup-v$Version-SHA256.txt"
 
 if ($RebuildHost -or -not (Test-Path $HostExe)) {
     Write-Host "Compilando NikioCam Host..."
-    & (Join-Path $Receiver "build_exe.ps1")
+    & (Join-Path $Receiver "build_exe.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build do host falhou" }
 }
 
 if ($RebuildPlugin -or -not (Test-Path $PluginDll)) {
     Write-Host "Compilando plugin OBS..."
-    & (Join-Path $ObsPlugin "build_windows.ps1")
+    & (Join-Path $ObsPlugin "build_windows.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build do plugin OBS falhou" }
 }
 
@@ -78,3 +82,7 @@ Write-Host ""
 Write-Host "OK: $SetupExe" -ForegroundColor Green
 Write-Host "SHA256: $hash"
 Write-Host "O instalador inclui NikioCam Host + runtime + plugin nativo do OBS." -ForegroundColor Green
+
+} finally {
+    Exit-NikioBuildLock $Lease
+}
