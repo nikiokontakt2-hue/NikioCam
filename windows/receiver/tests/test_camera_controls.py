@@ -138,3 +138,4 @@ class CameraControlTests(unittest.TestCase):
         self.assertEqual(telemetry_sample(snap,"test",60,10)["battery"]["percent"],71)
         self.assertFalse(telemetry_sample(snap,"test",60,10)["local_preview_active"])
         self.assertEqual(battery_labels(None), ("Bateria: brak danych",""))
+        self.assertIn("zasilanie ?", battery_labels({"diagnostics":{"battery":{"plugged":None}}})[0])

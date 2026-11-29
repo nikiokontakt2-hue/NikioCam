@@ -1450,6 +1450,8 @@ class UnifiedReceiverWindow:
             self._add_button("eco", x + 198, top - 445, 190, 32, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
             self._add_label("metrics", "", x, top - 469, 10)
             self._add_label("obs_metrics", "", x, top - 491, 9, color=p["muted"])
+            self._add_label("battery_line", "", x, top - 525, 10)
+            self._add_label("battery_hint", "", x, top - 545, 9, color=p["muted"])
         elif self.active_tab == "usb":
             self._add_label("usb_heading", "POŁĄCZENIE PRZEWODOWE", x, top - 190, 10, emphasis=True)
             self._add_button("usb_on_launch", x, top - 232, w, 34, "Automatyczne USB przy starcie: " + on(self.usb_on_launch), active=self.usb_on_launch)
@@ -1520,6 +1522,8 @@ class UnifiedReceiverWindow:
             self._add_button("export", x, top - 422, w, 34, "Zapisz diagnostykę (F8)", accent=True)
             self._add_button("folder", x, top - 464, 190, 34, "Otwórz folder")
             self._add_button("help", x + 198, top - 464, 190, 34, "Pomoc (F9)")
+            self._add_label("battery_line", "", x, top - 500, 10)
+            self._add_label("battery_hint", "", x, top - 520, 9, color=p["muted"])
         self._add_label("footer", "F1 panel  •  F2 start/stop  •  F3 USB  •  F8 raport", x, 18, 9, color=p["muted"])
         if not self.preview_enabled or self.texture is None:
             left, _, pw, ph = preview_bounds(self.window.width, self.window.height, True)

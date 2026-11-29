@@ -178,9 +178,10 @@ def battery_labels(snapshot):
         current = b.get("current_ma")
     net = f"{current:+.0f} mA netto" if type(current) in (int, float) else "prąd —"
     line = f"Bateria: {fmt('percent','%')} • {fmt('temp_c','°C',1)} • {source}"
-    if b.get("plugged", -1) > 0 and type(current) in (int, float) and current < -100:
+    plugged = type(b.get("plugged")) is int and b["plugged"] > 0
+    if plugged and type(current) in (int, float) and current < -100:
         hint = f"{net} • bateria oddaje energię"
-    elif b.get("plugged", -1) > 0 and b.get("status") == 4:
+    elif plugged and b.get("status") == 4:
         hint = f"{net} • ładowanie wstrzymane"
     else:
         hint = net + (" • ładowanie" if b.get("charging") is True else "")
