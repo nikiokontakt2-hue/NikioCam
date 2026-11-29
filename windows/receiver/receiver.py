@@ -40,6 +40,7 @@ from control_policy import AutoRollback, queue_explicit, pending_for_device
 from draft_merge import merge_draft, draft_conflicts, confirmed_auto_write
 from session_health import SessionHealth, trend_text
 from session_audit import SessionAudit
+from verified_profile import VerifiedProfile
 from tripod_policy import TripodSetup
 from standby_policy import StandbyPolicy, power_advice
 from local_apk import package_root, find_package, install_update
@@ -664,6 +665,7 @@ class UnifiedReceiverWindow:
         self.camera_history = deque(maxlen=30)
         self.session_health = SessionHealth()
         self.session_audit = SessionAudit()
+        self.verified_profile = VerifiedProfile(Path.home() / '.nikio_verified_profiles.json')
         self.pending_diagnostics = False
         self.camera_report_serial = None
         self.phone_inflight = None
@@ -872,6 +874,8 @@ class UnifiedReceiverWindow:
                     if self.active_usb and not self.stopping_worker and self.worker is not None and self.worker.usb_serial == serial:
                         self.session_health.add(self.camera_read_at, snapshot)
                         self.session_audit.phone(self.camera_read_at, snapshot)
+                        if not self.self_test and not self.pending_phone_stop and not self.closing:
+                            self.verified_profile.observe(self.camera_read_at, serial, snapshot, vars(self.last_stats))
                     actual = snapshot.get("config")
                     if isinstance(actual, dict) and actual:
                         if request == "auto_apply" and applied and self.camera_serial == serial:
@@ -932,6 +936,8 @@ class UnifiedReceiverWindow:
             self.phone_inflight_serial = None
             if command != "camera_result" or request != "monitor":
                 self.session_health.event(time.monotonic(), request or command)
+            if command == "camera_result" and snapshot is None:
+                self.verified_profile.missing()
             if command == "camera_result" and request == "monitor":
                 self.monitor_failures = min(3, self.monitor_failures+1) if snapshot is None else 0
                 if self.monitor_failures:
@@ -1005,9 +1011,10 @@ class UnifiedReceiverWindow:
                     manual, target = queued
                     self.send_phone_command(manual, pinned_serial=target)
             elif self.pending_camera_request is not None and not self.closing and not self.stopping_worker:
-                pending, restart = self.pending_camera_request
+                pending, restart, target = self.pending_camera_request
                 self.pending_camera_request = None
-                self.remote_camera(pending, restart=restart)
+                if target == completed_serial and self.active_usb and self.worker is not None and self.worker.usb_serial == target:
+                    self.remote_camera(pending, restart=restart, pinned_serial=target)
             elif self.pending_diagnostics and not self.closing:
                 self.pending_diagnostics = False
                 if self.active_usb and not self.stopping_worker and self.worker is not None and self.worker.usb_serial:
@@ -1789,7 +1796,7 @@ class UnifiedReceiverWindow:
             self._add_button("eco", x + 198, top - 458, 190, 34, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
             self._add_button("preset_eco", x, top - 500, 190, 30, "Małe obciążenie")
             self._add_button("preset_quality", x + 198, top - 500, 190, 30, "Pełny podgląd")
-            self._add_label("decoder_hint", "CPU → GPU → AUTO", x, top - 532, 10, color=p["muted"])
+            self._add_button("verified_profile", x, top - 544, w, 30, "Ostatni sprawdzony profil")
             self._add_label("profile_heading", "PROFILE KAMERY", x, top - 557, 10, emphasis=True)
             for index, (name, _) in enumerate(CAMERA_PROFILES):
                 self._add_button("camera_profile_" + str(index), x + index%2*198, top - 598 - index//2*42, 190, 34, name)
@@ -1935,7 +1942,7 @@ class UnifiedReceiverWindow:
             if name != "url" and self.editing_url:
                 self.editing_url = False
                 self._save_settings()
-            manual_edit = name in ("cam_undo", "cam_safe", "cam_apply", "cam_restart", "cam_flush", "cam_restore_auto", "cam_discard") or name.startswith(("cam_field_", "camera_profile_"))
+            manual_edit = name in ("cam_undo", "cam_safe", "cam_apply", "cam_restart", "cam_flush", "cam_restore_auto", "cam_discard") or name == "verified_profile" or name.startswith(("cam_field_", "camera_profile_"))
             if manual_edit:
                 self.auto_arm_until = 0.0
             if self.auto_tune.enabled and manual_edit:
@@ -2016,6 +2023,21 @@ class UnifiedReceiverWindow:
                     self._ui_dirty = True
                 else:
                     self.phone_status = "Brak poprzedniej konfiguracji do cofnięcia."
+            elif name == "verified_profile":
+                self.active_tab = "camera"
+                if (self.camera_original and self.camera_serial
+                        and self.camera_report_serial == self.camera_serial
+                        and 0 <= time.monotonic()-self.camera_read_at < 25
+                        and (not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined"))):
+                    patch = self.verified_profile.stage(self.camera_serial, self.camera_original)
+                    if patch:
+                        self.camera_draft.update(patch)
+                        self.phone_status = "Profil przygotowany. Kliknij Zapisz + restart."
+                    else:
+                        self.phone_status = "Brak sprawdzonego profilu."
+                else:
+                    self.remote_camera("read")
+                self._ui_dirty = True
             elif name.startswith("camera_profile_"):
                 if self.auto_tune.enabled:
                     self.auto_tune.stop("AUTO: przejęto sterowanie ręczne")
@@ -2261,12 +2283,12 @@ class UnifiedReceiverWindow:
             return ()
         return draft_conflicts(self.camera_original, self.camera_draft, self.camera_report.get("config"), FIELDS)
 
-    def remote_camera(self, command, restart=False, automatic_patch=None):
+    def remote_camera(self, command, restart=False, automatic_patch=None, pinned_serial=None):
         if self.closing:
             return
         if self.phone_command_busy:
-            if command != "monitor" and self.phone_inflight in ("monitor", "report", "combined") and self.pending_camera_request is None:
-                self.pending_camera_request = (command, restart)
+            if command != "monitor" and self.phone_inflight in ("monitor", "report", "combined") and self.pending_camera_request is None and self.phone_inflight_serial:
+                self.pending_camera_request = (command, restart, self.phone_inflight_serial)
                 self.phone_status = "Polecenie oczekuje na zakończenie odczytu…"
             elif command != "monitor":
                 self.phone_status = "Trwa polecenie USB. Spróbuj ponownie."
@@ -2299,7 +2321,7 @@ class UnifiedReceiverWindow:
         if command != "monitor":
             self.phone_status = "Komunikacja z telefonem…"
             self._ui_dirty = True
-        serial = self.worker.usb_serial if self.active_usb and self.worker is not None else None
+        serial = pinned_serial or (self.worker.usb_serial if self.active_usb and self.worker is not None else None)
         previous = self.camera_serial
         self.phone_inflight = command
         self.phone_inflight_serial = serial
@@ -2352,7 +2374,9 @@ class UnifiedReceiverWindow:
 
     def _quality_codes(self):
         now = time.monotonic()
-        fresh = bool(self.camera_read_at and 0 <= now-self.camera_read_at < 25)
+        fresh = bool(self.camera_read_at and 0 <= now-self.camera_read_at < 25
+                     and self.worker is not None and self.worker.usb_serial
+                     and self.camera_report_serial == self.worker.usb_serial)
         frame = self.last_stats.last_frame_at
         live = bool(frame and 0 <= now-frame < 2)
         stats = vars(self.last_stats) if live else {}
@@ -2548,6 +2572,8 @@ class UnifiedReceiverWindow:
             "possible_bottlenecks": list(self._quality_codes()),
             "receiver_standby": self.standby.state,
             "whole_session": self.session_audit.summary(time.monotonic()),
+            "verified_profile": {"observed_this_session": self.verified_profile.saved,
+                                 "available": bool(self.verified_profile.stage(self.camera_serial, self.camera_original))},
             "monitor_failures": self.monitor_failures,
             "pending_manual_command": self.pending_manual[0] if self.pending_manual else None,
             "camera_conflicts": list(self._draft_conflicts()),
@@ -2671,6 +2697,7 @@ class UnifiedReceiverWindow:
             self.camera_undo_serial = None
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         if use_usb: self.worker.usb_serial = expected_serial
+        self.verified_profile.begin()
         self.session_audit.begin(time.monotonic())
         self.worker.start()
         self.status_text = "Łączenie RTSP/TCP…"
@@ -2682,6 +2709,9 @@ class UnifiedReceiverWindow:
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.event(time.monotonic(), "receiver_stop")
         self.session_audit.finish(time.monotonic(), vars(self.last_stats))
+        self.verified_profile.missing()
+        if self.phone_read_cancel is not None:
+            self.phone_read_cancel.set()
         self.tripod_setup.cancel()
         self.pending_manual = None
         self.tripod_black_pending = False
