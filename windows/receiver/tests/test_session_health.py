@@ -46,3 +46,16 @@ class HealthTests(unittest.TestCase):
         for n in range(5):
             h.add(n*15,snap(n+1,plugged=0))
         self.assertNotIn("median_powered_current_ma",h.summary(60))
+
+    def test_power_source_change_and_gap(self):
+        h=SessionHealth()
+        for n in range(5):
+            h.add(n*15,snap(n+1))
+        self.assertEqual(h.summary(60)["powered_span_s"],60)
+        h.add(75,snap(6,plugged=0))
+        self.assertNotIn("median_powered_current_ma",h.summary(75))
+        for n in range(7,10):
+            h.add(n*15,snap(n,plugged=1))
+        self.assertEqual(h.summary(135)["powered_span_s"],30)
+        h.add(180,snap(10,plugged=1))
+        self.assertNotIn("median_powered_current_ma",h.summary(180))

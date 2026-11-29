@@ -923,6 +923,7 @@ class UnifiedReceiverWindow:
             if command == "camera_result" and request == "monitor":
                 self.monitor_failures = min(3, self.monitor_failures+1) if snapshot is None else 0
                 if self.monitor_failures:
+                    self.standby.missing()
                     self.camera_poll_at = time.monotonic() + 10 * self.monitor_failures
             if (command == "camera_result" and snapshot is not None and self.active_usb
                     and not self.closing and not self.stopping_worker and self.worker is not None
@@ -1051,8 +1052,6 @@ class UnifiedReceiverWindow:
                 and self.worker is not None and self.worker.usb_serial and time.monotonic() >= self.camera_poll_at):
             serial = self.worker.usb_serial
             visible_camera = self.active_tab == "camera" and self.controls_visible and not self.window_hidden
-            fresh_frame = self.last_stats.last_frame_at and time.monotonic() - self.last_stats.last_frame_at < 2
-            visible_power = self.active_tab in ("usb", "diagnostics") and self.controls_visible and not self.window_hidden
             if self.tripod_black_pending and time.monotonic() >= self.tripod_setup.deadline:
                 self.tripod_setup.cancel()
                 self.tripod_black_pending = False
@@ -1831,7 +1830,9 @@ class UnifiedReceiverWindow:
         if "state" in self.ui_labels and self.ui_labels["state"].color != self.palette[tone]:
             self.ui_labels["state"].color = self.palette[tone]
             changed = True
-        put("status", QUALITY_LABELS[self.language][self.standby.state] if self.standby.state and self.active_usb and not self.stopping_worker and not self.closing else self.status_text)
+        put("status", self.status_text)
+        if self.standby.state and self.active_usb and not self.stopping_worker and not self.closing:
+            put("status", QUALITY_LABELS[self.language][self.standby.state])
         put("phone_status", self.phone_status)
         battery_line, battery_hint = battery_labels(self.camera_report if time.monotonic() - self.camera_read_at < 25 else None)
         put("battery_line", battery_line)

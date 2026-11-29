@@ -11,12 +11,17 @@ class StandbyPolicy:
         self.last_stamp = None
         self.stopped_count = 0
 
+    def missing(self):
+        self.stopped_count = 0
+
     def observe(self, snapshot, fresh_frame):
         d = snapshot.get("diagnostics", {}) if isinstance(snapshot, dict) else {}
         if not isinstance(d, dict):
+            self.missing()
             return self.state
         stamp = d.get("captured_at_ms")
         if type(stamp) not in (int, float) or not math.isfinite(stamp):
+            self.missing()
             return self.state
         if self.last_stamp is not None and stamp <= self.last_stamp:
             return self.state
@@ -37,7 +42,7 @@ class StandbyPolicy:
 
 def power_advice(summary):
     """Recent net battery current, not USB input watts or charger rating."""
-    if summary.get("samples", 0) < 3 or summary.get("span_s", 0) < 60:
+    if summary.get("powered_samples", 0) < 3 or summary.get("powered_span_s", 0) < 60:
         return None
     current = summary.get("median_powered_current_ma")
     delta = summary.get("percent_delta")

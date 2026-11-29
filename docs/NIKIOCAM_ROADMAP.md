@@ -277,3 +277,6 @@ Executed 19/19 Python unittest cases in isolated Linux (14 AUTO, 5 tripod), with
 
 ## v0.6.55 — unattended standby and power evidence
 Receiver-only standby after two distinct stopped-camera snapshots without fresh frames, or confirmed thermal stop without fresh frames. Keep pinned USB identity and a slow 15s read while waiting; failed monitor backoff 10/20/30s. Resume receiving only when a fresh snapshot confirms active stream or explicit START is acknowledged. No automatic camera START, thermal override or lock bypass. Stop/close remains responsive. F8 contains standby and monitor failures plus evidence-based power advisory (>=60s samples, median powered net battery current). Display localized warnings in connection and diagnostics. No camera configuration changes; APK metadata only, 0.6.49–55 compatible. Local build only. Tests defined; physical validation pending.
+
+### v0.6.55 follow-up
+Power evidence requires a continuous run of valid current samples on the same reported power source (at least 60 seconds for advisory); unplug, changed source, missing value or >35s gap invalidates earlier samples. Failed monitor resets stopped-camera confirmation count but does not clear already-confirmed standby. No change to actual charging current, bitrate or thermal limits.

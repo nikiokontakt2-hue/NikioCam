@@ -37,12 +37,19 @@ class StandbyTests(unittest.TestCase):
         self.assertIsNone(p.observe(snap(1,True),False))
 
     def test_power_evidence(self):
-        s={"samples":5,"span_s":60,"median_powered_current_ma":-400,"percent_delta":-1}
+        s={"powered_samples":5,"powered_span_s":60,"median_powered_current_ma":-400,"percent_delta":-1}
         self.assertEqual(power_advice(s),"POWER_DEFICIT")
         s["median_powered_current_ma"]=200
         self.assertIsNone(power_advice(s))
         s["percent_delta"]=0
         self.assertEqual(power_advice(s),"POWER_POSITIVE")
-        s["span_s"]=30
+        s["powered_span_s"]=30
         self.assertIsNone(power_advice(s))
         self.assertIsNone(power_advice({}))
+
+    def test_missing_breaks_stop_confirmation(self):
+        p=StandbyPolicy()
+        p.observe(snap(1),False)
+        p.missing()
+        self.assertIsNone(p.observe(snap(2),False))
+        self.assertEqual(p.observe(snap(3),False),"STOPPED")

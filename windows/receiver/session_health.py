@@ -51,10 +51,22 @@ class SessionHealth:
             return {"samples": 0}
         span = recent[-1]["monotonic_s"] - recent[0]["monotonic_s"]
         out = {"samples": len(recent), "span_s": round(span, 1)}
-        powered = [s["current_ma"] for s in recent
-                   if s["plugged"] in (1, 2, 4, 8) and finite(s["current_ma"])]
-        if len(powered) >= 3 and span >= 28:
-            out["median_powered_current_ma"] = round(median(powered), 1)
+        # Require a contiguous run on the same reported power source.
+        # Do not use old powered samples after unplug or telemetry gaps.
+        powered = []
+        for s in reversed(recent):
+            if (s["plugged"] not in (1, 2, 4, 8)
+                    or s["plugged"] != recent[-1]["plugged"]
+                    or not finite(s["current_ma"])
+                    or (powered and powered[-1]["monotonic_s"]-s["monotonic_s"] > 35)):
+                break
+            powered.append(s)
+        if len(powered) >= 3:
+            power_span = powered[0]["monotonic_s"]-powered[-1]["monotonic_s"]
+            if power_span >= 28:
+                out["median_powered_current_ma"] = round(median(s["current_ma"] for s in powered), 1)
+                out["powered_span_s"] = round(power_span, 1)
+                out["powered_samples"] = len(powered)
         for key in ("percent", "temp_c"):
             valid = [s for s in recent if finite(s[key])]
             if len(valid) >= 3 and valid[-1]["monotonic_s"]-valid[0]["monotonic_s"] >= 60:
