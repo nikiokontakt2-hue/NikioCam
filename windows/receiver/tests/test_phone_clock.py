@@ -37,3 +37,18 @@ class PhoneClockTests(unittest.TestCase):
     def test_reset(self):
         p=PhoneClock(); p.observe("a",snap(100)); p.reset()
         self.assertEqual(p.observe("a",snap(1)),"normal")
+
+    def test_huge_timestamp_does_not_poison_epoch(self):
+        p=PhoneClock(); p.observe("a",snap(100)); p.observe("a",snap(10))
+        for value in (10**1000, 10**16+1, float("inf"), -float("inf")):
+            self.assertEqual(p.observe("a",snap(value)),"unknown")
+        self.assertEqual(p.last,100)
+        self.assertEqual(p.observe("a",snap(11)),"reject")
+        self.assertEqual(p.observe("a",snap(12)),"epoch")
+
+    def test_invalid_identity_does_not_switch_phone(self):
+        p=PhoneClock(); p.observe("a",snap(100))
+        for serial in (None, "", True, 42, ["b"]):
+            self.assertEqual(p.observe(serial,snap(1000)),"unknown")
+        self.assertEqual(p.serial,"a")
+        self.assertEqual(p.last,100)

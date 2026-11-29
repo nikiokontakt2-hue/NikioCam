@@ -1,11 +1,14 @@
-param([switch]$Retry)
+param([switch]$Retry, [switch]$Once)
+if ($Once) { try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {} }
+$env:GIT_TERMINAL_PROMPT = "0"
+$env:GCM_INTERACTIVE = "Never"
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $StatePath = Join-Path $Release "builder-state.json"
 $Exe = Join-Path $Repo "windows\receiver\dist\NikioCam\NikioCam.exe"
-$Builder = Join-Path $Repo "BUILDER-NikioCam.bat"
+$Builder = Join-Path $Repo "BUILDER-NikioCam.vbs"
 try {
     $WatcherLock = [IO.File]::Open((Join-Path $Release "builder-watch.lock"), "OpenOrCreate", "ReadWrite", "None")
 } catch {
@@ -30,9 +33,10 @@ function Repair-Shortcuts {
     $Shell = New-Object -ComObject WScript.Shell
     try {
         $Link = $Shell.CreateShortcut((Join-Path $Desktop "BUILDER (NikioCam).lnk"))
-        $Link.TargetPath = $Builder
+        $Link.TargetPath = Join-Path $env:SystemRoot "System32\wscript.exe"
+        $Link.Arguments = '"' + $Builder + '"'
         $Link.WorkingDirectory = $Repo
-        $Link.Description = "NikioCam local continuous builder"
+        $Link.Description = "NikioCam local graphical builder"
         $Link.Save()
         if (Test-Path -LiteralPath $Exe) {
             $Link = $Shell.CreateShortcut((Join-Path $Desktop "NikioCam.lnk"))
@@ -48,19 +52,20 @@ function Repair-Shortcuts {
 
 Push-Location $Repo
 try {
-    Write-Host "BUILDER (NikioCam) | checks every 30 seconds | Ctrl+C to stop"
+    if (-not $Once) { Write-Host "Legacy console watcher | use BUILDER-NikioCam.vbs for GUI" }
     Write-Host "Support: https://tipply.pl/@nikio | https://nikio.pl"
     $WatcherHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
-    Write-Host "Retry failed SHA manually: BUILDER-NikioCam.bat -Retry (close this builder first)"
+    if (-not $Once) { Write-Host "Retry failed SHA manually in the GUI." }
     $LastNotice = ""
     while ($true) {
+        $CycleCode = 0
         try {
             try { Repair-Shortcuts } catch { Write-Warning "Shortcut repair failed: $($_.Exception.Message)" }
             $Branch = & git branch --show-current
             if ($LASTEXITCODE -ne 0 -or $Branch -ne "main") { throw "Checkout must be on main." }
             $Dirty = & git status --porcelain --untracked-files=no
             if ($LASTEXITCODE -ne 0 -or $Dirty) { throw "Tracked local changes; not overwriting." }
-            $Remote = & git ls-remote --exit-code origin refs/heads/main
+            $Remote = & git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 ls-remote --exit-code origin refs/heads/main
             if ($LASTEXITCODE -ne 0 -or -not $Remote) { throw "Cannot check origin/main." }
             $Sha = ($Remote -split "\s+")[0]
             if ($Sha -notmatch '^[0-9a-f]{40}$') { throw "Invalid remote SHA." }
@@ -74,13 +79,15 @@ try {
             if ($State -and $State.sha -eq $Sha -and -not $Retry) {
                 $Notice = "Waiting for new commit: $($Sha.Substring(0,12)) ($($State.status))"
             } elseif (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) {
+                $CycleCode = 75
                 $Notice = "Update available; close NikioCam when finished streaming. Not interrupting."
             } else {
                 Save-State $Sha "attempting" -1
                 $Retry = $false
                 Write-Host "Building $Sha" -ForegroundColor Cyan
-                & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_all.ps1") -ExpectedHead $Sha
+                & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_all.ps1") -ExpectedHead $Sha
                 $Code = $LASTEXITCODE
+                $CycleCode = $Code
                 if ($Code -eq 75) {
                     Save-State "" "deferred" $Code
                     $Notice = "Build deferred; waiting for idle."
@@ -92,6 +99,7 @@ try {
                     Save-State $Sha "failed" $Code
                     $Notice = "Build failed ($Code); see release\build-*.log. Waiting for a NEW SHA."
                     Write-Host $Notice -ForegroundColor Red
+                    $LastNotice = $Notice
                 }
             }
             if ($Notice -ne $LastNotice) {
@@ -99,12 +107,14 @@ try {
                 $LastNotice = $Notice
             }
         } catch {
+            $CycleCode = 1
             $Notice = $_.Exception.Message
             if ($Notice -ne $LastNotice) {
                 Write-Host $Notice -ForegroundColor Yellow
                 $LastNotice = $Notice
             }
         }
+        if ($Once) { exit $CycleCode }
         # Restart this script only after the next source update changed the watcher itself.
         # The outer launcher handles the restart, avoiding a second lock owner.
         if ((Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash -ne $WatcherHash) { exit 76 }

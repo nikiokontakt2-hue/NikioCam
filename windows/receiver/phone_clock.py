@@ -2,6 +2,11 @@
 import math
 
 
+def valid_stamp(stamp):
+    # Bound before converting to float: hostile or broken JSON can contain huge ints.
+    return type(stamp) in (int, float) and 0 <= stamp <= 10**16 and math.isfinite(stamp)
+
+
 class PhoneClock:
     def __init__(self):
         self.reset()
@@ -12,7 +17,7 @@ class PhoneClock:
     def observe(self, serial, snapshot):
         d = snapshot.get("diagnostics") if isinstance(snapshot,dict) else None
         stamp = d.get("captured_at_ms") if isinstance(d,dict) else None
-        if not serial or type(stamp) not in (int,float) or not math.isfinite(stamp) or stamp < 0:
+        if not isinstance(serial, str) or not serial or not valid_stamp(stamp):
             self.candidate = None
             return "unknown"
         if serial != self.serial:

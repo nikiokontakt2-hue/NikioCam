@@ -1,6 +1,6 @@
 # NikioCam — lokalne wydanie
 
-- Android: `release/NikioCam-Android-v0.6.57-nikio-debug.apk`.
+- Android: `release/NikioCam-Android-v0.6.64-nikio-debug.apk`.
 - Windows: `windows/receiver/dist/NikioCam/NikioCam.exe` (cały katalog wymagany).
 - Aktualizuj-i-zbuduj-wszystko.bat buduje oba komponenty i zapisuje manifest z SHA256.
 - Poprzedni nowy odbiornik: `dist/NikioCam.previous`. Stary `dist/CamDroid` pozostaje nietknięty jako kopia; zmień skróty i ponownie ustaw autostart z nowego EXE, jeśli był włączony.
@@ -21,3 +21,6 @@ Zamknij stary builder, w repo wykonaj `git pull --ff-only`, uruchom `BUILDER-Nik
 
 ## v0.6.61
 Combined builder runs PowerShell syntax/lock preflight before dependency installation and compilation. Manual: `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/test_build_scripts.ps1`. Physical Windows execution pending. Final manifest refused if HEAD changed during the build; this does not make APK/EXE publication a single transaction.
+
+## v0.6.64 — graficzny builder (glowny)
+Zamknij stary watcher. W katalogu repo wykonaj `git pull --ff-only` i uruchom `BUILDER-NikioCam.vbs` (BAT jest tylko zgodnym launcherem). Skrot na pulpicie zostanie naprawiony przez worker. Okno pokazuje stan, 30-sekundowe odliczanie po cyklu, ostatni build, log i przyciski Wstrzymaj/Wznow, Sprawdz teraz, Ponow build, Otworz NikioCam, Logi/release. Wstrzymanie lub zamkniecie czeka na koniec aktywnego cyklu; nie zabija kompilacji ani odbiornika. Pelne logi build-*.log pozostaja w release; podglad jest ograniczony. Wymaga Windows PowerShell 5.1 i WSH, bez dodatkowych bibliotek GUI. Testy GUI i pelna kompilacja Windows oczekuja. Bez automatycznej instalacji APK lub OBS. Wsparcie: https://tipply.pl/@nikio.
