@@ -283,3 +283,6 @@ Power evidence requires a continuous run of valid current samples on the same re
 
 ### v0.6.55 verification
 Executed 11/11 Python unittest cases in isolated Linux (6 standby/power advice, 5 session health), compileall passed. Exact Git blob hashes matched session_health.py f4814f126abddef1e13af998999a5af2a2f063c3, standby_policy.py f22f79fbc311e0e1ec3c57160eb20240bf5862f6, test_session_health.py dbba2d61961e337d0d95ce049251545d112c42d6 and test_standby_policy.py 7c08eb4adc7e6183578eccb17af2dbaac1f68e0a. Standby UI computes status once per refresh. No integrated receiver, actual ADB, Windows GUI, full local builder, Android compilation or long-run charging test. No Actions.
+
+## v0.6.56 — manual USB queue and durable continuation
+Explicit START/open/status/screen requests may occupy one pinned slot during a passive USB read. A queued START is not replaced by less important commands. STOP cancels queued operations; dispatch rejects changed device, disconnect, shutdown or pending STOP. Explicit START only, no autonomous camera start. F8 includes pending command kind only. Android metadata only; APK 0.6.49–56 compatible. Project rules and continuation checkpoint added under docs/ai-context; every project response must end with a copyable continuation prompt. Local test/hardware status recorded separately; no Actions.

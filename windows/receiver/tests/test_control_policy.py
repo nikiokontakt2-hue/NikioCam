@@ -1,5 +1,5 @@
 import unittest
-from control_policy import AutoRollback, queue_screen
+from control_policy import AutoRollback, queue_screen, queue_explicit, pending_for_device
 
 
 class ControlPolicyTests(unittest.TestCase):
@@ -42,3 +42,28 @@ class ControlPolicyTests(unittest.TestCase):
             self.assertIsNone(queue_screen("black_on", inflight, "a"))
         self.assertIsNone(queue_screen("start","monitor","a"))
         self.assertIsNone(queue_screen("black_off","monitor",None))
+
+    def test_explicit_start_behind_read(self):
+        for inflight in ("monitor", "report", "combined", "read"):
+            self.assertEqual(queue_explicit("start", inflight, "a"), ("start", "a"))
+        for command in ("start","open","status","black_on","black_off"):
+            self.assertIsNone(queue_explicit(command,"apply","a"))
+            self.assertIsNone(queue_explicit(command,"monitor",None))
+        self.assertIsNone(queue_explicit("black_auto","monitor","a"))
+        self.assertIsNone(queue_explicit("stop","monitor","a"))
+
+    def test_start_priority_and_identity(self):
+        queued = ("start","a")
+        self.assertIsNone(queue_explicit("status","monitor","a",queued))
+        self.assertIsNone(queue_explicit("black_off","monitor","a",queued))
+        self.assertIsNone(queue_explicit("start","monitor","b",queued))
+        self.assertEqual(queue_explicit("start","monitor","a",("status","a")),queued)
+
+    def test_dispatch_cancellation(self):
+        q = ("start","a")
+        self.assertEqual(pending_for_device(q,"a",True,False,False,False),q)
+        self.assertIsNone(pending_for_device(q,"b",True,False,False,False))
+        self.assertIsNone(pending_for_device(q,"a",False,False,False,False))
+        self.assertIsNone(pending_for_device(q,"a",True,True,False,False))
+        self.assertIsNone(pending_for_device(q,"a",True,False,True,False))
+        self.assertIsNone(pending_for_device(q,"a",True,False,False,True))

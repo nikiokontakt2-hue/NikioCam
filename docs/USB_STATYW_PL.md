@@ -26,3 +26,6 @@ Zakładka Kamera: Transmisja, Ekspozycja, Obraz, Sprzęt. Odczytaj ustawienia, k
 
 ## v0.6.44
 USB > Auto czarny ekran domyślnie włączone. Po wykryciu aktywnej transmisji wysyłane jest jednorazowe polecenie AMOLED. Podwójne dotknięcie, Wstecz lub Pokaż ekran przywraca interfejs; monitor nie włącza ponownie czerni w tej sesji. Nowe jawne połączenie może ponownie uruchomić czerń. Zgoda ADB, aktywna odblokowana aplikacja i ochrona termiczna nadal obowiązują. W Kamera brak wartości pokazuje Odczytaj; kliknięcie pustego pola zleca odczyt i zmianę szkicu po odpowiedzi. Zapis + restart zatwierdza zmiany.
+
+## v0.6.56
+Ręczne START, otwarcie aplikacji, stan i AMOLED mogą poczekać na zakończenie pasywnego odczytu USB; kolejka ma jeden slot przypisany do telefonu sesji. STOP anuluje oczekujące polecenia, nie ma samoczynnego START. Po zatrzymaniu termicznym wymagane schłodzenie i jawna decyzja użytkownika.

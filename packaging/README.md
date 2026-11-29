@@ -1,6 +1,6 @@
 # NikioCam — lokalne wydanie
 
-- Android: `release/NikioCam-Android-v0.6.55-nikio-debug.apk`.
+- Android: `release/NikioCam-Android-v0.6.56-nikio-debug.apk`.
 - Windows: `windows/receiver/dist/NikioCam/NikioCam.exe` (cały katalog wymagany).
 - Aktualizuj-i-zbuduj-wszystko.bat buduje oba komponenty i zapisuje manifest z SHA256.
 - Poprzedni nowy odbiornik: `dist/NikioCam.previous`. Stary `dist/CamDroid` pozostaje nietknięty jako kopia; zmień skróty i ponownie ustaw autostart z nowego EXE, jeśli był włączony.

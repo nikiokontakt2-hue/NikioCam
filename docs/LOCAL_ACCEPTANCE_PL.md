@@ -121,3 +121,6 @@ Enable remembered AUTO in Settings once, reconnect to an already streaming USB p
 
 ## v0.6.55
 With USB receiver running stop camera locally or use thermal-stop sample: receiver waits instead of repeatedly opening RTSP; explicit START from PC or active stream reply resumes. Verify unplug/replug same phone, wrong device rejection, no automatic camera start, STOP while waiting, failed read backoff, and minimized window polling. Check powered current warning after at least 60s; compare actual battery level. No claim of improved charging until measured.
+
+## v0.6.56
+During standby monitor click START: execute after read, only on pinned phone. Click START then STOP while read is pending: no queued START may execute. Test open/status/AMOLED and wrong-device/close/disconnect cancellation. Check no automatic START during thermal stop. Full local builder and physical test required.

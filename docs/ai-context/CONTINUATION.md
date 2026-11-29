@@ -1,0 +1,20 @@
+# NikioCam — checkpoint kontynuacji
+Repozytorium: nikiokontakt2-hue/NikioCam, main.
+Wersja funkcjonalna: v0.6.56. Następna: v0.6.57.
+HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
+## Stan i historia
+- v0.6.40: fizyczny raport S22 Ultra: w ciemności matryca ok. 30 FPS / 30.3 ms / ISO 3200; przy lepszym świetle ok. 59.7 FPS / 16.7 ms. H.265 CPU powodował narastanie opóźnienia; termiczny stop level 4. Nie traktować jako aktualny benchmark v0.6.56.
+- v0.6.41–48: poprawki odczytu konfiguracji i fixed60, telemetria, AMOLED, ochrona termiczna/energetyczna, AUTO, branding, języki.
+- v0.6.49: 13 języków Windows, komplet istniejących katalogów; brak testów czcionek i native-speaker review. Android nadal polski.
+- v0.6.50–52: trend energii, F8, F7 STOP, cofanie AUTO, odrzucanie zmian, opcjonalny dekoder AUTO z jedną próbą GPU na sesję.
+- v0.6.53: lokalna instalacja APK przez USB (manifest/hash/podpis Android), cztery jawne profile, klasyfikacja spadków FPS.
+- v0.6.54: bez wymuszania ekspozycji/FPS, ograniczone próby AMOLED, opcjonalna pamięć zgody AUTO.
+- v0.6.55: standby odbiornika na zatrzymaną kamerę, monitor 15 s, backoff błędów, ciągłość pomiarów energii. 11 izolowanych testów opisano w roadmap.
+- v0.6.56: kolejka jednego jawnego polecenia USB, START nie ginie podczas monitorowania, STOP anuluje kolejkę. Testy dodane; zakres wykonania w roadmap.
+## Następne priorytety
+1. Weryfikacja rzeczywistego buildera, pełnego zestawu Python/Java, GUI, USB, OBS. Nie utożsamiać izolowanych testów z działającym EXE/APK. Zebrać F8 z bieżącej wersji, test 1080p60 przy dobrym świetle, 15 min i wielogodzinny pomiar zasilania, temperatury, opóźnienia i FPS.
+2. Builder ciągły zgodnie z PROJECT_RULES.md, brak in-app internet updater, zachować działającą instalację. Obecny potwierdzony plik: Aktualizuj-i-zbuduj-wszystko.bat; EXE windows/receiver/dist/NikioCam/NikioCam.exe, APK release.
+3. Optymalizacja bez restartów, stabilny tryb statywu, USB recovery po zmianach stanu, dalszy audyt regresji; pamięć najlepszej konfiguracji na podstawie pomiarów bez samoczynnego zmieniania wybranego trybu.
+4. Android języki, kreator pierwszego uruchomienia, czytelna diagnostyka. Nie zmieniać natywnej matrycy bez fizycznego dowodu. Zasilanie/termika pozostają otwarte.
+## Prompt przenośny
+Kontynuuj wyłącznie NikioCam w nikiokontakt2-hue/NikioCam, main. Pobierz świeży HEAD, przeczytaj AGENTS.md, docs/ai-context/PROJECT_RULES.md, docs/ai-context/CONTINUATION.md, docs/NIKIOCAM_ROADMAP.md, docs/LOCAL_ACCEPTANCE_PL.md, docs/USB_STATYW_PL.md i docs/CAMERA_60FPS_SAMSUNG.md. Kontynuuj konkretny duży pakiet stabilności i bezobsługowego statywu, zgodnie z otwartymi priorytetami. Nie wymuszaj 60 FPS w ciemności, nie zmieniaj automatycznie wybranych FPS/rozdzielczości/ekspozycji, nie omijaj STOP/termiki/zgód. Lokalny builder, bez Actions. Wykonuj rzeczywiste testy, commituj, aktualizuj wersję i checkpoint. Na końcu każdej odpowiedzi daj aktualny prompt kontynuacji z HEAD i realnym zakresem testów.

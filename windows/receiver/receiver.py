@@ -36,7 +36,7 @@ from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, Latenc
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
 from auto_tune import AutoTune
-from control_policy import AutoRollback, queue_screen
+from control_policy import AutoRollback, queue_explicit, pending_for_device
 from session_health import SessionHealth, trend_text
 from tripod_policy import TripodSetup
 from standby_policy import StandbyPolicy, power_advice
@@ -60,7 +60,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.55"
+APP_VERSION = "0.6.56"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -637,7 +637,7 @@ class UnifiedReceiverWindow:
         self.auto_on_usb = saved_bool(self.settings, "auto_on_usb", False)
         self.auto_arm_until = 0.0
         self.auto_rollback = AutoRollback()
-        self.pending_screen = None
+        self.pending_manual = None
         self.auto_history = deque(maxlen=12)
         self.camera_original = {}
         self.camera_draft = {}
@@ -970,7 +970,7 @@ class UnifiedReceiverWindow:
                 self.pending_phone_stop = False
                 self.pending_phone_stop_serial = None
                 self.pending_camera_request = None
-                self.pending_screen = None
+                self.pending_manual = None
                 self.pending_field = None
                 self.tripod_setup.cancel()
                 self.tripod_black_pending = False
@@ -978,11 +978,14 @@ class UnifiedReceiverWindow:
                     self.send_phone_command("stop", pinned_serial=stop_serial)
                 else:
                     self.phone_status = "STOP: telefon nierozpoznany. Ponów polecenie."
-            elif self.pending_screen is not None and not self.closing and not self.stopping_worker:
-                screen, target = self.pending_screen
-                self.pending_screen = None
-                if self.active_usb and self.worker is not None and self.worker.usb_serial == target:
-                    self.send_phone_command(screen, pinned_serial=target)
+            elif self.pending_manual is not None:
+                queued = pending_for_device(self.pending_manual,
+                    self.worker.usb_serial if self.worker is not None else None,
+                    self.active_usb, self.stopping_worker, self.closing, self.pending_phone_stop)
+                self.pending_manual = None
+                if queued:
+                    manual, target = queued
+                    self.send_phone_command(manual, pinned_serial=target)
             elif self.pending_camera_request is not None and not self.closing and not self.stopping_worker:
                 pending, restart = self.pending_camera_request
                 self.pending_camera_request = None
@@ -2339,10 +2342,15 @@ class UnifiedReceiverWindow:
         if command == "stop":
             self.auto_arm_until = 0.0
             self.tripod_setup.cancel()
-            self.pending_screen = None
+            self.pending_manual = None
             self.tripod_black_pending = False
             self.pending_field = None
             self.auto_tune.stop("AUTO: ręczny STOP")
+            self.pending_camera_request = None
+            self._ui_dirty = True
+            self.window.invalid = True
+        if command == "start" and (self.stopping_worker or self.pending_phone_stop or self.phone_inflight == "stop"):
+            return
         if self.closing and not (command == "stop" and pinned_serial):
             return
         if self.phone_command_busy:
@@ -2351,9 +2359,15 @@ class UnifiedReceiverWindow:
                 self.pending_phone_stop_serial = self.phone_inflight_serial or (self.worker.usb_serial if self.active_usb and self.worker is not None else None)
                 self.phone_connect_after_start = False
                 self.phone_status = "STOP oczekuje na zakończenie polecenia…"
-            elif not self.pending_phone_stop and self.active_usb and self.worker is not None and (queued := queue_screen(command, self.phone_inflight, self.worker.usb_serial)):
-                self.pending_screen = queued
+            elif not self.pending_phone_stop and self.active_usb and self.worker is not None and (queued := queue_explicit(command, self.phone_inflight, self.worker.usb_serial, self.pending_manual)):
+                self.pending_manual = queued
+                if command == "start":
+                    self.pending_camera_request = None
+                    self.pending_field = None
+                    self.auto_arm_until = 0.0
                 self.phone_status = "Polecenie oczekuje na zakończenie odczytu…"
+                self._ui_dirty = True
+                self.window.invalid = True
             else:
                 self.phone_status = "Trwa polecenie USB. Spróbuj ponownie."
             return
@@ -2476,6 +2490,7 @@ class UnifiedReceiverWindow:
             "possible_bottlenecks": list(self._quality_codes()),
             "receiver_standby": self.standby.state,
             "monitor_failures": self.monitor_failures,
+            "pending_manual_command": self.pending_manual[0] if self.pending_manual else None,
             "power_advice": power_advice(self.session_health.summary(time.monotonic())) if self.active_usb and not self.standby.state else None,
             "session_health": {"summary": self.session_health.summary(time.monotonic()),
                                "samples": list(self.session_health.samples),
@@ -2579,7 +2594,7 @@ class UnifiedReceiverWindow:
         self.monitor_failures = 0
         self.auto_history.clear()
         self.auto_rollback.clear()
-        self.pending_screen = None
+        self.pending_manual = None
         self.camera_report_serial = None
         self.camera_auto_serial = None
         self.camera_poll_at = 0.0
@@ -2606,7 +2621,7 @@ class UnifiedReceiverWindow:
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.event(time.monotonic(), "receiver_stop")
         self.tripod_setup.cancel()
-        self.pending_screen = None
+        self.pending_manual = None
         self.tripod_black_pending = False
         self.pending_field = None
         self.pending_camera_request = None
