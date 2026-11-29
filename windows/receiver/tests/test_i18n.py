@@ -25,3 +25,11 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(translate("en","Matryca: 59.7 FPS • 16.7 ms • ISO 1250"),"Sensor: 59.7 FPS • 16.7 ms • ISO 1250")
         self.assertEqual(translate("de","Telefon przyjął STOP."),"Phone accepted STOP.")
         self.assertEqual(translate("en","nikio.pl"),"nikio.pl")
+
+    def test_modal_languages(self):
+        from i18n import AUTO_CONSENT, HELP
+        self.assertEqual(set(AUTO_CONSENT),set(LANGUAGES))
+        self.assertEqual(set(HELP),set(LANGUAGES))
+        for lang in LANGUAGES:
+            self.assertTrue(AUTO_CONSENT[lang])
+            self.assertIn("USB",HELP[lang])

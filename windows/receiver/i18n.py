@@ -161,6 +161,24 @@ AUTO: zapis niepotwierdzony|AUTO: save not confirmed|AUTO: Speichern unbestätig
 AUTO: przejęto sterowanie ręczne|AUTO: manual control|AUTO: manuelle Steuerung|AUTO: control manual|AUTO : contrôle manuel
 AUTO: ręczny STOP|AUTO: manual STOP|AUTO: manueller STOP|AUTO: STOP manual|AUTO : STOP manuel
 AUTO: rozłączono|AUTO: disconnected|AUTO: getrennt|AUTO: desconectado|AUTO : déconnecté
+Zezwól na debugowanie USB na ekranie telefonu.|Allow USB debugging on the phone.|USB-Debugging am Handy erlauben.|Permite la depuración USB en el móvil.|Autoriser le débogage USB sur le téléphone.
+Telefon jest offline. Odłącz i podłącz kabel USB.|Phone offline. Reconnect USB.|Handy offline. USB neu verbinden.|Móvil sin conexión. Reconecta USB.|Téléphone hors ligne. Reconnecter USB.
+Podłącz tylko jeden telefon USB.|Connect only one USB phone.|Nur ein USB-Handy anschließen.|Conecta solo un móvil USB.|Connecter un seul téléphone USB.
+Nie znaleziono telefonu. Sprawdź kabel i debugowanie USB.|Phone not found. Check cable and USB debugging.|Handy nicht gefunden. Kabel und USB-Debugging prüfen.|Móvil no encontrado. Revisa cable y depuración USB.|Téléphone introuvable. Vérifier câble et débogage USB.
+Port 18554 jest zajęty.|Port 18554 is in use.|Port 18554 ist belegt.|Puerto 18554 ocupado.|Port 18554 occupé.
+Błąd ADB. Sprawdź kabel i debugowanie USB.|ADB error. Check cable and USB debugging.|ADB-Fehler. Kabel und USB-Debugging prüfen.|Error ADB. Revisa cable y depuración USB.|Erreur ADB. Vérifier câble et débogage USB.
+Nie znaleziono sterownika kamery. Zobacz pomoc F9.|Camera driver not found. See F9 help.|Kameratreiber fehlt. Hilfe F9.|Controlador de cámara no encontrado. Ayuda F9.|Pilote caméra introuvable. Aide F9.
+Kamera zajęta. Wyłącz inny nadajnik kamery.|Camera busy. Stop the other camera output.|Kamera belegt. Andere Ausgabe stoppen.|Cámara ocupada. Detén la otra salida.|Caméra occupée. Arrêter l'autre sortie.
+Sterownik odrzucił rozdzielczość. Zmień profil.|Driver rejected resolution. Change profile.|Treiber lehnt Auflösung ab. Profil ändern.|Resolución rechazada. Cambia perfil.|Résolution refusée. Changer de profil.
+Brak składnika kamery. Zbuduj ponownie odbiornik.|Camera component missing. Rebuild receiver.|Kamerakomponente fehlt. Empfänger neu bauen.|Falta componente. Recompila receptor.|Composant caméra manquant. Reconstruire le récepteur.
+Błąd kamery wirtualnej. Ponawiam próbę.|Virtual camera error. Retrying.|Virtuelle Kamera: Fehler. Neuer Versuch.|Error cámara virtual. Reintentando.|Erreur caméra virtuelle. Nouvel essai.
+Dekoder GPU niedostępny. Próba przez CPU.|GPU decoder unavailable. Trying CPU.|GPU-Decoder fehlt. CPU-Versuch.|Decodificador GPU no disponible. Probando CPU.|Décodeur GPU indisponible. Essai CPU.
+Błąd dekodowania obrazu.|Video decoding error.|Videodekodierungsfehler.|Error de decodificación.|Erreur de décodage vidéo.
+Brak odpowiedzi telefonu. Ponawiam połączenie.|Phone not responding. Reconnecting.|Handy antwortet nicht. Neu verbinden.|Móvil no responde. Reconectando.|Téléphone sans réponse. Reconnexion.
+Telefon nie nadaje lub port jest zamknięty.|Phone not streaming or port closed.|Handy sendet nicht oder Port geschlossen.|Móvil no emite o puerto cerrado.|Téléphone inactif ou port fermé.
+Nieprawidłowe dane logowania RTSP.|Invalid RTSP credentials.|Ungültige RTSP-Zugangsdaten.|Credenciales RTSP incorrectas.|Identifiants RTSP invalides.
+Telefon niedostępny w sieci.|Phone unreachable on network.|Handy im Netz nicht erreichbar.|Móvil inaccesible en red.|Téléphone inaccessible sur le réseau.
+Przerwano połączenie RTSP. Ponawiam.|RTSP disconnected. Retrying.|RTSP getrennt. Neuer Versuch.|RTSP desconectado. Reintentando.|RTSP déconnecté. Nouvel essai.
 """
 # Less common runtime messages use English fallback until localized.
 _EN = """
@@ -270,3 +288,20 @@ def translate(language, message):
     if message in table:
         return table[message]
     return _PATTERNS[language].sub(lambda m: table[m.group(0)], message)
+
+
+AUTO_CONSENT = {
+    "en": "AUTO may save phone settings and restart the active stream up to twice. It never starts a stopped camera. Changes remain saved and can be edited manually. AUTO turns off after disconnect or manual control. Enable?",
+    "pl": "AUTO może zapisać ustawienia telefonu i do dwóch razy zrestartować aktywną transmisję. Nie uruchamia zatrzymanej kamery. Zmiany pozostają zapisane; można je zmienić ręcznie. AUTO wyłącza się po rozłączeniu lub przejęciu sterowania. Włączyć?",
+    "de": "AUTO kann Handy-Einstellungen speichern und den aktiven Stream bis zu zweimal neu starten. Eine gestoppte Kamera wird nie gestartet. Änderungen bleiben gespeichert und sind manuell änderbar. AUTO endet bei Trennung oder manueller Steuerung. Aktivieren?",
+    "es": "AUTO puede guardar ajustes del móvil y reiniciar la emisión activa hasta dos veces. Nunca inicia una cámara detenida. Los cambios se guardan y pueden editarse manualmente. AUTO se desactiva al desconectar o tomar el control manual. ¿Activar?",
+    "fr": "AUTO peut enregistrer les réglages du téléphone et relancer le flux actif deux fois au maximum. Il ne démarre jamais une caméra arrêtée. Les modifications restent enregistrées et modifiables manuellement. AUTO s’arrête à la déconnexion ou au contrôle manuel. Activer ?",
+}
+
+HELP = {
+    "en": "1. Start streaming on the phone.\n2. Select video output before connecting.\n3. Connect via USB or network.\n\nOBS camera requires OBS Virtual Camera. Do not run the OBS virtual camera output at the same time. Unity Capture requires its own driver. Native OBS bridge uses the NikioCam plugin.\nVirtual camera sends video only. F8 saves diagnostics without the RTSP address.",
+    "pl": "1. Uruchom transmisję w telefonie.\n2. Wybierz wyjście obrazu przed połączeniem.\n3. Połącz przez USB lub sieć.\n\nKamera OBS wymaga sterownika OBS Virtual Camera. Nie włączaj równocześnie kamery wirtualnej w OBS. Unity Capture wymaga osobnego sterownika. Mostek OBS korzysta z wtyczki NikioCam.\nKamera wirtualna przekazuje tylko obraz. F8 zapisuje raport bez adresu RTSP.",
+    "de": "1. Stream am Handy starten.\n2. Videoausgabe vor dem Verbinden wählen.\n3. Über USB oder Netzwerk verbinden.\n\nOBS-Kamera benötigt OBS Virtual Camera. OBS-Virtual-Camera-Ausgabe nicht gleichzeitig starten. Unity Capture benötigt einen eigenen Treiber. Die OBS-Brücke nutzt das NikioCam-Plugin.\nVirtuelle Kamera sendet nur Video. F8 speichert Diagnose ohne RTSP-Adresse.",
+    "es": "1. Inicia la emisión en el móvil.\n2. Elige la salida de vídeo antes de conectar.\n3. Conecta por USB o red.\n\nLa cámara OBS requiere OBS Virtual Camera. No actives a la vez la salida de cámara virtual de OBS. Unity Capture requiere su propio controlador. El puente OBS usa el plugin NikioCam.\nLa cámara virtual solo envía vídeo. F8 guarda el diagnóstico sin dirección RTSP.",
+    "fr": "1. Démarrer le flux sur le téléphone.\n2. Choisir la sortie vidéo avant la connexion.\n3. Connecter par USB ou réseau.\n\nLa caméra OBS nécessite OBS Virtual Camera. Ne pas activer simultanément la sortie caméra virtuelle OBS. Unity Capture nécessite son pilote. Le pont OBS utilise le plugin NikioCam.\nLa caméra virtuelle transmet seulement la vidéo. F8 enregistre le diagnostic sans adresse RTSP.",
+}

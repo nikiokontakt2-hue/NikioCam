@@ -36,7 +36,7 @@ from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, Latenc
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
 from auto_tune import AutoTune
-from i18n import LANGUAGES, DEFAULT, saved_language, translate
+from i18n import LANGUAGES, DEFAULT, saved_language, translate, AUTO_CONSENT, HELP
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -1422,7 +1422,8 @@ class UnifiedReceiverWindow:
     def _translated(self, name, value):
         if name == "url" or name.startswith("choose_lang_"):
             return value
-        return translate(self.language, value)
+        result = translate(self.language, value)
+        return result[:65] if name == "status" else result[:70] if name == "phone_status" else result
 
     def _fit_button(self, name, label):
         if not name.endswith("_label"):
@@ -1479,7 +1480,7 @@ class UnifiedReceiverWindow:
         self._add_rect("brand", x, top - 43, 4, 28, p["accent"])
         self._add_label("title", "NikioCam", x + 12, top - 28, 20, emphasis=True)
         self._add_label("version", "v" + APP_VERSION, x + 132, top - 28, 8, color=p["muted"])
-        self._add_button("language", x + 188, top - 45, 100, 32, "Language", accent=True)
+        self._add_button("language", x + 188, top - 45, 100, 32, "Language · " + self.language.upper(), accent=True)
         self._add_button("theme", x + 294, top - 45, 45, 32, "Motyw")
         self._add_button("hide", x + 345, top - 45, 43, 32, "Ukryj")
         self._add_label("subtitle", "Telefon jako kamera komputerowa • nikio.pl" + (" • USB" if self.active_usb else ""), x, top - 63, 10, color=p["muted"])
@@ -1604,7 +1605,7 @@ class UnifiedReceiverWindow:
 
     def _build_compact_cache(self) -> None:
         self._add_button("show", 12, self.window.height - 46, 114, 34, "Pokaż panel")
-        self._add_button("language", 132, self.window.height - 46, 100, 34, "Language")
+        self._add_button("language", 132, self.window.height - 46, 100, 34, "Language · " + self.language.upper())
 
     def _set_label(self, name, value):
         label = self.ui_labels.get(name)
@@ -1633,8 +1634,8 @@ class UnifiedReceiverWindow:
         if "state" in self.ui_labels and self.ui_labels["state"].color != self.palette[tone]:
             self.ui_labels["state"].color = self.palette[tone]
             changed = True
-        put("status", translate(self.language, self.status_text)[:65] if self.language != "pl" else self.status_text[:65])
-        put("phone_status", translate(self.language, self.phone_status)[:70] if self.language != "pl" else self.phone_status[:70])
+        put("status", self.status_text)
+        put("phone_status", self.phone_status)
         battery_line, battery_hint = battery_labels(self.camera_report if time.monotonic() - self.camera_read_at < 25 else None)
         put("battery_line", battery_line)
         put("battery_hint", battery_hint)
@@ -1941,9 +1942,7 @@ class UnifiedReceiverWindow:
     def _confirm_auto_tune(self):
         import ctypes
         return ctypes.windll.user32.MessageBoxW(None,
-            "AUTO może zapisać ustawienia telefonu i do dwóch razy zrestartować aktywną transmisję. "
-            "Nie uruchamia zatrzymanej kamery. Zmiany pozostają zapisane; można je zmienić ręcznie. "
-            "AUTO wyłącza się po rozłączeniu lub przejęciu sterowania. Włączyć?", APP_TITLE, 0x24) == 6
+            AUTO_CONSENT[self.language], APP_TITLE, 0x24) == 6
 
     def remote_camera(self, command, restart=False, automatic_patch=None):
         if self.closing:
@@ -2103,7 +2102,7 @@ class UnifiedReceiverWindow:
         if sys.platform == "win32":
             import ctypes
             ctypes.windll.user32.MessageBoxW(None,
-                "1. Uruchom transmisję w telefonie.\n2. Wybierz wyjście obrazu przed połączeniem.\n3. Połącz przez USB lub sieć.\n\nKamera OBS wymaga zainstalowanego sterownika OBS Virtual Camera. Nie włączaj równocześnie kamery wirtualnej w OBS. Unity Capture wymaga osobnego sterownika. Mostek OBS korzysta z wtyczki NikioCam.\n\nKamera wirtualna przekazuje tylko obraz. F8 zapisuje raport bez adresu RTSP.\n\nStrona: nikio.pl • TikTok: @nikio1337 • YouTube: @nikiogaming", APP_TITLE, 0x40)
+                HELP[self.language] + "\n\nLanguage: F6\nnikio.pl • TikTok: @nikio1337 • YouTube: @nikiogaming", APP_TITLE, 0x40)
 
     def open_diagnostics_folder(self):
         try:
@@ -2331,6 +2330,15 @@ def _self_test() -> int:
                 receiver.window.set_size(MIN_WIDTH, MIN_HEIGHT)
                 for lang in LANGUAGES:
                     receiver._choose_language(lang)
+                    for theme in ("dark", "light"):
+                        receiver.theme_name = theme
+                        for tab in TABS:
+                            receiver.active_tab = tab
+                            receiver._ui_dirty = True
+                            receiver.on_draw()
+                            for name, (x,y,w,h) in receiver.hitboxes.items():
+                                if min(x,y,w,h) < 0 or x+w > receiver.window.width or y+h > receiver.window.height:
+                                    raise RuntimeError("Button outside window: " + lang + "/" + name)
                     receiver.on_draw()
                     if "language" not in receiver.hitboxes:
                         raise RuntimeError("Missing Language button")
