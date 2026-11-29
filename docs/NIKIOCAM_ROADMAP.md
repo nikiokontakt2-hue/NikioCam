@@ -262,3 +262,6 @@ USB panel explicit APK update uses exact receiver version and SHA-256 from one o
 
 ### v0.6.53 refinement
 The new four named profiles only stage resolution, FPS and bitrate; preserve focus, WB, codec, exposure, preview and other settings. Diagnostics distinguish stale receiver frames from missing phone data and translate advisory codes in all 13 languages (full raw codes retained in F8). The UI displays first two findings plus count of additional findings.
+
+### v0.6.53 verification
+Executed 12/12 Python unittest cases in isolated Linux: five local APK tests and seven quality policy tests. Exact Git hashes matched local_apk.py fce2d12a74ef82d8b1dd28f0c62fe786f4bfcd9f, quality_policy.py 26c4d41c84cf3465e9cba1691574fc33a763de41, test_local_apk.py f8373b65fcedc23748a78c028e180c3f85d8804a and test_quality_policy.py 577af1187c610a3361606693fc57ec47f19ea565. compileall passed for isolated files. APK tests used mock process execution and a fixture of the actual USB read-parser branch, not the full usb_transport module. No device installation, full Python suite, Windows GUI, Android build or OBS test executed. No Actions.
