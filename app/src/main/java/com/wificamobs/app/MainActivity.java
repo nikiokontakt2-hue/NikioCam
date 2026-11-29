@@ -114,12 +114,26 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private static final String USB_READ = "com.wificamobs.app.USB_READ";
     private static final String USB_CONFIG = "com.wificamobs.app.USB_CONFIG";
     private org.json.JSONObject lastSessionDiagnostic;
+    private boolean remoteConfigApplying;
+    private static final String USB_BLACK_ON = "com.wificamobs.app.USB_BLACK_ON";
+    private static final String USB_BLACK_OFF = "com.wificamobs.app.USB_BLACK_OFF";
     private final BroadcastReceiver usbControlReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (activityDestroyed || usbControlSwitch == null || !usbControlSwitch.isChecked()) {
                 setResultCode(12); return;
             }
             String action = intent.getAction();
+            if (USB_BLACK_ON.equals(action) || USB_BLACK_OFF.equals(action)) {
+                if (!activityResumed || foregroundPending || highSpeedProbeRunning) { setResultCode(14); return; }
+                if (USB_BLACK_ON.equals(action)) {
+                    android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+                    android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                    if (lock == null || lock.isKeyguardLocked() || power == null || !power.isInteractive()) { setResultCode(13); return; }
+                    enterBlackScreen();
+                    setResultCode(blackScreenActive ? 27 : 14);
+                } else { exitBlackScreen(true); setResultCode(28); }
+                return;
+            }
             if (USB_READ.equals(action) || USB_CONFIG.equals(action)) {
                 try {
                     if (USB_CONFIG.equals(action)) {
@@ -423,6 +437,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         usbFilter.addAction(USB_STATUS);
         usbFilter.addAction(USB_READ);
         usbFilter.addAction(USB_CONFIG);
+        usbFilter.addAction(USB_BLACK_ON);
+        usbFilter.addAction(USB_BLACK_OFF);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(usbControlReceiver, usbFilter, android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
         } else {
@@ -677,12 +693,31 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         c.put("no_preview", noPreviewSwitch.isChecked());
         c.put("mic", micSwitch.isChecked());
         c.put("dim_screen", dimScreenSwitch.isChecked());
+        c.put("camera_id", desiredCameraId == null ? (selectedCameraId == null ? "" : selectedCameraId) : desiredCameraId);
+        c.put("audio_input", audioToken(desiredAudioKey));
+        c.put("background", backgroundModeSwitch.isChecked());
         return c;
+    }
+
+    private static String audioToken(String key) {
+        return "auto".equals(key) ? "auto" : java.util.UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
 
     private org.json.JSONObject remoteSnapshot() throws org.json.JSONException {
         org.json.JSONObject out = new org.json.JSONObject();
+        out.put("protocol", 2);
         out.put("config", remoteValues());
+        org.json.JSONArray lenses = new org.json.JSONArray();
+        for (CameraOption option : cameraOptions) {
+            if (option == null || lenses.length() >= 32) continue;
+            lenses.put(new org.json.JSONObject().put("value", option.id).put("label", option.facingName + " / ID " + option.id));
+        }
+        org.json.JSONArray inputs = new org.json.JSONArray();
+        for (AudioInputOption option : audioInputOptions) {
+            if (option.isUnavailable() || inputs.length() >= 32) continue;
+            inputs.put(new org.json.JSONObject().put("value", audioToken(option.key)).put("label", option.isAutomatic() ? "Auto" : "Wejście " + inputs.length() + " (typ " + option.device.getType() + ")"));
+        }
+        out.put("choices", new org.json.JSONObject().put("camera_id", lenses).put("audio_input", inputs));
         out.put("diagnostics", diagnosticSnapshot());
         if (lastSessionDiagnostic != null) out.put("last_session", lastSessionDiagnostic);
         return out;
@@ -709,6 +744,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             Object value = patch.get(key);
             if (current.get(key) instanceof Boolean) {
                 if (!(value instanceof Boolean)) return 23;
+            } else if ("camera_id".equals(key) || "audio_input".equals(key)) {
+                if (!(value instanceof String) || ((String)value).length() > 128) return 23;
             } else if ("resolution".equals(key)) {
                 if (!(value instanceof String) || !((String)value).matches("[1-9][0-9]{0,4}x[1-9][0-9]{0,4}")) return 23;
             } else {
@@ -731,13 +768,37 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         String[] size = wanted.split("x");
         ResolutionOption resolution = new ResolutionOption(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
         int fps = patch.optInt("fps", desiredFps);
-        if (!desiredCameraAvailable || !cameraSupportsResolution(selectedCameraId, resolution)
-                || (fps == 60 && !cameraSupportsHighSpeed(selectedCameraId, resolution))) return 25;
+        String lens = patch.optString("camera_id", current.getString("camera_id"));
+        CameraOption target = findCameraOption(lens);
+        if (target == null || (!patch.has("camera_id") && !desiredCameraAvailable) || !cameraSupportsResolution(lens, resolution)
+                || (fps == 60 && !cameraSupportsHighSpeed(lens, resolution))) return 25;
+        AudioInputOption audio = null;
+        String audioWanted = patch.optString("audio_input", current.getString("audio_input"));
+        for (AudioInputOption option : audioInputOptions) {
+            if (!option.isUnavailable() && audioToken(option.key).equals(audioWanted)) { audio = option; break; }
+        }
+        if (patch.has("audio_input") && audio == null) return 25;
+        if (patch.optBoolean("mic", micSwitch.isChecked()) && (!hasAudioPermission() || audio == null)) return 29;
+        if (patch.optBoolean("background", backgroundModeSwitch.isChecked()) && !StreamForegroundService.notificationsAvailable(this)) return 15;
+        if (isStreamingNow() && thermalProtectionSwitch.isChecked() && readThermalLevel() >= 4) return 14;
         boolean wasRunning = isStreamingNow();
         boolean restart = payload.optBoolean("restart", false);
         if (patch.length() == 0 && !wasRunning) return 22;
         if (wasRunning && !restart) return 22;
+        remoteConfigApplying = true;
+        try {
         if (wasRunning) stopStreaming();
+        if (patch.has("camera_id") && !lens.equals(selectedCameraId)) {
+            handleCameraSelection(target);
+            if (!lens.equals(selectedCameraId)) return 25;
+            revertCameraSpinner(lens);
+        }
+        if (patch.has("audio_input") && audio != null) {
+            desiredAudioKey = audio.key;
+            streamPrefs.edit().putString("audio_input_key", desiredAudioKey).apply();
+            refreshAudioInputs();
+        }
+        if (patch.has("background")) { backgroundModeSwitch.setChecked(patch.getBoolean("background")); persistSwitch("background", patch.getBoolean("background")); }
         if (patch.has("resolution")) persistResolution(wanted);
         if (patch.has("fps")) persistFps(fps);
         refreshResolutionOptions();
@@ -767,12 +828,18 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             return isStreamingNow() || foregroundPending ? 21 : 26;
         }
         return 20;
+        } finally {
+            remoteConfigApplying = false;
+            if (!isStreamingNow() && !foregroundPending) startPreviewSafely();
+        }
     }
 
     private org.json.JSONObject diagnosticSnapshot() throws org.json.JSONException {
         long now = android.os.SystemClock.elapsedRealtime();
         org.json.JSONObject report = new org.json.JSONObject();
             report.put("version", BuildConfig.VERSION_NAME);
+            report.put("captured_at_ms", System.currentTimeMillis());
+            report.put("config", remoteValues());
             report.put("streaming", isStreamingNow());
             report.put("uptime_s", isStreamingNow() && streamStartedAt > 0 ? (now - streamStartedAt) / 1000 : 0);
             report.put("resolution", activeResolution == null ? "" : activeResolution.toString());
@@ -2059,7 +2126,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startPreviewSafely() {
-        if (!desiredCameraAvailable || blackScreenActive || activityDestroyed || thermalStopped || highSpeedProbeRunning || foregroundPending || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
+        if (remoteConfigApplying || !desiredCameraAvailable || blackScreenActive || activityDestroyed || thermalStopped || highSpeedProbeRunning || foregroundPending || !activityResumed || rtspCamera == null || !hasCameraPermission() || isStreamingNow() || rtspCamera.isOnPreview()) return;
         try {
             if (selectedCameraId != null) rtspCamera.startPreview(selectedCameraId);
             else rtspCamera.startPreview();

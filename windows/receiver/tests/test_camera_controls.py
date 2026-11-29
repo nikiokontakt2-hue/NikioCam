@@ -2,7 +2,7 @@ import base64
 import json
 import unittest
 from unittest.mock import Mock
-from camera_controls import FIELDS, SAFE, cycle, label, changes
+from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry
 from usb_transport import camera_request, PHONE_PACKAGE
 
 
@@ -26,7 +26,7 @@ class CameraControlTests(unittest.TestCase):
         self.assertEqual(cycle("manual", False), True)
         self.assertEqual(label("iso_index", 4), "1600")
         self.assertEqual(label("exposure_index", 4), "15 ms")
-        self.assertEqual(len(FIELDS), 18)
+        self.assertEqual(len(FIELDS), 21)
 
     def test_read(self):
         data = {"config": {"fps": 60}, "diagnostics": {"sensor": "matryca"}}
@@ -57,3 +57,15 @@ class CameraControlTests(unittest.TestCase):
         code, message, _ = camera_request("apply", Mock(return_value="Broadcast completed: result=24"), patch={"fps":30}, expected={"fps":60})
         self.assertEqual(code,24)
         self.assertIn("Odczytaj ponownie",message)
+
+    def test_capability_choices(self):
+        choices = {"camera_id":[{"value":"0","label":"Tylny"},{"value":"1","label":"Przedni"}]}
+        self.assertEqual(cycle("camera_id","0",choices),"1")
+        self.assertEqual(cycle("camera_id","1",choices),"0")
+        self.assertEqual(cycle("audio_input","auto",{}),"auto")
+        self.assertEqual(label("camera_id","1",choices),"Przedni")
+        self.assertEqual(label("camera_id","3",choices),"Niedostępne")
+
+    def test_live_telemetry(self):
+        self.assertIn("30 FPS", camera_telemetry({"diagnostics":{"streaming":True,"encoder_fps":30,"active_mbps":20,"thermal_level":2}}))
+        self.assertIn("zatrzymana", camera_telemetry({"diagnostics":{"streaming":False}}))

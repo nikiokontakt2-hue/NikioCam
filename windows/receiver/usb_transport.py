@@ -39,7 +39,7 @@ def find_adb() -> str:
 def _run(adb: str, *args: str) -> str:
     try:
         result = subprocess.run([adb, *args], capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", timeout=5,
+                                encoding="utf-8", errors="replace", timeout=15 if any(a.endswith(".USB_CONFIG") for a in args) else 5,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
         raise UsbSetupError("ADB nie odpowiada. Podłącz telefon ponownie.") from None
@@ -72,7 +72,7 @@ def prepare_usb(run=None, *, expected_serial=None) -> str:
 
 PHONE_PACKAGE = "com.wificamobs.app"
 PHONE_ACTIVITY = PHONE_PACKAGE + "/.MainActivity"
-REMOTE_ACTIONS = {"start": PHONE_PACKAGE + ".USB_START", "stop": PHONE_PACKAGE + ".USB_STOP", "status": PHONE_PACKAGE + ".USB_STATUS"}
+REMOTE_ACTIONS = {"start": PHONE_PACKAGE + ".USB_START", "stop": PHONE_PACKAGE + ".USB_STOP", "status": PHONE_PACKAGE + ".USB_STATUS", "black_on": PHONE_PACKAGE + ".USB_BLACK_ON", "black_off": PHONE_PACKAGE + ".USB_BLACK_OFF"}
 REMOTE_RESULTS = {
     10: "Telefon przyjął START. Oczekuj na obraz.",
     11: "Telefon przyjął STOP.",
@@ -83,11 +83,14 @@ REMOTE_RESULTS = {
     16: "Telefon koduje obraz (świeży pomiar FPS).",
     17: "Telefon uruchamia kamerę lub brak aktualnego FPS.",
     18: "Kamera telefonu zatrzymana.",
+    27: "Czarny ekran AMOLED włączony.",
+    28: "Ekran telefonu przywrócony.",
+    29: "Brak zgody mikrofonu lub wybrane wejście niedostępne.",
 }
 
 
 def phone_command(command, run=None, *, expected_serial=None):
-    if command not in ("open", "start", "stop", "status"):
+    if command != "open" and command not in REMOTE_ACTIONS:
         raise ValueError("Nieznane polecenie telefonu")
     if run is None:
         adb = find_adb()

@@ -17,3 +17,6 @@ Przycisk USB nie nadpisuje już zapisanego adresu sieciowego. Zakładka USB zawi
 
 ## v0.6.38
 W trakcie jednej sesji odbiornik pamięta tożsamość telefonu, aby ponowne podłączenie innego urządzenia nie zmieniało źródła. Polecenia ADB są przypisane do rozpoznanego urządzenia sesji. STOP telefonu z PC kończy ponawianie USB; zwykłe Rozłącz w odbiorniku nie zatrzymuje telefonu. Odczyt stanu telefonu pozostaje na żądanie, bez automatycznego uruchamiania kamery.
+
+## v0.6.40
+Zakładka Kamera: Transmisja, Ekspozycja, Obraz, Sprzęt. Odczytaj ustawienia, klikaj pola, zapisz lub zapisz + restart. Sprzęt: wybór aparatu, wejścia audio, trybu tła oraz jawne przyciski czarnego ekranu i powrotu. Ochrona termiczna nadal ustawiana na telefonie. Odśwież odbiornik czyści połączenie RTSP i dekoder bez restartowania telefonu. F8 próbuje pobrać aktualny raport telefonu, oznacza czy odczyt jest świeży. Zgoda ADB i uprawnienia Androida nadal wymagają jednorazowej obsługi telefonu.

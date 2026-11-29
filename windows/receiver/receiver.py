@@ -33,7 +33,7 @@ except ImportError:
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request
-from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -50,7 +50,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.39"
+APP_VERSION = "0.6.40"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -276,6 +276,7 @@ class ReceiverWorker(threading.Thread):
         self.audio_router = audio_router
         self.video_bridge = video_bridge
         self.stop_event = threading.Event()
+        self.refresh_event = threading.Event()
         self.container = None
         self.stats = RuntimeStats()
         self.try_gpu = config.hardware_decode
@@ -316,7 +317,12 @@ class ReceiverWorker(threading.Thread):
                     self.failure_stage = "transport"
                 if self.stop_event.is_set():
                     break
+                self.refresh_event.clear()
                 self._receive_once()
+                if self.refresh_event.is_set() and not self.stop_event.is_set():
+                    self.stats.reconnects += 1
+                    self.emit("status", "Ręczne odświeżenie dekodera…")
+                    continue
                 if not self.stop_event.is_set():
                     raise RuntimeError("Strumień zakończony")
             except VideoStallReconnect:
@@ -433,7 +439,7 @@ class ReceiverWorker(threading.Thread):
         streams = [video_stream] + ([audio_stream] if audio_stream is not None else [])
 
         for packet in self.container.demux(streams):
-            if self.stop_event.is_set():
+            if self.stop_event.is_set() or self.refresh_event.is_set():
                 break
             if packet.stream.type == "video":
                 self.video_bridge.note_video_packet()
@@ -445,7 +451,7 @@ class ReceiverWorker(threading.Thread):
                 if frames and self.try_gpu:
                     self.stats.decoder_backend = active_decoder(video_stream.codec_context, True)
                 for frame in frames:
-                    if self.stop_event.is_set():
+                    if self.stop_event.is_set() or self.refresh_event.is_set():
                         break
                     self.slot.publish(frame)
                     self.video_bridge.submit_frame(frame)
@@ -464,7 +470,7 @@ class ReceiverWorker(threading.Thread):
             elif packet.stream.type == "audio" and self.audio_router.enabled:
                 try:
                     for frame in packet.decode():
-                        if self.stop_event.is_set():
+                        if self.stop_event.is_set() or self.refresh_event.is_set():
                             break
                         self.audio_router.submit(frame)
                 except Exception as exc:
@@ -551,6 +557,10 @@ class UnifiedReceiverWindow:
         self.camera_report = None
         self.camera_page = 0
         self.camera_serial = None
+        self.camera_choices = {}
+        self.camera_read_at = 0.0
+        self.camera_poll_at = 0.0
+        self.camera_report_utc = None
         self.phone_command_busy = False
         self.phone_connect_after_start = False
         self.startup_available = not self_test and windows_startup.supported()
@@ -724,24 +734,37 @@ class UnifiedReceiverWindow:
         try:
             command, self.phone_status = self.phone_commands.get_nowait()
             if command == "camera_result":
-                message, snapshot, serial, refresh_draft = self.phone_status
-                self.phone_status = message
+                message, snapshot, serial, request, refresh_draft = self.phone_status
+                if request != "monitor" or snapshot is None:
+                    self.phone_status = message
                 if snapshot is not None:
                     self.camera_report = snapshot
+                    self.camera_read_at = time.monotonic()
+                    from datetime import datetime, timezone
+                    self.camera_report_utc = datetime.now(timezone.utc).isoformat()
                     if refresh_draft:
+                        self.camera_choices = snapshot.get("choices", {})
                         self.camera_original = dict(snapshot["config"])
                         self.camera_draft = dict(self.camera_original)
                         self.camera_serial = serial
             self.phone_command_busy = False
+            if command == "camera_result" and request == "combined":
+                self.export_diagnostics(fresh_phone=snapshot is not None)
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
             self.phone_connect_after_start = False
             if command == "stop" and self.phone_status == REMOTE_RESULTS[11] and self.active_usb:
                 self.stop_receiver()
             elif should_connect and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
                 self.connect_usb()
-            self._ui_dirty = True
+            if command != "camera_result" or request != "monitor":
+                self._ui_dirty = True
         except queue.Empty:
             pass
+        if (not self.closing and not self.stopping_worker and not self.phone_command_busy and self.active_usb
+                and self.active_tab == "camera" and self.controls_visible and not self.window_hidden
+                and self.worker is not None and self.worker.usb_serial and time.monotonic() >= self.camera_poll_at):
+            self.camera_poll_at = time.monotonic() + 4.0
+            self.remote_camera("monitor")
         interval = update_interval(active=bool(self.worker and self.worker.is_alive()),
                                    preview=self.preview_enabled, hidden=self.window_hidden,
                                    eco=self.eco_preview, closing=self.closing or self.stopping_worker)
@@ -1331,16 +1354,21 @@ class UnifiedReceiverWindow:
             self._add_button("cam_read", x, top - 210, 190, 32, "Odczytaj z telefonu", accent=True)
             self._add_button("cam_safe", x + 198, top - 210, 190, 32, "Profil 1080p60 / 20")
             for i, (title, _) in enumerate(PAGES):
-                self._add_button("cam_page_" + str(i), x + i*132, top - 250, 124, 30, title, active=self.camera_page == i)
+                self._add_button("cam_page_" + str(i), x + i*98, top - 250, 94, 30, title, active=self.camera_page == i)
             for i, field in enumerate(PAGES[self.camera_page][1]):
                 title = FIELDS[field][0]
-                value = camera_label(field, self.camera_draft[field]) if field in self.camera_draft else "—"
+                value = camera_label(field, self.camera_draft[field], self.camera_choices) if field in self.camera_draft else "—"
                 self._add_button("cam_field_" + field, x + (i%2)*198, top - 295 - (i//2)*42, 190, 34, title + ": " + value)
+            if self.camera_page == 3:
+                self._add_button("phone_black_on", x, top - 379, 190, 34, "Czarny AMOLED")
+                self._add_button("phone_black_off", x + 198, top - 379, 190, 34, "Pokaż ekran")
             self._add_button("cam_apply", x, top - 426, 190, 34, "Zapisz")
             self._add_button("cam_restart", x + 198, top - 426, 190, 34, "Zapisz + restart", accent=True)
             self._add_label("phone_status", "", x, top - 449, 9, color=p["muted"])
             self._add_label("cam_dirty", "", x, top - 469, 9, color=p["muted"])
-            self._add_button("cam_report", x, top - 509, w, 30, "Odczytaj i zapisz raport telefonu")
+            self._add_button("cam_report", x, top - 509, 190, 30, "Raport telefonu")
+            self._add_button("cam_flush", x + 198, top - 509, 190, 30, "Odśwież odbiornik")
+            self._add_label("cam_live", "", x, top - 528, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1403,7 +1431,9 @@ class UnifiedReceiverWindow:
             changed = True
         put("status", self.status_text[:56])
         put("phone_status", self.phone_status[:62])
-        put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])} • kliknij pole, aby zmienić")
+        if self.active_tab == "camera":
+            put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])} • kliknij pole, aby zmienić")
+            put("cam_live", camera_telemetry(self.camera_report) if time.monotonic() - self.camera_read_at < 12 else "Telemetria: odczytaj telefon")
         shown = display_address(self.url_text, self.editing_url)
         caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
         put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
@@ -1459,8 +1489,17 @@ class UnifiedReceiverWindow:
             elif name.startswith("cam_field_"):
                 field = name[10:]
                 if not self.phone_command_busy and field in self.camera_draft:
-                    self.camera_draft[field] = cycle(field, self.camera_draft[field])
+                    self.camera_draft[field] = cycle(field, self.camera_draft[field], self.camera_choices)
                     self._ui_dirty = True
+            elif name == "cam_flush":
+                if self.worker and self.worker.is_alive() and not self.stopping_worker:
+                    self.worker.refresh_event.set()
+                    self._clear_preview()
+                    self.phone_status = "Odświeżanie połączenia bez restartu telefonu…"
+                else:
+                    self.phone_status = "Najpierw połącz odbiornik."
+            elif name in ("phone_black_on", "phone_black_off"):
+                self.send_phone_command(name[6:])
             elif name in ("cam_apply", "cam_restart"):
                 self.remote_camera("apply", restart=name == "cam_restart")
             elif name == "windows_startup":
@@ -1472,7 +1511,7 @@ class UnifiedReceiverWindow:
             elif name in ("phone_open", "phone_start", "phone_stop", "phone_status"):
                 self.send_phone_command(name[6:])
             elif name == "export":
-                self.export_diagnostics()
+                self.request_combined_diagnostics()
             elif name == "folder":
                 self.open_diagnostics_folder()
             elif name == "help":
@@ -1574,7 +1613,7 @@ class UnifiedReceiverWindow:
                 self.apply_preview_preset(not self.eco_preview)
                 return
             if key is not None and symbol == key.F8:
-                self.export_diagnostics()
+                self.request_combined_diagnostics()
                 return
             if key is not None and symbol == key.F9:
                 self.show_camera_help()
@@ -1629,8 +1668,10 @@ class UnifiedReceiverWindow:
             self.phone_status = "Brak zmian. Najpierw odczytaj telefon."
             return
         self.phone_command_busy = True
-        self.phone_status = "Komunikacja z telefonem…"
-        self._ui_dirty = True
+        self.camera_poll_at = time.monotonic() + 4.0
+        if command != "monitor":
+            self.phone_status = "Komunikacja z telefonem…"
+            self._ui_dirty = True
         serial = self.worker.usb_serial if self.active_usb and self.worker is not None else None
         previous = self.camera_serial
         def work():
@@ -1661,7 +1702,7 @@ class UnifiedReceiverWindow:
                         message = "Raport telefonu zapisany w folderze diagnostyki."
             except Exception as exc:
                 message = str(exc) if isinstance(exc, UsbSetupError) else "Błąd odczytu lub zapisu. Odczytaj stan telefonu."
-            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command != "report")))
+            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply"))))
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
     def send_phone_command(self, command):
@@ -1739,7 +1780,13 @@ class UnifiedReceiverWindow:
             self.status_text = "Nie można otworzyć folderu diagnostyki."
         self.window.invalid = True
 
-    def export_diagnostics(self) -> None:
+    def request_combined_diagnostics(self):
+        if self.active_usb and not self.phone_command_busy and not self.stopping_worker:
+            self.remote_camera("combined")
+        else:
+            self.export_diagnostics(fresh_phone=False)
+
+    def export_diagnostics(self, fresh_phone=False) -> None:
         # Explicit export only. Exclude URLs, credentials, addresses and error text.
         from datetime import datetime, timezone
         stats = dict(vars(self.last_stats))
@@ -1755,6 +1802,8 @@ class UnifiedReceiverWindow:
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "phone_last_read": self.camera_report,
+            "phone_read_utc": self.camera_report_utc,
+            "phone_fresh_for_export": bool(fresh_phone),
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,

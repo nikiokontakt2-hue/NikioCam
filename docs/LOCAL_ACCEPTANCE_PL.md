@@ -65,3 +65,6 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Odczytaj telefon w nowej zakładce Kamera, zmień tylko bitrate i wybierz Zapisz + restart. Odbiornik powinien odzyskać obraz przez USB, pozostałe wartości nie powinny się zmienić.
 - Sprawdź trzy strony, profil 1080p60/20, restart bez zmiany ustawień, raport telefonu podczas transmisji i po STOP. Raport nie powinien usuwać niezapisanych zmian.
 - Sprawdź odrzucenie zapisu przy braku zgody, blokadzie ekranu, nieaktualnej konfiguracji lub nieobsługiwanym FPS. Zwykły Zapisz nie zatrzymuje aktywnej kamery. Testy wykonywać z telefonem na statywie, z zachowanymi wskaźnikami prywatności.
+
+## v0.6.40 — rozszerzone sterowanie
+- Wybierz aparat i wejście audio z listy, sprawdź odrzucenie niedostępnej kombinacji. Przełącz czarny ekran z PC i przywróć go; fizyczny STOP nadal dostępny. Odczytaj F8 w jasnym i ciemnym kadrze. Sprawdź odświeżenie RTSP bez restartu telefonu i bez zmiany serialu. Monitor na zakładce Kamera nie może nadpisywać szkicu ustawień ani stale działać po opuszczeniu zakładki. Nie zmieniono trybu matrycy; 60 FPS w ciemności nadal wymaga pomiaru.

@@ -3,6 +3,7 @@ PAGES = (
     ("Transmisja", ("resolution", "fps", "bitrate", "hevc", "auto_bitrate", "mic")),
     ("Ekspozycja", ("fixed60", "manual", "iso_index", "exposure_index", "ev", "adaptive_ev")),
     ("Obraz", ("wb_index", "zoom_index", "focus_index", "eis", "no_preview", "dim_screen")),
+    ("Sprzęt", ("camera_id", "audio_input", "background")),
 )
 FIELDS = {
     "resolution": ("Rozdzielczość", ("1920x1080", "1280x720", "640x480")),
@@ -23,6 +24,9 @@ FIELDS = {
     "eis": ("EIS", (False, True)),
     "no_preview": ("Bez podglądu", (False, True)),
     "dim_screen": ("Przyciemnienie", (False, True)),
+    "camera_id": ("Aparat", ()),
+    "audio_input": ("Wejście audio", ()),
+    "background": ("Tryb tła", (False, True)),
 }
 LABELS = {
     "iso_index": ("100","200","400","800","1600","3200"),
@@ -35,12 +39,21 @@ SAFE = {"resolution":"1920x1080","fps":60,"bitrate":20,"hevc":False,"auto_bitrat
         "fixed60":False,"manual":False,"adaptive_ev":False,"ev":0,"wb_index":0,"zoom_index":0,"focus_index":0,"eis":False}
 
 
-def cycle(key, value):
+def cycle(key, value, capabilities=None):
     choices = FIELDS[key][1]
+    if key in ("camera_id", "audio_input"):
+        choices = tuple(item["value"] for item in (capabilities or {}).get(key, ()) if isinstance(item, dict) and isinstance(item.get("value"), str))
+    if not choices:
+        return value
     return choices[(choices.index(value)+1)%len(choices)] if value in choices else choices[0]
 
 
-def label(key, value):
+def label(key, value, capabilities=None):
+    if key in ("camera_id", "audio_input"):
+        for item in (capabilities or {}).get(key, ()):
+            if isinstance(item, dict) and item.get("value") == value:
+                return str(item.get("label", value))[:28]
+        return "Niedostępne"
     if key in LABELS and type(value) is int and 0 <= value < len(LABELS[key]):
         return LABELS[key][value]
     return ("WŁ." if value else "WYŁ.") if type(value) is bool else str(value)
@@ -49,3 +62,14 @@ def label(key, value):
 def changes(original, draft):
     patch = {k: v for k,v in draft.items() if k in FIELDS and k in original and v != original[k]}
     return patch, {k: original[k] for k in patch}
+
+
+def camera_telemetry(snapshot):
+    d = (snapshot or {}).get("diagnostics", {})
+    if not isinstance(d, dict):
+        return "Brak telemetrii"
+    if not d.get("streaming"):
+        return "Telefon: kamera zatrzymana"
+    fps = d.get("encoder_fps")
+    fps_label = f"{fps:g}" if type(fps) in (int, float) else "—"
+    return f"Telefon: {fps_label} FPS • {d.get('active_mbps', '—')} Mb/s • term. {d.get('thermal_level', '—')}"
