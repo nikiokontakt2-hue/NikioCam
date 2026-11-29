@@ -118,3 +118,6 @@ Build both locally to produce matching manifest. Disconnect receiver, STOP camer
 Test dim light: AUTO must not change exposure, fixed60, FPS or resolution. Improve lighting manually. Test initial tripod AMOLED command, definite not-ready retry, manual wake after successful command, STOP cancellation and thermal stop. Reconnect receiver without automatic camera START. Verify F8 and AUTO status. APK 0.6.49–54 compatible.
 
 Enable remembered AUTO in Settings once, reconnect to an already streaming USB phone, verify AUTO arms only after frames arrive. STOP or edit before first frames cancels pending activation. Disable preference to prevent next-session arming; current AUTO can be stopped separately. Check all languages and local GUI layout.
+
+## v0.6.55
+With USB receiver running stop camera locally or use thermal-stop sample: receiver waits instead of repeatedly opening RTSP; explicit START from PC or active stream reply resumes. Verify unplug/replug same phone, wrong device rejection, no automatic camera start, STOP while waiting, failed read backoff, and minimized window polling. Check powered current warning after at least 60s; compare actual battery level. No claim of improved charging until measured.

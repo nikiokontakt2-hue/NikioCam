@@ -39,9 +39,10 @@ from auto_tune import AutoTune
 from control_policy import AutoRollback, queue_screen
 from session_health import SessionHealth, trend_text
 from tripod_policy import TripodSetup
+from standby_policy import StandbyPolicy, power_advice
 from local_apk import package_root, find_package, install_update
 from quality_policy import PROFILES as CAMERA_PROFILES, stage_profile, bottlenecks
-from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP, APK_CONSENT, QUALITY_LABELS
+from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP, APK_CONSENT, QUALITY_LABELS, POWER_ADVICE
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from decoder_policy import DecoderTrial
@@ -59,7 +60,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.54"
+APP_VERSION = "0.6.55"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -298,6 +299,7 @@ class ReceiverWorker(threading.Thread):
         self.video_bridge = video_bridge
         self.stop_event = threading.Event()
         self.refresh_event = threading.Event()
+        self.standby_event = threading.Event()
         self.container = None
         self.stats = RuntimeStats()
         self.try_gpu = config.hardware_decode and not config.auto_decoder
@@ -327,6 +329,9 @@ class ReceiverWorker(threading.Thread):
 
         self.emit("status", "Łączenie RTSP/TCP…")
         while not self.stop_event.is_set():
+            if self.standby_event.is_set():
+                self.stop_event.wait(.5)
+                continue
             self.healthy_since = None
             self.decoder_trial.reconnect()
             self.failure_stage = "transport"
@@ -340,6 +345,8 @@ class ReceiverWorker(threading.Thread):
                     self.failure_stage = "transport"
                 if self.stop_event.is_set():
                     break
+                if self.standby_event.is_set():
+                    continue
                 self.refresh_event.clear()
                 self._receive_once()
                 if self.refresh_event.is_set() and not self.stop_event.is_set():
@@ -427,7 +434,7 @@ class ReceiverWorker(threading.Thread):
                 self.stats.retry_delay_s = 0.0 if self.refresh_event.is_set() else (max(1.0, delay_s) if self.config.auto_usb else delay_s)
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
                 deadline = time.monotonic() + self.stats.retry_delay_s
-                while not self.refresh_event.is_set() and not self.stop_event.is_set():
+                while not self.refresh_event.is_set() and not self.stop_event.is_set() and not self.standby_event.is_set():
                     remaining = deadline-time.monotonic()
                     if remaining <= 0:
                         break
@@ -620,6 +627,8 @@ class UnifiedReceiverWindow:
         self.usb_on_launch = saved_bool(self.settings, "usb_on_launch", False)
         self.tripod_black = saved_bool(self.settings, "tripod_black", True)
         self.tripod_setup = TripodSetup()
+        self.standby = StandbyPolicy()
+        self.monitor_failures = 0
         self.tripod_black_pending = False
         self.tripod_black_status = "AMOLED: oczekiwanie"
         self.pending_field = None
@@ -911,8 +920,44 @@ class UnifiedReceiverWindow:
             if command == "camera_result" and request == "combined":
                 self.pending_diagnostics = False
                 self.export_diagnostics(fresh_phone=snapshot is not None)
+            if command == "camera_result" and request == "monitor":
+                self.monitor_failures = min(3, self.monitor_failures+1) if snapshot is None else 0
+                if self.monitor_failures:
+                    self.camera_poll_at = time.monotonic() + 10 * self.monitor_failures
+            if (command == "camera_result" and snapshot is not None and self.active_usb
+                    and not self.closing and not self.stopping_worker and self.worker is not None
+                    and self.worker.usb_serial == completed_serial):
+                previous = self.standby.state
+                now = time.monotonic()
+                frame = self.last_stats.last_frame_at
+                state = self.standby.observe(snapshot, bool(frame and 0 <= now-frame < 2))
+                if state:
+                    self.worker.standby_event.set()
+                    if previous != state:
+                        self.worker.refresh_event.set()
+                        self.session_health.event(now, "standby_" + state)
+                        self.auto_arm_until = 0.0
+                        self.auto_tune.stop("AUTO: kamera zatrzymana")
+                        self.tripod_setup.cancel()
+                        self.tripod_black_pending = False
+                        self._ui_dirty = True
+                elif previous:
+                    self.worker.standby_event.clear()
+                    self.worker.refresh_event.set()
+                    self.session_health.event(now, "standby_resume")
+                    self._ui_dirty = True
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
             self.phone_connect_after_start = False
+            if (command == "start" and self.phone_status == REMOTE_RESULTS[10] and self.active_usb
+                    and self.worker is not None and self.worker.usb_serial == completed_serial and not self.pending_phone_stop
+                    and not self.closing and not self.stopping_worker):
+                self.standby.reset()
+                self.worker.standby_event.clear()
+                self.worker.refresh_event.set()
+                self.camera_poll_at = 0.0
+                self.tripod_setup.begin(time.monotonic(), self.tripod_black)
+                self.tripod_black_pending = self.tripod_setup.pending
+                self.auto_arm_until = time.monotonic()+120 if self.auto_on_usb else 0.0
             if command == "stop" and self.phone_status == REMOTE_RESULTS[11] and self.active_usb:
                 self.stop_receiver()
             elif should_connect and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
@@ -1011,10 +1056,11 @@ class UnifiedReceiverWindow:
             if self.tripod_black_pending and time.monotonic() >= self.tripod_setup.deadline:
                 self.tripod_setup.cancel()
                 self.tripod_black_pending = False
-            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled or self.auto_arm_until or (self.tripod_black_pending and fresh_frame) or visible_power or fresh_frame:
+            # Poll a pinned phone even during an outage or with the window minimized.
+            if self.worker.is_alive():
                 self.camera_auto_serial = serial
                 self.remote_camera("monitor")
-                self.camera_poll_at = time.monotonic() + (4.0 if visible_camera or self.auto_tune.enabled or self.auto_arm_until or self.tripod_black_pending else 15.0)
+                self.camera_poll_at = time.monotonic() + (4.0 if not self.standby.state and (visible_camera or self.auto_tune.enabled or self.auto_arm_until or self.tripod_black_pending) else 15.0)
         interval = update_interval(active=bool(self.worker and self.worker.is_alive()),
                                    preview=self.preview_enabled, hidden=self.window_hidden,
                                    eco=self.eco_preview, closing=self.closing or self.stopping_worker)
@@ -1652,6 +1698,7 @@ class UnifiedReceiverWindow:
             self._add_label("obs_metrics", "", x, top - 491, 9, color=p["muted"])
             self._add_label("battery_line", "", x, top - 525, 10)
             self._add_label("battery_hint", "", x, top - 545, 9, color=p["muted"])
+            self._add_label("power_advice", "", x, top - 568, 10, emphasis=True)
         elif self.active_tab == "usb":
             self._add_label("usb_heading", "POŁĄCZENIE PRZEWODOWE", x, top - 190, 10, emphasis=True)
             self._add_button("usb_on_launch", x, top - 232, w, 34, "Automatyczne USB przy starcie: " + on(self.usb_on_launch), active=self.usb_on_launch)
@@ -1738,6 +1785,7 @@ class UnifiedReceiverWindow:
             self._add_label("reconnect_reason", "", x, top - 622, 9, color=p["muted"])
             self._add_label("bottleneck_title", "Możliwe przyczyny spadku FPS", x, top - 650, 10, emphasis=True)
             self._add_label("bottleneck", "", x, top - 674, 9, color=p["muted"])
+            self._add_label("power_advice", "", x, top - 699, 9, emphasis=True)
         elif self.active_tab == "about":
             self._add_label("about_title", "NikioCam • " + APP_VERSION, x, top - 196, 16, emphasis=True)
             self._add_label("about_text", "Darmowa kamera do OBS • bez znaku wodnego", x, top - 224, 10)
@@ -1783,11 +1831,14 @@ class UnifiedReceiverWindow:
         if "state" in self.ui_labels and self.ui_labels["state"].color != self.palette[tone]:
             self.ui_labels["state"].color = self.palette[tone]
             changed = True
-        put("status", self.status_text)
+        put("status", QUALITY_LABELS[self.language][self.standby.state] if self.standby.state and self.active_usb and not self.stopping_worker and not self.closing else self.status_text)
         put("phone_status", self.phone_status)
         battery_line, battery_hint = battery_labels(self.camera_report if time.monotonic() - self.camera_read_at < 25 else None)
         put("battery_line", battery_line)
         put("battery_hint", battery_hint)
+        if self.active_tab in ("connection", "diagnostics"):
+            advice = power_advice(self.session_health.summary(time.monotonic())) if self.active_usb and not self.standby.state else None
+            put("power_advice", POWER_ADVICE[self.language][advice] if advice else "")
         if self.active_tab == "diagnostics":
             put("trend", trend_text(self.session_health.summary(time.monotonic())) or "—")
         if self.active_tab == "camera":
@@ -2421,6 +2472,9 @@ class UnifiedReceiverWindow:
             "phone_fresh_for_export": bool(fresh_phone),
             "phone_recent_samples": list(self.camera_history),
             "possible_bottlenecks": list(self._quality_codes()),
+            "receiver_standby": self.standby.state,
+            "monitor_failures": self.monitor_failures,
+            "power_advice": power_advice(self.session_health.summary(time.monotonic())) if self.active_usb and not self.standby.state else None,
             "session_health": {"summary": self.session_health.summary(time.monotonic()),
                                "samples": list(self.session_health.samples),
                                "events": list(self.session_health.events)},
@@ -2519,6 +2573,8 @@ class UnifiedReceiverWindow:
         self.camera_report_utc = None
         self.camera_history.clear()
         self.session_health.clear()
+        self.standby.reset()
+        self.monitor_failures = 0
         self.auto_history.clear()
         self.auto_rollback.clear()
         self.pending_screen = None
@@ -2544,6 +2600,7 @@ class UnifiedReceiverWindow:
 
     def stop_receiver(self) -> None:
         self.auto_arm_until = 0.0
+        self.standby.reset()
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.event(time.monotonic(), "receiver_stop")
         self.tripod_setup.cancel()

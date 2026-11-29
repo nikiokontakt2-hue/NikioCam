@@ -794,3 +794,58 @@ AUTO_USB_CONSENT = {
   "zh-CN": "确认实时视频后，记住以后USB会话的AUTO授权？不会自动启动摄像头。",
   "ja": "ライブ映像確認後、今後のUSBセッションでAUTOを有効にする許可を保存しますか？カメラは自動起動しません。"
 }
+
+POWER_ADVICE = {
+  "en": {
+    "POWER_DEFICIT": "Sustained battery drain on power",
+    "POWER_POSITIVE": "Positive net battery current"
+  },
+  "pl": {
+    "POWER_DEFICIT": "Bateria nadal traci energię na zasilaniu",
+    "POWER_POSITIVE": "Dodatni prąd netto baterii"
+  },
+  "de": {
+    "POWER_DEFICIT": "Akku entlädt trotz Stromversorgung",
+    "POWER_POSITIVE": "Positiver Netto-Akkustrom"
+  },
+  "es": {
+    "POWER_DEFICIT": "Descarga sostenida con alimentación",
+    "POWER_POSITIVE": "Corriente neta positiva"
+  },
+  "fr": {
+    "POWER_DEFICIT": "Décharge persistante sous alimentation",
+    "POWER_POSITIVE": "Courant net positif"
+  },
+  "pt": {
+    "POWER_DEFICIT": "Descarga persistente com alimentação",
+    "POWER_POSITIVE": "Corrente líquida positiva"
+  },
+  "it": {
+    "POWER_DEFICIT": "Scarica persistente con alimentazione",
+    "POWER_POSITIVE": "Corrente netta positiva"
+  },
+  "nl": {
+    "POWER_DEFICIT": "Accu ontlaadt ondanks voeding",
+    "POWER_POSITIVE": "Positieve netto accustroom"
+  },
+  "uk": {
+    "POWER_DEFICIT": "Батарея розряджається при живленні",
+    "POWER_POSITIVE": "Додатний струм батареї"
+  },
+  "ru": {
+    "POWER_DEFICIT": "Батарея разряжается при питании",
+    "POWER_POSITIVE": "Положительный ток батареи"
+  },
+  "tr": {
+    "POWER_DEFICIT": "Güç bağlıyken pil boşalıyor",
+    "POWER_POSITIVE": "Pozitif net pil akımı"
+  },
+  "zh-CN": {
+    "POWER_DEFICIT": "接电时电池仍持续放电",
+    "POWER_POSITIVE": "电池净电流为正"
+  },
+  "ja": {
+    "POWER_DEFICIT": "給電中も放電が継続",
+    "POWER_POSITIVE": "バッテリー正味電流は正"
+  }
+}
