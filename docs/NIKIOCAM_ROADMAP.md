@@ -301,3 +301,6 @@ Three-way merge preserves original expected values for edited fields and updates
 
 ### v0.6.58 AUTO conservative evidence follow-up
 Unknown local preview state no longer triggers preview removal; bitrate reduction requires known active rate >20 and explicit absence of power limitation, and respects live-change budget even when bundled with a restart. HEVC->H264 requires CPU pressure, not merely backlog (receiver refresh remains available). Thermal stop disarms even with inconsistent streaming flag; missing/backwards timestamps cannot confirm an action. Five additional regression scenarios added. No physical benchmark yet.
+
+### v0.6.58 verification
+Executed 25/25 Python unittest cases locally in Linux (19 AUTO, 6 draft merge/confirmation), compileall on the four files passed. Exact Git blob hashes verified: auto_tune.py fd4cb993d9d53199e547789b061c9f2adf0ce60c, test_auto_tune.py fbd0d9170472b9f05e61a0aee7840de6571299be, draft_merge.py 40337852b5cea7d155b587a6acb23e3a28cd1311, test_draft_merge.py 8e4683ea7c724b72ab25365b676854f940140de6. Receiver integration reviewed statically, including builder compile list and version alignment; not an integrated GUI or ADB test. No full Windows/Android/OBS build or physical performance test, no Actions. Prioritize the acceptance gates before additional risky capture changes.

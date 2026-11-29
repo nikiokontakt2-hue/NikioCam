@@ -134,3 +134,10 @@ Close old watcher, git pull --ff-only, start new BUILDER-NikioCam.bat. Run packa
 Stage bitrate, change unrelated phone setting, read; staged bitrate preserved. Change same field on phone: conflict count, save refused, discard loads actual, edit again. Test phone already matching draft, missing field, other phone, partial failed write and code24 fresh read. AUTO failed restart must not report confirmed, but persisted value may be undone. Full hardware and local builder pending.
 
 AUTO: test absent preview/active bitrate data, GPU backlog without CPU pressure, backward timestamps and thermal stopped flag. No forced restart for missing telemetry. Confirm no FPS/exposure changes.
+
+### Bramka gotowości do codziennego używania (otwarta)
+1. Lokalny builder: pełne testy, APK, EXE, smoke test, zgodne wersje i manifest. Test blokady PowerShell, zachowanie działającej instalacji przy błędzie.
+2. USB: uruchomienie z PC, prawdziwy obraz, AMOLED, ręczne wybudzenie, STOP, ponowne połączenie tego samego telefonu bez samoczynnego START, odłączenie i powrót kabla.
+3. Kamera/OBS: F8 po 15 minutach przy dobrym świetle (żądane, matryca, koder, dekoder, wyjście OBS, rzeczywiste opóźnienie oddzielnym pomiarem); przetestować CPU/GPU na tym samym trybie i kodeku.
+4. Zasilanie i termika: porównać poziom baterii i prąd netto przy tym samym źródle zasilania, temperaturę oraz zdarzenia ochronne; dłuższy test 2 h, następnie docelowo 12 h wyłącznie jeśli telefon pozostaje bezpiecznie w dopuszczalnej temperaturze. Nie wymuszać pracy przy przegrzaniu. Nie obiecywać ładowania ani czasu pracy na podstawie symulacji.
+5. Kontrola ustawień/UX: konflikt, odrzucenie zmian, cofnięcie AUTO, F8, język, czytelność. Żadnej samoczynnej zmiany ekspozycji, FPS lub rozdzielczości.
