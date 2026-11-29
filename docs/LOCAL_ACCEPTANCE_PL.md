@@ -1,4 +1,4 @@
-# NikioCam — lokalna weryfikacja v0.6.36
+# NikioCam — lokalna weryfikacja v0.6.38
 
 Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Nie używać GitHub Actions.
 
@@ -58,3 +58,5 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - Wybierz 60 FPS i rozdzielczość, dla której jest niedostępne; START powinien odmówić zamiast zamienić na 30 FPS. Zmień świadomie na obsługiwany tryb.
 
 - USB: odczyt stanu telefonu z PC ma odróżnić zatrzymaną kamerę, uruchamianie i świeże próbki kodera; rzeczywisty obraz potwierdza odbiornik. Przy czarnym ekranie sprawdzić START/STOP/START i powrót podglądu.
+
+- Sprawdź, czy STOP telefonu z Windows zatrzymuje także pętlę ponawiania USB, a zwykłe Rozłącz pozostawia telefon aktywny. Podłącz inny telefon w trakcie ponawiania: nie powinien automatycznie zastąpić pierwotnego. Sprawdź zapis adresu sieciowego po USB.

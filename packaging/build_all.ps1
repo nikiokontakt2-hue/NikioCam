@@ -10,9 +10,17 @@ Push-Location $Repo
 try {
     & git pull --ff-only
     if ($LASTEXITCODE -ne 0) { throw "git pull nieudany. Nie nadpisuje lokalnych zmian." }
-    $Head = (& git rev-parse HEAD).Trim()
-    if ($LASTEXITCODE -ne 0) { throw "Nie mozna odczytac HEAD." }
-    $Dirty = [bool](& git status --porcelain --untracked-files=no)
+    $Head = & git rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or -not $Head) { throw "Nie mozna odczytac HEAD." }
+    $Head = $Head.Trim()
+    $VersionMatch = [regex]::Match((Get-Content -Raw "app\build.gradle"), "versionName\s+\x27([^\x27]+)\x27")
+    $ReceiverMatch = [regex]::Match((Get-Content -Raw "windows\receiver\receiver.py"), 'APP_VERSION = "([^"]+)"')
+    if (-not $VersionMatch.Success -or -not $ReceiverMatch.Success -or $VersionMatch.Groups[1].Value -ne ($ReceiverMatch.Groups[1].Value + "-nikio")) {
+        throw "Niezgodne wersje Android i Windows."
+    }
+    $Changes = & git status --porcelain --untracked-files=no
+    if ($LASTEXITCODE -ne 0) { throw "Nie mozna sprawdzic zmian lokalnych." }
+    $Dirty = [bool]$Changes
     Write-Host "HEAD: $Head; tracked changes: $Dirty"
     & powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_android_package.ps1
     if ($LASTEXITCODE -ne 0) { throw "Build Android nieudany." }

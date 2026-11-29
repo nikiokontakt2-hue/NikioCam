@@ -48,13 +48,15 @@ def _run(adb: str, *args: str) -> str:
     return result.stdout.strip()
 
 
-def prepare_usb(run=None) -> str:
+def prepare_usb(run=None, *, expected_serial=None) -> str:
     if run is None:
         adb = find_adb()
         run = lambda *args: _run(adb, *args)
     serial = run("-d", "get-serialno").strip()
     if not serial or serial == "unknown":
         raise UsbSetupError("Podłącz jeden telefon USB i zezwól na debugowanie.")
+    if expected_serial is not None and serial != expected_serial:
+        raise UsbSetupError("Podłącz poprzedni telefon lub rozłącz i rozpocznij nową sesję USB.")
     rows = [line.split() for line in run("forward", "--list").splitlines()]
     for row in rows:
         if len(row) != 3 or row[1] != LOCAL:

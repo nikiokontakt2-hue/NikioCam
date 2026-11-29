@@ -2006,7 +2006,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         ResolutionOption resolution = selectedResolutionOrNull();
         if (!desiredCameraAvailable || resolution == null || !desiredResolutionAvailable || !cameraSupportsResolution(selectedCameraId, resolution)) {
             stopBackgroundSupport();
-            status("Wybrana rozdzielczość niedostępna. Ustawienia pozostają bez zmian.");
+            exitBlackScreen(false);
+            status("Wybrany aparat lub rozdzielczość niedostępne. Ustawienia pozostają bez zmian.");
             return;
         }
         int fps = selectedFpsOrDefault();
@@ -2016,6 +2017,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         AudioInputOption selectedAudioInput = selectedAudioInputOrAutomatic();
         if (wantsAudio && selectedAudioInput.isUnavailable()) {
             stopBackgroundSupport();
+            exitBlackScreen(false);
             status("Zapisany mikrofon jest niedostępny. Podłącz go lub wybierz inny.");
             return;
         }
@@ -2028,6 +2030,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
         if (fps >= 60) {
             stopBackgroundSupport();
+            exitBlackScreen(false);
             status("Wybrane 60 FPS jest niedostępne. Nie zmieniam ustawienia ani nie uruchamiam 30 FPS.");
             return;
         }
@@ -2479,7 +2482,6 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                         + (adaptiveExposureSwitch.isChecked() && !manualExposureSwitch.isChecked() ? "\n" + highSpeedSource.getAdaptiveStatus() : "") : ""));
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
-            boolean normal60 = resolution != null && cameraSupportsFpsForResolution(selectedCameraId, resolution, 60);
             boolean hs60 = resolution != null && cameraSupportsHighSpeed(selectedCameraId, resolution);
             if (!desiredCameraAvailable || !desiredResolutionAvailable) fpsDiagnosticsText.setText("Zapisany aparat lub rozdzielczość niedostępne. Ustawienie zachowane.");
             else if (hs60) fpsDiagnosticsText.setText("Wybrano " + desiredFps + " FPS. Dostępna ścieżka NikioCam 60 FPS.");

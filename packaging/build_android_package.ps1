@@ -13,7 +13,7 @@ if (-not (Test-Path $Gradle)) {
 
 function Test-JavaHome([string]$Path) {
     if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
-    return (Test-Path (Join-Path $Path "bin\java.exe"))
+    return ((Test-Path (Join-Path $Path "bin\java.exe")) -and (Test-Path (Join-Path $Path "bin\javac.exe")))
 }
 
 function Configure-Java {
@@ -100,7 +100,7 @@ $LocalProperties = Join-Path $Repo "local.properties"
 if (-not (Test-Path $LocalProperties)) {
     $Sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
     if (Test-Path $Sdk) {
-        $escaped = $Sdk.Replace("\\", "\\\\").Replace(":", "\:")
+        $escaped = $Sdk.Replace("\", "\\").Replace(":", "\:")
         "sdk.dir=$escaped" | Set-Content -Encoding ASCII $LocalProperties
         Write-Host "Utworzono local.properties z SDK: $Sdk"
     } else {

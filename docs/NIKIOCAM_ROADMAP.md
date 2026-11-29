@@ -150,3 +150,6 @@ Authorized opt-in ADB STATUS command distinguishes camera idle, starting/no rece
 
 ## v0.6.37 — receiver USB state and release gate
 Explicit USB sessions use a separate runtime URL, without overwriting saved network address. Phone STATUS read-only command, reject remote START from an active network session to avoid mixed transport, UI shows active USB. EXE smoke test validates all tab hitboxes at minimum window size and emits exception trace to build log. Android version aligned, capture unchanged. Added mocked STATUS tests; real device and Windows build pending.
+
+## v0.6.38 — pre-test release candidate
+Reconnect pins the originally authorized USB serial for the current receiver session; an unrelated phone is not silently selected. Explicit acknowledged remote STOP also stops the active USB receiver's retry loop; ordinary PC disconnect still leaves camera active. Count connection attempts and retry delay; report settings write failures. Reveal black screen on unavailable saved configuration. Builder requires a full JDK, escapes Windows SDK path correctly, checks Android/Windows release version equality before building. No changes to native sensor configuration. Device testing still pending.

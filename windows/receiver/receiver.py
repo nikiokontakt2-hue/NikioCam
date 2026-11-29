@@ -49,7 +49,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.37"
+APP_VERSION = "0.6.38"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -104,6 +104,8 @@ class RuntimeStats:
     decode_busy_percent: float = 0.0
     gpu_fallbacks: int = 0
     session_first_frame_ms: Optional[float] = None
+    retry_delay_s: float = 0.0
+    connection_attempts: int = 0
 
 
 class AudioMonitor:
@@ -280,6 +282,7 @@ class ReceiverWorker(threading.Thread):
         self.failure_stage = "transport"
         self.retry_backoff = RetryBackoff()
         self.healthy_since = None
+        self.usb_serial = None
         self.latency_recovery = LatencyRecovery() if config.latency_recovery else None
 
     def stop(self) -> None:
@@ -302,11 +305,13 @@ class ReceiverWorker(threading.Thread):
         while not self.stop_event.is_set():
             self.healthy_since = None
             self.failure_stage = "transport"
+            self.stats.connection_attempts += 1
+            self.stats.retry_delay_s = 0.0
             try:
                 if self.config.auto_usb and self.config.normalized_url == USB_URL:
                     self.emit("status", "Przygotowywanie USB (ADB)…")
                     self.failure_stage = "usb"
-                    prepare_usb()
+                    self.usb_serial = prepare_usb(expected_serial=self.usb_serial)
                     self.failure_stage = "transport"
                 if self.stop_event.is_set():
                     break
@@ -363,10 +368,11 @@ class ReceiverWorker(threading.Thread):
                 self.stats.decode_busy_percent = 0.0
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
-                self.emit("stats", RuntimeStats(**vars(self.stats)))
                 healthy = 0.0 if self.healthy_since is None else max(0.0, time.monotonic() - self.healthy_since)
                 delay_s = self.retry_backoff.next_delay(healthy)
-                self.stop_event.wait(max(1.0, delay_s) if self.config.auto_usb else delay_s)
+                self.stats.retry_delay_s = max(1.0, delay_s) if self.config.auto_usb else delay_s
+                self.emit("stats", RuntimeStats(**vars(self.stats)))
+                self.stop_event.wait(self.stats.retry_delay_s)
         self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
@@ -673,7 +679,8 @@ class UnifiedReceiverWindow:
                         "pc_monitor": self.audio_monitor.enabled if hasattr(self, "audio_monitor") else False,
                     })
         except Exception:
-            pass
+            if hasattr(self, "status_text"):
+                self.status_text = "Nie udało się zapisać ustawień na dysku."
 
     def _new_video_output(self):
         if self.video_output == "bridge":
@@ -713,7 +720,9 @@ class UnifiedReceiverWindow:
             self.phone_command_busy = False
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
             self.phone_connect_after_start = False
-            if should_connect and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
+            if command == "stop" and self.phone_status == REMOTE_RESULTS[11] and self.active_usb:
+                self.stop_receiver()
+            elif should_connect and not self.closing and not self.stopping_worker and not (self.worker and self.worker.is_alive()):
                 self.connect_usb()
             self._ui_dirty = True
         except queue.Empty:
@@ -1292,7 +1301,7 @@ class UnifiedReceiverWindow:
         elif self.active_tab == "usb":
             self._add_label("usb_heading", "POŁĄCZENIE PRZEWODOWE", x, top - 190, 10, emphasis=True)
             self._add_button("usb_on_launch", x, top - 232, w, 34, "Automatyczne USB przy starcie: " + on(self.usb_on_launch), active=self.usb_on_launch)
-            self._add_label("usb_hint", "Po zerwaniu kabla odbiornik ponawia połączenie.", x, top - 251, 9, color=p["muted"])
+            self._add_label("usb_hint", "Ponowne połączenie dotyczy tego samego telefonu.", x, top - 251, 9, color=p["muted"])
             self._add_button("usb", x, top - 293, w, 34, "Połącz przez USB (F3)", accent=True)
             self._add_label("remote_heading", "STEROWANIE TELEFONEM (ADB)", x, top - 316, 10, emphasis=True)
             self._add_button("phone_open", x, top - 357, 190, 34, "Otwórz na telefonie")
@@ -1376,7 +1385,7 @@ class UnifiedReceiverWindow:
         relative = "—" if s.relative_delay_ms is None else f"{s.relative_delay_ms:.0f} ms"
         put("delay", f"Przyrost opóźnienia: {relative}  •  {s.decoder_backend}")
         put("performance", f"{s.input_video_mbps:.1f} Mb/s  •  dekoder {s.decode_ms_per_frame:.1f} ms/kl.")
-        put("recovery", f"Wznowienia: {s.reconnects}  •  zacięcia: {s.stall_recoveries}  •  antylag: {s.latency_recoveries}")
+        put("recovery", f"Próby: {s.connection_attempts} • wznowienia: {s.reconnects} • przerwa: {s.retry_delay_s:g} s")
         info = self.obs_video_bridge.endpoint
         if video.last_error:
             info = video.last_error if self.video_output != "bridge" else "Błąd mostka OBS. Sprawdź połączenie."
