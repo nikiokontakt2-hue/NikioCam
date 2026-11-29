@@ -100,3 +100,10 @@ class AutoTuneTests(unittest.TestCase):
             s["diagnostics"]["captured_at_ms"] = stamp
             self.assertIsNone(self.policy.decide(s,self.stats,now))
         self.assertEqual(self.policy.streak,1)
+
+    def test_compatible_previous_apk(self):
+        self.assertEqual(self.run_samples(snapshot(version='0.6.49-nikio'))[2][0],'apply')
+        self.assertTrue(self.policy.enabled)
+
+    def test_missing_sensor_object(self):
+        self.assertEqual(self.run_samples(snapshot(sensor_metrics=None))[2][0],'apply')

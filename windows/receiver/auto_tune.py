@@ -1,6 +1,9 @@
 """Bounded, opt-in USB tuning. No camera START and no thermal override."""
 import math
 
+# The v0.6.50 APK changes version metadata only; v0.6.49 has the same USB controls.
+COMPATIBLE_PHONE_VERSIONS = frozenset(("0.6.49-nikio", "0.6.50-nikio"))
+
 
 def number(value):
     return type(value) in (int, float) and math.isfinite(value)
@@ -46,7 +49,7 @@ class AutoTune:
         if not isinstance(d, dict) or not isinstance(c, dict) or not c:
             self.missing()
             return None
-        if d.get("version") != "0.6.50-nikio":
+        if d.get("version") not in COMPATIBLE_PHONE_VERSIONS:
             self.stop("AUTO: zaktualizuj APK")
             return None
         if not d.get("streaming"):
@@ -96,6 +99,8 @@ class AutoTune:
             if c.get("hevc") is True and (pressure or stalled):
                 patch["hevc"] = False
             s = d.get("sensor_metrics", {})
+            if not isinstance(s, dict):
+                s = {}
             if (d.get("native_samsung") is True and c.get("fps") == 60 and
                     c.get("manual") is False and c.get("fixed60") is False and
                     c.get("adaptive_ev") is False and s.get("fresh") is True and

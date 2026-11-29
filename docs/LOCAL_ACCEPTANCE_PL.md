@@ -100,3 +100,5 @@ Verify all 13 locales in both themes, including Japanese and Simplified Chinese 
 
 ## v0.6.50
 During USB monitor/apply click F8; verify a combined report follows the busy command and STOP remains prioritized. During active USB open Language and use F7 or STOP button. Check trend after at least a minute and missing data after 35s without a valid sample. AUTO must not change settings on stale receiver frames or separated sample streak. Build locally, no Actions.
+
+If phone already runs 0.6.49-nikio, the new receiver may be tested without reinstalling APK; earlier versions require update for AUTO. Check report age and F7 STOP even when language picker is open.

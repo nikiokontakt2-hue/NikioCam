@@ -822,11 +822,11 @@ class UnifiedReceiverWindow:
                 self.camera_poll_at = 0.0
             self.phone_inflight = None
             self.phone_inflight_serial = None
+            if command != "camera_result" or request != "monitor":
+                self.session_health.event(time.monotonic(), request or command)
             if command == "camera_result" and request == "combined":
                 self.pending_diagnostics = False
                 self.export_diagnostics(fresh_phone=snapshot is not None)
-            if command != "camera_result" or request != "monitor":
-                self.session_health.event(time.monotonic(), request or command)
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
             self.phone_connect_after_start = False
             if command == "stop" and self.phone_status == REMOTE_RESULTS[11] and self.active_usb:
@@ -1613,7 +1613,7 @@ class UnifiedReceiverWindow:
             self._add_button("help", x + 198, top - 464, 190, 34, "Pomoc (F9)")
             self._add_label("battery_line", "", x, top - 500, 10)
             self._add_label("battery_hint", "", x, top - 520, 9, color=p["muted"])
-            self._add_label("trend_title", "Δ / 5 min", x, top - 552, 10, emphasis=True)
+            self._add_label("trend_title", "Δ ≤ 5 min", x, top - 552, 10, emphasis=True)
             self._add_label("trend", "", x, top - 576, 10, color=p["muted"])
         elif self.active_tab == "about":
             self._add_label("about_title", "NikioCam • " + APP_VERSION, x, top - 196, 16, emphasis=True)
@@ -2176,6 +2176,7 @@ class UnifiedReceiverWindow:
             "receiver": stats,
             "phone_last_read": self.camera_report,
             "phone_read_utc": self.camera_report_utc,
+            "phone_read_age_s": round(max(0, time.monotonic()-self.camera_read_at), 2) if self.camera_read_at else None,
             "phone_fresh_for_export": bool(fresh_phone),
             "phone_recent_samples": list(self.camera_history),
             "session_health": {"summary": self.session_health.summary(time.monotonic()),
