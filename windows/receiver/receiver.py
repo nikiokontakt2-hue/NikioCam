@@ -37,6 +37,7 @@ from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, c
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
 from auto_tune import AutoTune
 from control_policy import AutoRollback, queue_explicit, pending_for_device
+from draft_merge import merge_draft, draft_conflicts, confirmed_auto_write
 from session_health import SessionHealth, trend_text
 from tripod_policy import TripodSetup
 from standby_policy import StandbyPolicy, power_advice
@@ -60,7 +61,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.57"
+APP_VERSION = "0.6.58"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -840,7 +841,7 @@ class UnifiedReceiverWindow:
             request = None
             completed_serial = None
             if command == "camera_result":
-                message, snapshot, serial, request, refresh_draft, applied = payload
+                message, snapshot, serial, request, write_ok, applied = payload
                 completed_serial = serial
                 if request != "monitor" or snapshot is None:
                     self.phone_status = message
@@ -865,21 +866,23 @@ class UnifiedReceiverWindow:
                         if request == "auto_apply" and applied and self.camera_serial == serial:
                             self.auto_rollback.record(serial, self.camera_original, actual, applied)
                         self.auto_rollback.observe(serial, actual)
-                    if refresh_camera_draft(self.camera_original, self.camera_draft, self.camera_serial,
-                                            serial, snapshot.get("config"), refresh_draft and request in ("apply", "auto_apply")):
-                        if applied:
-                            self.camera_undo = undo_patch(self.camera_original, snapshot["config"], applied)
+                    if isinstance(actual, dict) and actual and serial:
+                        same = serial == self.camera_serial
+                        if applied and same:
+                            self.camera_undo = undo_patch(self.camera_original, actual, applied)
                             self.camera_undo_serial = serial
-                        elif serial != self.camera_serial:
+                        elif not same:
                             self.camera_undo = {}
                             self.camera_undo_serial = None
-                        self.camera_choices = snapshot.get("choices", {})
-                        self.camera_original = dict(snapshot["config"])
-                        self.camera_draft = dict(self.camera_original)
-                        self.camera_serial = serial
-                        self._ui_dirty = True
-                    elif serial == self.camera_serial:
-                        self.camera_choices = snapshot.get("choices", self.camera_choices)
+                        baseline, edited, conflicts = merge_draft(
+                            self.camera_original, self.camera_draft, actual, FIELDS, same)
+                        choices = snapshot.get("choices", self.camera_choices if same else {})
+                        if (not same or baseline != self.camera_original or edited != self.camera_draft
+                                or choices != self.camera_choices):
+                            self.camera_original, self.camera_draft = baseline, edited
+                            self.camera_choices = choices
+                            self.camera_serial = serial
+                            self._ui_dirty = True
                     if self.pending_field is not None and serial == self.camera_serial and request in ("read", "monitor", "combined", "report"):
                         field = self.pending_field
                         self.pending_field = None
@@ -1044,7 +1047,7 @@ class UnifiedReceiverWindow:
                             self.worker.refresh_event.set()
                             self._clear_preview()
             if command == "camera_result" and request == "auto_apply":
-                ok = bool(snapshot and applied and all(snapshot["config"].get(k) == v for k,v in applied.items()))
+                ok = confirmed_auto_write(write_ok, applied, snapshot)
                 self.auto_history.append({"result": "confirmed" if ok else "unconfirmed"})
                 if not ok:
                     self.auto_tune.stop("AUTO: zapis niepotwierdzony")
@@ -1851,7 +1854,8 @@ class UnifiedReceiverWindow:
             for field in PAGES[self.camera_page][1]:
                 put("cam_field_" + field + "_label", field_text(field, self.camera_draft, self.camera_choices))
             if self.camera_original:
-                put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])}")
+                conflicts = self._draft_conflicts()
+                put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])}" + (f" • ! {len(conflicts)}" if conflicts else ""))
             else:
                 put("cam_dirty", "Odczytaj")
             fresh = time.monotonic() - self.camera_read_at < 12
@@ -1961,6 +1965,10 @@ class UnifiedReceiverWindow:
                 if not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined", "read"):
                     self.pending_field = None
                     self.pending_camera_request = None
+                    if self.camera_report_serial == self.camera_serial and isinstance(self.camera_report, dict):
+                        actual = self.camera_report.get("config")
+                        if isinstance(actual, dict) and actual:
+                            self.camera_original = dict(actual)
                     self.camera_draft = dict(self.camera_original)
                     self.phone_status = "Odrzucono niezapisane zmiany."
                     self.camera_poll_at = 0.0
@@ -2225,6 +2233,11 @@ class UnifiedReceiverWindow:
         return ctypes.windll.user32.MessageBoxW(None,
             AUTO_CONSENT[self.language], APP_TITLE, 0x24) == 6
 
+    def _draft_conflicts(self):
+        if self.camera_report_serial != self.camera_serial or not isinstance(self.camera_report, dict):
+            return ()
+        return draft_conflicts(self.camera_original, self.camera_draft, self.camera_report.get("config"), FIELDS)
+
     def remote_camera(self, command, restart=False, automatic_patch=None):
         if self.closing:
             return
@@ -2251,6 +2264,10 @@ class UnifiedReceiverWindow:
                 self.auto_tune.missing()
                 return
             expected = {k: self.camera_original[k] for k in patch}
+        if command == "apply" and self._draft_conflicts():
+            self.phone_status = "Ustawienia zmieniły się na telefonie. Odczytaj ponownie."
+            self._ui_dirty = True
+            return
         if command == "apply" and (not self.camera_original or (not patch and not restart)):
             self.phone_status = "Brak zmian. Najpierw odczytaj telefon."
             return
@@ -2266,6 +2283,7 @@ class UnifiedReceiverWindow:
         def work():
             snapshot = None
             applied = {}
+            write_ok = False
             target = serial
             try:
                 adb = find_adb()
@@ -2278,9 +2296,14 @@ class UnifiedReceiverWindow:
                     if previous != target:
                         raise UsbSetupError("Zmieniono telefon. Odczytaj ustawienia ponownie.")
                     code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart, automatic=command == "auto_apply")
-                    if code in (20,21,26,30,31):
-                        applied = patch if command != "auto_apply" or code not in (26,30) else {}
-                        _, _, snapshot = camera_request("read", run, expected_serial=target)
+                    write_ok = code in (20,21,31)
+                    if code in (20,21,24,26,30,31):
+                        if code != 24:
+                            applied = patch
+                        try:
+                            _, _, snapshot = camera_request("read", run, expected_serial=target)
+                        except Exception:
+                            snapshot = None
                         if snapshot is None:
                             message += " Odczytaj stan ponownie."
                 else:
@@ -2294,7 +2317,7 @@ class UnifiedReceiverWindow:
                         message = "Raport telefonu zapisany w folderze diagnostyki."
             except Exception as exc:
                 message = str(exc) if isinstance(exc, UsbSetupError) else "Błąd odczytu lub zapisu. Odczytaj stan telefonu."
-            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply", "auto_apply"), applied)))
+            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, write_ok, applied)))
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
     def _quality_codes(self):
@@ -2492,6 +2515,7 @@ class UnifiedReceiverWindow:
             "receiver_standby": self.standby.state,
             "monitor_failures": self.monitor_failures,
             "pending_manual_command": self.pending_manual[0] if self.pending_manual else None,
+            "camera_conflicts": list(self._draft_conflicts()),
             "power_advice": power_advice(self.session_health.summary(time.monotonic())) if self.active_usb and not self.standby.state else None,
             "session_health": {"summary": self.session_health.summary(time.monotonic()),
                                "samples": list(self.session_health.samples),

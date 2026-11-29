@@ -129,3 +129,6 @@ Builder: launch BUILDER-NikioCam.bat, verify desktop shortcuts, same SHA builds 
 
 ## v0.6.57
 Close old watcher, git pull --ff-only, start new BUILDER-NikioCam.bat. Run packaging/test_build_lock.ps1 on Windows. Verify parallel combined/direct script exclusion, nested builds, lock release after errors, receiver started during build causes deferral not failed SHA, atomic manifest, missing EXE rebuild, shortcut error, watcher reload. Direct Gradle/IDE not protected. Verify diagnostics trend disappears on disconnect. Full build and hardware verification pending.
+
+## v0.6.58
+Stage bitrate, change unrelated phone setting, read; staged bitrate preserved. Change same field on phone: conflict count, save refused, discard loads actual, edit again. Test phone already matching draft, missing field, other phone, partial failed write and code24 fresh read. AUTO failed restart must not report confirmed, but persisted value may be undone. Full hardware and local builder pending.
