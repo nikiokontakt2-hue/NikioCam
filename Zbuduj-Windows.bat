@@ -9,7 +9,7 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 goto fail
 powershell -NoProfile -ExecutionPolicy Bypass -File build_exe.ps1
 if errorlevel 1 goto fail
-echo Receiver ready: windows\receiver\dist\CamDroid\CamDroid.exe
+echo Receiver ready: windows\receiver\dist\NikioCam\NikioCam.exe
 pause
 exit /b 0
 :fail

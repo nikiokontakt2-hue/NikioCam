@@ -88,3 +88,6 @@ Uruchom na schłodzonym telefonie, sprawdź USB/Kamera: procent, temperatura bat
 
 ## v0.6.46
 Check bitrate-only Zapisz during active USB: no stream restart, requested vs actual bitrate reported. Check power cap only on supported telemetry, without deliberately draining battery or overheating. Confirm it never raises lower requested bitrate, thermal critical still stops, and reconnect never starts a stopped camera. Check AUTO with AMOLED preview already detached. Local builder includes PowerPolicyTest.
+
+## v0.6.47
+Use new dist/NikioCam/NikioCam.exe, update shortcut/autostart. Verify existing settings, OBS scenes, all six tabs and Android creator dialog. Links open only on explicit click. AUTO bitrate-only adjustment should not reconnect; check F8 and requested vs actual bitrate. No advertising in OBS output. Test installer separately on local Windows before distributing.

@@ -34,7 +34,7 @@ try {
     if (-not $Match.Success) { throw "Brak versionName." }
     $Version = $Match.Groups[1].Value
     $Apk = Join-Path $Release "NikioCam-Android-v$Version-debug.apk"
-    $Exe = Join-Path $Repo "windows\receiver\dist\CamDroid\CamDroid.exe"
+    $Exe = Join-Path $Repo "windows\receiver\dist\NikioCam\NikioCam.exe"
     if (-not (Test-Path $Apk) -or -not (Test-Path $Exe)) { throw "Brak artefaktu." }
     $Result = [ordered]@{
         version = $Version
@@ -42,7 +42,7 @@ try {
         tracked_changes = $Dirty
         built_at = (Get-Date).ToString("o")
         apk = [ordered]@{ file = (Split-Path -Leaf $Apk); sha256 = (Get-FileHash $Apk -Algorithm SHA256).Hash }
-        exe = [ordered]@{ file = "windows/receiver/dist/CamDroid/CamDroid.exe"; sha256 = (Get-FileHash $Exe -Algorithm SHA256).Hash }
+        exe = [ordered]@{ file = "windows/receiver/dist/NikioCam/NikioCam.exe"; sha256 = (Get-FileHash $Exe -Algorithm SHA256).Hash }
         device_test = "pending"
     }
     $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $Manifest

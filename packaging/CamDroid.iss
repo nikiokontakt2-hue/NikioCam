@@ -1,8 +1,10 @@
-#define MyAppName "CamDroid"
-#define MyAppVersion "0.6.2"
-#define MyAppPublisher "CamDroid Project"
-#define MyAppURL "https://github.com/hurricaneabel/CamDroid"
-#define MyAppExeName "CamDroid.exe"
+#define MyAppName "NikioCam"
+#ifndef MyAppVersion
+#define MyAppVersion "0.6.47"
+#endif
+#define MyAppPublisher "NikioCam - nikio.pl"
+#define MyAppURL "https://nikio.pl"
+#define MyAppExeName "NikioCam.exe"
 
 [Setup]
 AppId={{A7F75384-BA50-4B9F-B722-9C0B707C41A0}}
@@ -10,28 +12,28 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
-AppSupportURL={#MyAppURL}/issues
-AppUpdatesURL={#MyAppURL}/releases
-DefaultDirName={autopf}\CamDroid
-DefaultGroupName=CamDroid
+AppSupportURL=https://github.com/nikiokontakt2-hue/NikioCam/issues
+AppUpdatesURL=https://github.com/nikiokontakt2-hue/NikioCam/releases
+DefaultDirName={autopf}\NikioCam
+DefaultGroupName=NikioCam
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\release
-OutputBaseFilename=CamDroid-Setup-v0.6.2
+OutputBaseFilename=NikioCam-Setup-v{#MyAppVersion}
 SetupIconFile=..\windows\receiver\assets\CamDroid.ico
-UninstallDisplayIcon={app}\CamDroid.exe
+UninstallDisplayIcon={app}\NikioCam.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=0.6.2.0
-VersionInfoCompany=CamDroid Project
-VersionInfoDescription=CamDroid Host and OBS integration
-VersionInfoProductName=CamDroid
-VersionInfoProductVersion=0.6.2
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoCompany=NikioCam - nikio.pl
+VersionInfoDescription=NikioCam Host and OBS integration
+VersionInfoProductName=NikioCam
+VersionInfoProductVersion={#MyAppVersion}
 
 [Languages]
 Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
@@ -45,16 +47,16 @@ Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\wifi-cam-obs-aud
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\camdroid-audio"
 
 [Files]
-Source: "..\windows\receiver\dist\CamDroid\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\windows\receiver\dist\NikioCam\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\obs-plugin\dist\camdroid-audio.dll"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\bin\64bit"; Flags: ignoreversion
 Source: "..\obs-plugin\data\locale\en-US.ini"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\data\locale"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\CamDroid"; Filename: "{app}\CamDroid.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\CamDroid"; Filename: "{app}\CamDroid.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\NikioCam"; Filename: "{app}\NikioCam.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\NikioCam"; Filename: "{app}\NikioCam.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\CamDroid.exe"; Description: "Uruchom NikioCam"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\NikioCam.exe"; Description: "Uruchom NikioCam"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\camdroid-audio"

@@ -8,14 +8,17 @@ $Repo = Split-Path -Parent $PSScriptRoot
 $Receiver = Join-Path $Repo "windows\receiver"
 $ObsPlugin = Join-Path $Repo "obs-plugin"
 $ReleaseDir = Join-Path $Repo "release"
-$HostExe = Join-Path $Receiver "dist\CamDroid\CamDroid.exe"
+$HostExe = Join-Path $Receiver "dist\NikioCam\NikioCam.exe"
 $PluginDll = Join-Path $ObsPlugin "dist\camdroid-audio.dll"
 $IssFile = Join-Path $PSScriptRoot "CamDroid.iss"
-$SetupExe = Join-Path $ReleaseDir "CamDroid-Setup-v0.6.2.exe"
-$ShaFile = Join-Path $ReleaseDir "CamDroid-Setup-v0.6.2-SHA256.txt"
+$VersionMatch = [regex]::Match((Get-Content -Raw (Join-Path $Receiver "receiver.py")), 'APP_VERSION = "([^"]+)"')
+if (-not $VersionMatch.Success) { throw "Brak wersji NikioCam" }
+$Version = $VersionMatch.Groups[1].Value
+$SetupExe = Join-Path $ReleaseDir "NikioCam-Setup-v$Version.exe"
+$ShaFile = Join-Path $ReleaseDir "NikioCam-Setup-v$Version-SHA256.txt"
 
 if ($RebuildHost -or -not (Test-Path $HostExe)) {
-    Write-Host "Compilando CamDroid Host..."
+    Write-Host "Compilando NikioCam Host..."
     & (Join-Path $Receiver "build_exe.ps1")
     if ($LASTEXITCODE -ne 0) { throw "Build do host falhou" }
 }
@@ -26,7 +29,7 @@ if ($RebuildPlugin -or -not (Test-Path $PluginDll)) {
     if ($LASTEXITCODE -ne 0) { throw "Build do plugin OBS falhou" }
 }
 
-if (-not (Test-Path $HostExe)) { throw "CamDroid.exe nao encontrado: $HostExe" }
+if (-not (Test-Path $HostExe)) { throw "NikioCam.exe nao encontrado: $HostExe" }
 if (-not (Test-Path $PluginDll)) { throw "Plugin OBS nao encontrado: $PluginDll" }
 if (-not (Test-Path $IssFile)) { throw "Script Inno Setup nao encontrado: $IssFile" }
 
@@ -59,7 +62,7 @@ Remove-Item -Force -ErrorAction SilentlyContinue $SetupExe
 Remove-Item -Force -ErrorAction SilentlyContinue $ShaFile
 
 Write-Host "Gerando instalador com: $iscc"
-& $iscc "/Qp" $IssFile
+& $iscc "/Qp" "/DMyAppVersion=$Version" $IssFile
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup falhou (exit code $LASTEXITCODE)."
 }
@@ -69,9 +72,9 @@ if (-not (Test-Path $SetupExe)) {
 }
 
 $hash = (Get-FileHash -Algorithm SHA256 $SetupExe).Hash.ToLowerInvariant()
-"$hash  CamDroid-Setup-v0.6.2.exe" | Set-Content -Encoding ASCII $ShaFile
+"$hash  NikioCam-Setup-v$Version.exe" | Set-Content -Encoding ASCII $ShaFile
 
 Write-Host ""
 Write-Host "OK: $SetupExe" -ForegroundColor Green
 Write-Host "SHA256: $hash"
-Write-Host "O instalador inclui CamDroid Host + runtime + plugin nativo do OBS." -ForegroundColor Green
+Write-Host "O instalador inclui NikioCam Host + runtime + plugin nativo do OBS." -ForegroundColor Green

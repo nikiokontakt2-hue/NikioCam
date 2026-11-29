@@ -217,3 +217,6 @@ Executed javac and PowerPolicyTest in isolated Linux: all 24 assertions passed (
 
 ## v0.6.47 — creator branding and live AUTO
 UI creator links on Android and Windows About tab; user-initiated only, no watermark, no tracking, no automatic browser opening. AUTO bitrate-only change uses existing live encoder path with automatic guard and one live action budget, never increases bitrate, avoids redundant bitrate changes while thermal/power cap already active. Failed encoder write or restart no longer counts as confirmed AUTO patch. Camera native configuration untouched. Local builds and hardware verification pending.
+
+### v0.6.47 packaging
+New executable and output directory NikioCam; old dist/CamDroid left unchanged as rollback, update shortcuts and re-enable startup if needed. Android package/signature, preferences, OBS source ID, DLL, shared memory and mutex retained. Installer uses receiver version; separate local test required. No signed release claimed.

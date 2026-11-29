@@ -4,7 +4,7 @@ cd /d "%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_all.ps1
 if errorlevel 1 goto fail
 echo APK: release
-echo EXE: windows\receiver\dist\CamDroid\CamDroid.exe
+echo EXE: windows\receiver\dist\NikioCam\NikioCam.exe
 pause
 exit /b 0
 :fail

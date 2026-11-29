@@ -45,7 +45,7 @@ $pyInstallerArgs = @(
     "--clean",
     "--windowed",
     "--onedir",
-    "--name", "CamDroid",
+    "--name", "NikioCam",
     "--distpath", $Stage,
     "--workpath", $Work,
     "--specpath", $Spec,
@@ -67,8 +67,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # Test the actual packaged process before replacing the previous working EXE.
-$Candidate = Join-Path $Stage "CamDroid"
-$CandidateExe = Join-Path $Candidate "CamDroid.exe"
+$Candidate = Join-Path $Stage "NikioCam"
+$CandidateExe = Join-Path $Candidate "NikioCam.exe"
 if (-not (Test-Path $CandidateExe)) { throw "Brak zbudowanego EXE." }
 $SmokeLog = Join-Path $Work "smoke-test-error.log"
 $Probe = Start-Process -FilePath $CandidateExe -ArgumentList @("--self-test", "--self-test-log", ('"' + $SmokeLog + '"')) -PassThru
@@ -90,8 +90,8 @@ if ($Probe.ExitCode -ne 0) {
     throw "Test EXE nieudany: $Reason (kod $($Probe.ExitCode)). Poprzedni EXE pozostaje."
 }
 
-$Current = Join-Path $Dist "CamDroid"
-$Previous = Join-Path $Dist "CamDroid.previous"
+$Current = Join-Path $Dist "NikioCam"
+$Previous = Join-Path $Dist "NikioCam.previous"
 if (Test-Path $Current) {
     if (Test-Path $Previous) { Remove-Item -Recurse -Force $Previous }
     Move-Item -LiteralPath $Current -Destination $Previous
@@ -105,5 +105,9 @@ try {
     throw
 }
 Write-Host ""
-Write-Host "OK: dist\CamDroid\CamDroid.exe" -ForegroundColor Green
-Write-Host "Poprzednia wersja (jesli istniala): dist\CamDroid.previous"
+Write-Host "OK: dist\NikioCam\NikioCam.exe" -ForegroundColor Green
+Write-Host "Poprzednia wersja (jesli istniala): dist\NikioCam.previous"
+
+if (Test-Path (Join-Path $Dist "CamDroid\CamDroid.exe")) {
+    Write-Host "Stara wersja CamDroid pozostala jako kopia. Uruchamiaj dist\NikioCam\NikioCam.exe i zaktualizuj skrot." -ForegroundColor Yellow
+}
