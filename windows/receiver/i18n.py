@@ -381,6 +381,118 @@ _CONTROL_STRINGS = {
 }
 for lang, values in _CONTROL_STRINGS.items():
     _TABLE[lang].update(values)
+_RELEASE_STRINGS = {
+  "en": {
+    "Aktualizuj APK przez USB": "Update APK via USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Disconnect receiver and stop camera first.",
+    "Aktualizowanie APK…": "Updating APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK updated. Open NikioCam on phone.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "APK update unconfirmed. Check build, USB and camera.",
+    "PROFILE KAMERY": "CAMERA PROFILES",
+    "Możliwe przyczyny spadku FPS": "Possible FPS bottlenecks"
+  },
+  "de": {
+    "Aktualizuj APK przez USB": "APK per USB aktualisieren",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Zuerst Empfänger trennen und Kamera stoppen.",
+    "Aktualizowanie APK…": "APK wird aktualisiert…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK aktualisiert. NikioCam am Handy öffnen.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "APK-Update unbestätigt. Build, USB und Kamera prüfen.",
+    "PROFILE KAMERY": "KAMERAPROFILE",
+    "Możliwe przyczyny spadku FPS": "Mögliche FPS-Engpässe"
+  },
+  "es": {
+    "Aktualizuj APK przez USB": "Actualizar APK por USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Desconecta el receptor y detén la cámara.",
+    "Aktualizowanie APK…": "Actualizando APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK actualizado. Abre NikioCam en el móvil.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Actualización sin confirmar. Revisa build, USB y cámara.",
+    "PROFILE KAMERY": "PERFILES DE CÁMARA",
+    "Możliwe przyczyny spadku FPS": "Posibles causas de caída de FPS"
+  },
+  "fr": {
+    "Aktualizuj APK przez USB": "Mettre à jour APK par USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Déconnecter le récepteur et arrêter la caméra.",
+    "Aktualizowanie APK…": "Mise à jour APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK mis à jour. Ouvrir NikioCam sur le téléphone.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Mise à jour non confirmée. Vérifier build, USB et caméra.",
+    "PROFILE KAMERY": "PROFILS CAMÉRA",
+    "Możliwe przyczyny spadku FPS": "Causes possibles de baisse FPS"
+  },
+  "pt": {
+    "Aktualizuj APK przez USB": "Atualizar APK por USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Desliga o recetor e para a câmara.",
+    "Aktualizowanie APK…": "A atualizar APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK atualizado. Abre NikioCam no telemóvel.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Atualização não confirmada. Verifica build, USB e câmara.",
+    "PROFILE KAMERY": "PERFIS DE CÂMARA",
+    "Możliwe przyczyny spadku FPS": "Possíveis causas de queda de FPS"
+  },
+  "it": {
+    "Aktualizuj APK przez USB": "Aggiorna APK via USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Disconnetti il ricevitore e ferma la camera.",
+    "Aktualizowanie APK…": "Aggiornamento APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK aggiornato. Apri NikioCam sul telefono.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Aggiornamento non confermato. Controlla build, USB e camera.",
+    "PROFILE KAMERY": "PROFILI CAMERA",
+    "Możliwe przyczyny spadku FPS": "Possibili cause calo FPS"
+  },
+  "nl": {
+    "Aktualizuj APK przez USB": "APK bijwerken via USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Verbreek ontvanger en stop camera eerst.",
+    "Aktualizowanie APK…": "APK bijwerken…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK bijgewerkt. Open NikioCam op telefoon.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Update onbevestigd. Controleer build, USB en camera.",
+    "PROFILE KAMERY": "CAMERAPROFIELEN",
+    "Możliwe przyczyny spadku FPS": "Mogelijke FPS-knelpunten"
+  },
+  "uk": {
+    "Aktualizuj APK przez USB": "Оновити APK через USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Спочатку від'єднайте приймач і зупиніть камеру.",
+    "Aktualizowanie APK…": "Оновлення APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK оновлено. Відкрийте NikioCam на телефоні.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Оновлення не підтверджено. Перевірте збірку, USB і камеру.",
+    "PROFILE KAMERY": "ПРОФІЛІ КАМЕРИ",
+    "Możliwe przyczyny spadku FPS": "Можливі причини падіння FPS"
+  },
+  "ru": {
+    "Aktualizuj APK przez USB": "Обновить APK по USB",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Сначала отключите приёмник и остановите камеру.",
+    "Aktualizowanie APK…": "Обновление APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK обновлён. Откройте NikioCam на телефоне.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Обновление не подтверждено. Проверьте сборку, USB и камеру.",
+    "PROFILE KAMERY": "ПРОФИЛИ КАМЕРЫ",
+    "Możliwe przyczyny spadku FPS": "Возможные причины падения FPS"
+  },
+  "tr": {
+    "Aktualizuj APK przez USB": "APK'yi USB ile güncelle",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "Önce alıcıyı ayır ve kamerayı durdur.",
+    "Aktualizowanie APK…": "APK güncelleniyor…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK güncellendi. Telefonda NikioCam'i aç.",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "Güncelleme doğrulanmadı. Derleme, USB ve kamerayı kontrol et.",
+    "PROFILE KAMERY": "KAMERA PROFİLLERİ",
+    "Możliwe przyczyny spadku FPS": "Olası FPS düşüş nedenleri"
+  },
+  "zh-CN": {
+    "Aktualizuj APK przez USB": "通过USB更新APK",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "请先断开接收端并停止摄像头。",
+    "Aktualizowanie APK…": "正在更新APK…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK已更新，请在手机上打开NikioCam。",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "更新未确认，请检查构建、USB和摄像头状态。",
+    "PROFILE KAMERY": "摄像头配置",
+    "Możliwe przyczyny spadku FPS": "可能的帧率瓶颈"
+  },
+  "ja": {
+    "Aktualizuj APK przez USB": "USBでAPK更新",
+    "Najpierw rozłącz odbiornik i zatrzymaj kamerę.": "先に受信側を切断しカメラを停止してください。",
+    "Aktualizowanie APK…": "APK更新中…",
+    "APK zaktualizowany. Otwórz NikioCam na telefonie.": "APK更新完了。スマホでNikioCamを開いてください。",
+    "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery.": "更新未確認。ビルド、USB、カメラを確認してください。",
+    "PROFILE KAMERY": "カメラプロファイル",
+    "Możliwe przyczyny spadku FPS": "FPS低下の可能性"
+  }
+}
+for lang, values in _RELEASE_STRINGS.items():
+    _TABLE[lang].update(values)
 _PATTERNS = {
     lang: re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)) + r")(?!\w)")
     for lang, table in _TABLE.items()
@@ -437,3 +549,19 @@ HELP.update({
     "zh-CN": "1. 在手机上启动推流。\n2. 连接前选择视频输出。\n3. 通过USB或网络连接。\n\nOBS摄像头需要OBS Virtual Camera。请勿同时启动OBS虚拟摄像头输出。Unity Capture需要独立驱动。OBS桥接使用NikioCam插件。\n虚拟摄像头仅传输视频。F8保存不含RTSP地址的诊断报告。",
     "ja": "1. スマホで配信を開始します。\n2. 接続前に映像出力を選択します。\n3. USBまたはネットワークで接続します。\n\nOBSカメラにはOBS Virtual Cameraが必要です。OBSの仮想カメラ出力を同時に開始しないでください。Unity Captureには専用ドライバーが必要です。OBSブリッジはNikioCamプラグインを使用します。\n仮想カメラは映像のみ送信します。F8でRTSPアドレスを含まない診断を保存します。",
 })
+
+APK_CONSENT = {
+    "en": "Install the matching locally built APK on the connected USB phone? Stop the camera first and keep NikioCam open with ADB control enabled. The app will not start automatically. Android checks update signatures.",
+    "pl": "Zainstalować zgodny lokalny APK na telefonie USB? Najpierw zatrzymaj kamerę i pozostaw NikioCam otwarte ze zgodą ADB. Kamera nie uruchomi się automatycznie. Android sprawdza podpis aktualizacji.",
+    "de": "Passende lokal erstellte APK auf dem USB-Handy installieren? Kamera zuerst stoppen, NikioCam mit ADB-Steuerung geöffnet lassen. Kein automatischer Kamerastart. Android prüft die Update-Signatur.",
+    "es": "¿Instalar el APK local correspondiente en el móvil USB? Detén la cámara y deja NikioCam abierto con control ADB. No se iniciará automáticamente. Android comprueba la firma.",
+    "fr": "Installer l'APK local correspondant sur le téléphone USB ? Arrêter la caméra et laisser NikioCam ouvert avec ADB activé. Pas de démarrage automatique. Android vérifie la signature.",
+    "pt": "Instalar o APK local correspondente no telemóvel USB? Para a câmara e mantém NikioCam aberto com controlo ADB. Sem início automático. O Android verifica a assinatura.",
+    "it": "Installare l'APK locale corrispondente sul telefono USB? Ferma la camera e lascia NikioCam aperto con controllo ADB. Nessun avvio automatico. Android verifica la firma.",
+    "nl": "Overeenkomstige lokale APK op USB-telefoon installeren? Stop de camera en laat NikioCam open met ADB-bediening. Geen automatische camerastart. Android controleert de handtekening.",
+    "uk": "Встановити відповідний локальний APK на телефон USB? Зупиніть камеру й залиште NikioCam відкритим із дозволом ADB. Автоматичного запуску не буде. Android перевіряє підпис.",
+    "ru": "Установить соответствующий локальный APK на USB-телефон? Остановите камеру и оставьте NikioCam открытым с разрешением ADB. Автозапуска не будет. Android проверяет подпись.",
+    "tr": "Eşleşen yerel APK USB telefona yüklensin mi? Kamerayı durdur ve ADB kontrolü açık NikioCam'i açık bırak. Otomatik kamera başlatılmaz. Android imzayı denetler.",
+    "zh-CN": "在USB手机上安装对应的本地APK？请先停止摄像头，保持NikioCam打开并启用ADB控制。不会自动启动摄像头。Android会验证更新签名。",
+    "ja": "対応するローカルAPKをUSBスマホにインストールしますか？カメラを停止し、ADB操作を有効にしたNikioCamを開いたままにしてください。カメラは自動起動しません。Androidが署名を検証します。",
+}

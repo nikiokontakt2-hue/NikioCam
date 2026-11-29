@@ -38,7 +38,9 @@ from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, c
 from auto_tune import AutoTune
 from control_policy import AutoRollback, queue_screen
 from session_health import SessionHealth, trend_text
-from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP
+from local_apk import package_root, find_package, install_update
+from quality_policy import PROFILES as CAMERA_PROFILES, stage_profile, bottlenecks
+from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP, APK_CONSENT
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from decoder_policy import DecoderTrial
@@ -56,7 +58,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.52"
+APP_VERSION = "0.6.53"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -876,6 +878,17 @@ class UnifiedReceiverWindow:
                     self.pending_field = None
             else:
                 self.phone_status, completed_serial = payload
+                if command == "apk_update":
+                    self.camera_original = {}
+                    self.camera_draft = {}
+                    self.camera_choices = {}
+                    self.camera_serial = None
+                    self.camera_report = None
+                    self.camera_read_at = 0.0
+                    self.camera_report_serial = None
+                    self.camera_undo = {}
+                    self.camera_undo_serial = None
+                    self.auto_rollback.clear()
             self.phone_command_busy = False
             if command in ("black_auto", "black_on", "black_off"):
                 self.tripod_black_status = self.phone_status
@@ -1625,6 +1638,7 @@ class UnifiedReceiverWindow:
             self._add_label("tripod_hint", "Podwójne dotknięcie przywraca ekran telefonu.", x, top - 560, 9, color=p["muted"])
             self._add_label("battery_line", "", x, top - 590, 10)
             self._add_label("battery_hint", "", x, top - 610, 9, color=p["muted"])
+            self._add_button("apk_update", x, top - 662, w, 34, "Aktualizuj APK przez USB")
         elif self.active_tab == "camera":
             self._add_button("cam_read", x, top - 210, 124, 32, "Odczytaj", accent=True)
             self._add_button("cam_safe", x + 132, top - 210, 124, 32, "1080p60 / 20")
@@ -1669,6 +1683,9 @@ class UnifiedReceiverWindow:
             self._add_button("preset_eco", x, top - 500, 190, 30, "Małe obciążenie")
             self._add_button("preset_quality", x + 198, top - 500, 190, 30, "Pełny podgląd")
             self._add_label("decoder_hint", "CPU → GPU → AUTO", x, top - 532, 10, color=p["muted"])
+            self._add_label("profile_heading", "PROFILE KAMERY", x, top - 557, 10, emphasis=True)
+            for index, (name, _) in enumerate(CAMERA_PROFILES):
+                self._add_button("camera_profile_" + str(index), x + index%2*198, top - 598 - index//2*42, 190, 34, name)
         elif self.active_tab == "diagnostics":
             for i, (name, label) in enumerate((("input_fps", "DEKODER"), ("output_fps", "WYJŚCIE"), ("preview_fps", "PODGLĄD"))):
                 bx = x + i * 132
@@ -1686,6 +1703,8 @@ class UnifiedReceiverWindow:
             self._add_label("trend", "", x, top - 576, 10, color=p["muted"])
             self._add_label("decoder_trial", "", x, top - 602, 10, color=p["muted"])
             self._add_label("reconnect_reason", "", x, top - 622, 9, color=p["muted"])
+            self._add_label("bottleneck_title", "Możliwe przyczyny spadku FPS", x, top - 650, 10, emphasis=True)
+            self._add_label("bottleneck", "", x, top - 674, 9, color=p["muted"])
         elif self.active_tab == "about":
             self._add_label("about_title", "NikioCam • " + APP_VERSION, x, top - 196, 16, emphasis=True)
             self._add_label("about_text", "Darmowa kamera do OBS • bez znaku wodnego", x, top - 224, 10)
@@ -1768,6 +1787,8 @@ class UnifiedReceiverWindow:
         put("recovery", f"Próby: {s.connection_attempts} • wznowienia: {s.reconnects} • przerwa: {s.retry_delay_s:g} s")
         put("decoder_trial", f"CPU/GPU: {s.decoder_trial} • AUTO: {s.decoder_trials}/1")
         put("reconnect_reason", f"RTSP: {s.last_reconnect_reason}")
+        if self.active_tab == "diagnostics":
+            put("bottleneck", " / ".join(self._quality_codes()))
         info = self.obs_video_bridge.endpoint
         if video.last_error:
             info = video.last_error if self.video_output != "bridge" else "Błąd mostka OBS. Sprawdź połączenie."
@@ -1859,6 +1880,18 @@ class UnifiedReceiverWindow:
                     self._ui_dirty = True
                 else:
                     self.phone_status = "Brak poprzedniej konfiguracji do cofnięcia."
+            elif name.startswith("camera_profile_"):
+                if self.auto_tune.enabled:
+                    self.auto_tune.stop("AUTO: przejęto sterowanie ręczne")
+                if self.camera_original and (not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined")):
+                    index = int(name.rsplit("_", 1)[1])
+                    self.camera_draft.update(stage_profile(index, self.camera_original))
+                    self.phone_status = "Profil przygotowany. Kliknij Zapisz + restart."
+                    self.active_tab = "camera"
+                else:
+                    self.active_tab = "camera"
+                    self.remote_camera("read")
+                self._ui_dirty = True
             elif name == "cam_safe":
                 if self.camera_original and (not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined")):
                     self.camera_draft.update({k:v for k,v in SAFE.items() if k in self.camera_original})
@@ -1898,6 +1931,8 @@ class UnifiedReceiverWindow:
                 self._ui_dirty = True
             elif name in ("phone_open", "phone_start", "phone_stop", "phone_status"):
                 self.send_phone_command(name[6:])
+            elif name == "apk_update":
+                self.update_phone_apk()
             elif name == "export":
                 self.request_combined_diagnostics()
             elif name == "folder":
@@ -2148,6 +2183,48 @@ class UnifiedReceiverWindow:
             self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command, command in ("read", "apply", "auto_apply"), applied)))
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
+    def _quality_codes(self):
+        now = time.monotonic()
+        fresh = bool(self.camera_read_at and 0 <= now-self.camera_read_at < 25)
+        frame = self.last_stats.last_frame_at
+        live = bool(frame and 0 <= now-frame < 2)
+        stats = vars(self.last_stats) if live else {}
+        return bottlenecks(self.camera_report, stats,
+                           self.obs_video_bridge.snapshot_stats().publish_fps if live else None,
+                           fresh and self.active_usb)
+
+    def update_phone_apk(self):
+        if self.self_test or self.closing:
+            return
+        if self.phone_command_busy or self.stopping_worker or (self.worker and self.worker.is_alive()):
+            self.phone_status = "Najpierw rozłącz odbiornik i zatrzymaj kamerę."
+            self._ui_dirty = True
+            return
+        import ctypes
+        if ctypes.windll.user32.MessageBoxW(None, APK_CONSENT[self.language], APP_TITLE, 0x24) != 6:
+            return
+        self.phone_command_busy = True
+        self.phone_inflight = "apk_update"
+        self.phone_inflight_serial = None
+        self.phone_status = "Aktualizowanie APK…"
+        self.auto_tune.stop("AUTO: przejęto sterowanie ręczne")
+        self._ui_dirty = True
+
+        def work():
+            serial = None
+            try:
+                start = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+                apk, _ = find_package(package_root(start), APP_VERSION)
+                adb = find_adb()
+                run = lambda *args: _run(adb, *args)
+                serial = run("-d", "get-serialno").strip()
+                install_update(adb, run, apk, serial)
+                message = "APK zaktualizowany. Otwórz NikioCam na telefonie."
+            except Exception:
+                message = "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery."
+            self.phone_commands.put_nowait(("apk_update", (message, serial)))
+        threading.Thread(target=work, name="nikio-apk-update", daemon=True).start()
+
     def send_phone_command(self, command, pinned_serial=None):
         if command == "stop":
             self.pending_screen = None
@@ -2284,6 +2361,7 @@ class UnifiedReceiverWindow:
             "phone_read_age_s": round(max(0, time.monotonic()-self.camera_read_at), 2) if self.camera_read_at else None,
             "phone_fresh_for_export": bool(fresh_phone),
             "phone_recent_samples": list(self.camera_history),
+            "possible_bottlenecks": list(self._quality_codes()),
             "session_health": {"summary": self.session_health.summary(time.monotonic()),
                                "samples": list(self.session_health.samples),
                                "events": list(self.session_health.events)},

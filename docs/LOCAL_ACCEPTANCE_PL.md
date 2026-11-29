@@ -110,3 +110,6 @@ After confirmed AUTO writes, turn off AUTO and use Undo AUTO, inspect staged cha
 Settings GPU button cycles CPU, GPU, AUTO; reconnect explicitly to apply. Under sustained CPU decode pressure check one receiver-only trial, confirmed D3D11VA, and CPU fallback on failure. Compare identical codec, resolution and frame cadence; check actual output FPS, delay and OBS. Verify manual refresh interrupts retry wait and STOP remains responsive. F8 includes last reconnect reason and trial state. APK 0.6.49–52 compatible. No physical performance claim until tested.
 
 During an observed GPU trial camera AUTO should pause decisions. Confirm selector explicitly shows CPU/GPU/AUTO. Physical Windows test must compare output, not just packet-decode timing.
+
+## v0.6.53
+Build both locally to produce matching manifest. Disconnect receiver, STOP camera, keep phone app open and ADB control enabled, then USB > Update APK; verify data retained and no automatic start. If signature mismatch, do not uninstall. Test presets: select, inspect staged draft, explicit save/restart. Compare F8 possible_bottlenecks with known lighting and actual FPS; test missing/stale readings. Local tests and physical validation required.
