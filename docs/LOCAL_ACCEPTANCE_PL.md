@@ -82,3 +82,6 @@ Zaktualizuj APK i EXE. Uruchom kamerę jawnie, połącz USB, wybierz Kamera > AU
 
 ## v0.6.44
 Sprawdź odczyt wszystkich czterech stron Kamera i klik Stałe 60 w trakcie telemetrii. Sprawdź zachowanie niezapisanego szkicu przy Odczytaj i F8, zapis + restart, profil i cofnięcie. Po USB na aktywnej kamerze ekran ma stać się czarny, dwukrotne dotknięcie ma przywrócić ekran bez ponownego wygaszania przez monitor. Sprawdź również przełącznik USB > Auto czarny ekran, Pokaż ekran, STOP, odłączenie kabla, stan termiczny i raport F8. Nie testuj przez celowe przegrzewanie. Lokalny EXE smoke test sprawdza etykietę i kliknięcie fixed60, nie sprzęt.
+
+## v0.6.45
+Uruchom na schłodzonym telefonie, sprawdź USB/Kamera: procent, temperatura baterii, prąd netto, typ zasilania. Porównaj F8 po 1 i 10 minutach przy 1080p60, bez celowego przegrzewania. Zmiana czarnego ekranu powinna odłączyć tylko podgląd lokalny; sprawdź zachowanie obrazu PC i OBS, podwójne dotknięcie oraz brak podglądu w raporcie. Sprawdź termikę i bitrate, zachowanie ręcznych ustawień po STOP, i różnicę między portami USB. Nie wyłączaj ochrony termicznej. Ujemny prąd baterii nie jest pomiarem prądu wejściowego USB.

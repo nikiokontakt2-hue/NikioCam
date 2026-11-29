@@ -34,7 +34,7 @@ except ImportError:
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
-from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
 from auto_tune import AutoTune
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
@@ -52,7 +52,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.44"
+APP_VERSION = "0.6.45"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -874,10 +874,11 @@ class UnifiedReceiverWindow:
             serial = self.worker.usb_serial
             visible_camera = self.active_tab == "camera" and self.controls_visible and not self.window_hidden
             fresh_frame = self.last_stats.last_frame_at and time.monotonic() - self.last_stats.last_frame_at < 2
-            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled or (self.tripod_black_pending and fresh_frame):
+            visible_power = self.active_tab in ("usb", "diagnostics") and self.controls_visible and not self.window_hidden
+            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled or (self.tripod_black_pending and fresh_frame) or visible_power or fresh_frame:
                 self.camera_auto_serial = serial
-                self.camera_poll_at = time.monotonic() + 4.0
                 self.remote_camera("monitor")
+                self.camera_poll_at = time.monotonic() + (4.0 if visible_camera or self.auto_tune.enabled or self.tripod_black_pending else 15.0)
         interval = update_interval(active=bool(self.worker and self.worker.is_alive()),
                                    preview=self.preview_enabled, hidden=self.window_hidden,
                                    eco=self.eco_preview, closing=self.closing or self.stopping_worker)
@@ -1465,6 +1466,8 @@ class UnifiedReceiverWindow:
                 "Start z Windowsem: " + on(self.startup_enabled) if self.startup_available else "Start z Windowsem (tylko EXE)", active=self.startup_enabled)
             self._add_button("tripod_black", x, top - 542, w, 34, "Auto czarny ekran: " + on(self.tripod_black), active=self.tripod_black)
             self._add_label("tripod_hint", "Podwójne dotknięcie przywraca ekran telefonu.", x, top - 560, 9, color=p["muted"])
+            self._add_label("battery_line", "", x, top - 590, 10)
+            self._add_label("battery_hint", "", x, top - 610, 9, color=p["muted"])
         elif self.active_tab == "camera":
             self._add_button("cam_read", x, top - 210, 124, 32, "Odczytaj", accent=True)
             self._add_button("cam_safe", x + 132, top - 210, 124, 32, "1080p60 / 20")
@@ -1489,6 +1492,8 @@ class UnifiedReceiverWindow:
             self._add_label("cam_lag", "", x, top - 588, 9, color=p["muted"])
             self._add_button("cam_auto", x, top - 632, w, 32, "AUTO: " + on(self.auto_tune.enabled), active=self.auto_tune.enabled)
             self._add_label("cam_auto_status", "", x, top - 648, 9, color=p["muted"])
+            self._add_label("battery_line", "", x, top - 670, 10)
+            self._add_label("battery_hint", "", x, top - 690, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1551,6 +1556,9 @@ class UnifiedReceiverWindow:
             changed = True
         put("status", self.status_text[:56])
         put("phone_status", self.phone_status[:62])
+        battery_line, battery_hint = battery_labels(self.camera_report if time.monotonic() - self.camera_read_at < 25 else None)
+        put("battery_line", battery_line)
+        put("battery_hint", battery_hint)
         if self.active_tab == "camera":
             for field in PAGES[self.camera_page][1]:
                 put("cam_field_" + field + "_label", field_text(field, self.camera_draft, self.camera_choices))
@@ -1610,7 +1618,7 @@ class UnifiedReceiverWindow:
                 self._ui_dirty = True
             if name.startswith("tab_"):
                 self.active_tab = name[4:]
-                if self.active_tab == "camera":
+                if self.active_tab in ("camera", "usb", "diagnostics"):
                     self.camera_poll_at = 0.0
                 self._ui_dirty = True
             elif name == "cam_read" or name == "cam_report":

@@ -125,3 +125,16 @@ class CameraControlTests(unittest.TestCase):
         for update in ({"streaming": False}, {"black_screen": True}, {"thermal_level": 4}, {"encoder_fps": None}, {"thermal_stopped": True}):
             self.assertFalse(tripod_black_ready({"diagnostics": {**d, **update}}))
         self.assertFalse(tripod_black_ready(None))
+
+    def test_battery_labels_and_sample(self):
+        from camera_controls import battery_labels
+        snap = {"diagnostics":{"battery":{"percent":71,"temp_c":39.2,"plugged":2,"status":2,"average_ma":-350,"charging":True},"local_preview_active":False}}
+        line, hint = battery_labels(snap)
+        self.assertIn("71%", line)
+        self.assertIn("39.2°C", line)
+        self.assertIn("USB", line)
+        self.assertIn("-350 mA netto", hint)
+        self.assertIn("oddaje energię", hint)
+        self.assertEqual(telemetry_sample(snap,"test",60,10)["battery"]["percent"],71)
+        self.assertFalse(telemetry_sample(snap,"test",60,10)["local_preview_active"])
+        self.assertEqual(battery_labels(None), ("Bateria: brak danych",""))

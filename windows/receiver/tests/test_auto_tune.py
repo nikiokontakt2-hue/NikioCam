@@ -3,7 +3,7 @@ from auto_tune import AutoTune
 
 
 def snapshot(**kw):
-    d = {"version":"0.6.44-nikio","streaming":True,"thermal_level":1,
+    d = {"version":"0.6.45-nikio","streaming":True,"thermal_level":1,
          "thermal_protection":True,"uptime_s":30,"encoder_fps":60,
          "native_samsung":True,"sensor_metrics":{"fresh":True,"fps":60,"exposure_ms":15}}
     d.update(kw)
@@ -28,7 +28,7 @@ class AutoTuneTests(unittest.TestCase):
         s = snapshot()
         a = self.run_samples(s)
         self.assertEqual(a[:2],[None,None])
-        self.assertEqual(a[2],("apply",{"no_preview":True,"dim_screen":True,"bitrate":20,"hevc":False}))
+        self.assertEqual(a[2],("apply",{"no_preview":True,"bitrate":20,"hevc":False}))
         self.assertEqual(self.run_samples(s,40),[None]*3)
 
     def test_hot_only_receiver_refresh(self):

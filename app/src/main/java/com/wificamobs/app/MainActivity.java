@@ -19,6 +19,7 @@ import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
+import android.os.BatteryManager;
 import android.graphics.SurfaceTexture;
 import android.os.Bundle;
 import android.util.Range;
@@ -218,7 +219,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                     thermalAction = "Nie udało się zmienić bitrate";
                 }
             }
-            if (activityResumed) updateFpsDiagnostics();
+            if (activityResumed && !blackScreenActive) updateFpsDiagnostics();
             thermalHandler.postDelayed(this, 5000L);
         }
     };
@@ -849,6 +850,32 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         }
     }
 
+    private org.json.JSONObject batterySnapshot() throws org.json.JSONException {
+        org.json.JSONObject b = new org.json.JSONObject();
+        Intent state = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (state != null) {
+            int level = state.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = state.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            int temperature = state.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+            int voltage = state.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
+            b.put("percent", level >= 0 && scale > 0 && level <= scale ? Math.round(100.0 * level / scale) : org.json.JSONObject.NULL);
+            b.put("temp_c", temperature != Integer.MIN_VALUE ? temperature / 10.0 : org.json.JSONObject.NULL);
+            b.put("voltage_mv", voltage > 0 ? voltage : org.json.JSONObject.NULL);
+            b.put("plugged", state.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1));
+            b.put("status", state.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN));
+            b.put("health", state.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN));
+        }
+        BatteryManager manager = (BatteryManager) getSystemService(BATTERY_SERVICE);
+        if (manager != null) {
+            int current = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            int average = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE);
+            b.put("current_ma", current == Integer.MIN_VALUE ? org.json.JSONObject.NULL : current / 1000.0);
+            b.put("average_ma", average == Integer.MIN_VALUE ? org.json.JSONObject.NULL : average / 1000.0);
+            b.put("charging", manager.isCharging());
+        }
+        return b;
+    }
+
     private org.json.JSONObject diagnosticSnapshot() throws org.json.JSONException {
         long now = android.os.SystemClock.elapsedRealtime();
         org.json.JSONObject report = new org.json.JSONObject();
@@ -889,6 +916,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("background", foregroundToken != null);
             report.put("black_screen", blackScreenActive);
             report.put("local_preview_requested", !noPreviewSwitch.isChecked() && foregroundToken == null);
+            report.put("local_preview_active", highSpeedStream != null && highSpeedStream.isOnPreview());
+            report.put("thermal_action", thermalAction);
+            try { report.put("battery", batterySnapshot()); }
+            catch (Exception ignored) { report.put("battery", new org.json.JSONObject()); }
         return report;
     }
 
@@ -2597,8 +2628,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         updateKeepScreenOn();
         applyScreenDim();
-        // Avoid an unnecessary idle camera session. Do not touch an active stream's surface.
-        if (!isStreamingNow() && rtspCamera != null) {
+        // StreamBase supports detaching the local preview while the encoder keeps running.
+        // Do not use the legacy Camera2 stopPreview API on an active stream.
+        if (isStreamingNow() && usingStreamBase && highSpeedStream != null) {
+            try { if (highSpeedStream.isOnPreview()) highSpeedStream.stopPreview(); }
+            catch (Exception e) { status("Nie udało się wyłączyć podglądu AMOLED: " + safeMessage(e)); }
+        } else if (!isStreamingNow() && rtspCamera != null) {
             try { if (rtspCamera.isOnPreview()) rtspCamera.stopPreview(); } catch (Exception ignored) { }
         }
     }

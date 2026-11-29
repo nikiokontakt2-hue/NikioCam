@@ -41,7 +41,7 @@ class AutoTune:
             return None
         d = snapshot.get("diagnostics", {})
         c = snapshot.get("config", {})
-        if d.get("version") != "0.6.44-nikio":
+        if d.get("version") != "0.6.45-nikio":
             self.stop("AUTO: zaktualizuj APK")
             return None
         if not d.get("streaming"):
@@ -77,8 +77,7 @@ class AutoTune:
         if level < 3 and self.count < 2:
             if c.get("no_preview") is False:
                 patch["no_preview"] = True
-            if c.get("dim_screen") is False:
-                patch["dim_screen"] = True
+            # AMOLED already dims the display; preserve the user's manual brightness preference.
             if number(c.get("bitrate")) and c["bitrate"] > 20:
                 patch["bitrate"] = 20
             if c.get("hevc") is True and (pressure or stalled):

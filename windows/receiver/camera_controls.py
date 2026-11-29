@@ -103,6 +103,8 @@ def telemetry_sample(snapshot, utc, decode_fps, relative_delay_ms):
     return {"utc": utc, "streaming": bool(d.get("streaming")),
             "encoder_fps": d.get("encoder_fps"), "active_mbps": d.get("active_mbps"),
             "thermal": d.get("thermal_level"), "sensor": sensor if isinstance(sensor, dict) else {},
+            "battery": d.get("battery") if isinstance(d.get("battery"), dict) else {},
+            "local_preview_active": d.get("local_preview_active"),
             "decode_fps": decode_fps, "relative_delay_ms": relative_delay_ms}
 
 
@@ -160,3 +162,26 @@ def tripod_black_ready(snapshot):
             d.get("black_screen") is False and d.get("thermal_stopped") is not True and
             type(d.get("thermal_level")) is int and 0 <= d["thermal_level"] < 4 and
             type(d.get("encoder_fps")) in (int, float) and d["encoder_fps"] > 0)
+
+def battery_labels(snapshot):
+    """Current is battery net current, not negotiated USB input current."""
+    d = (snapshot or {}).get("diagnostics", {})
+    b = d.get("battery", {}) if isinstance(d, dict) else {}
+    if not isinstance(b, dict) or not b:
+        return "Bateria: brak danych", ""
+    def fmt(key, suffix, digits=0):
+        v = b.get(key)
+        return f"{v:.{digits}f}{suffix}" if type(v) in (int, float) else "—"
+    source = {0:"bez zasilania", 1:"AC", 2:"USB", 4:"bezprz.", 8:"dock"}.get(b.get("plugged"), "zasilanie ?")
+    current = b.get("average_ma")
+    if type(current) not in (int, float):
+        current = b.get("current_ma")
+    net = f"{current:+.0f} mA netto" if type(current) in (int, float) else "prąd —"
+    line = f"Bateria: {fmt('percent','%')} • {fmt('temp_c','°C',1)} • {source}"
+    if b.get("plugged", -1) > 0 and type(current) in (int, float) and current < -100:
+        hint = f"{net} • bateria oddaje energię"
+    elif b.get("plugged", -1) > 0 and b.get("status") == 4:
+        hint = f"{net} • ładowanie wstrzymane"
+    else:
+        hint = net + (" • ładowanie" if b.get("charging") is True else "")
+    return line, hint
