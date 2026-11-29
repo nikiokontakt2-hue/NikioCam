@@ -98,6 +98,26 @@ class VideoBridgeTests(unittest.TestCase):
         finally:
             bridge.close()
 
+    def test_worker_wakes_on_frame_and_closes_idle(self):
+        import threading
+        from unittest.mock import patch
+        bridge = ObsVideoBridge(enabled=True)
+        done = threading.Event()
+        received = []
+        def publish(frame):
+            received.append(frame)
+            done.set()
+        try:
+            with patch.object(bridge, "_publish_frame", side_effect=publish):
+                bridge.submit_frame("fresh")
+                self.assertTrue(done.wait(2))
+                bridge.reset()
+                self.assertEqual(received, ["fresh"])
+                self.assertTrue(bridge.close())
+            self.assertIsNone(bridge._thread)
+        finally:
+            bridge.close()
+
 
 if __name__ == "__main__":
     unittest.main()

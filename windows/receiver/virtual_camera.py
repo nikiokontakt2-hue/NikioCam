@@ -1,7 +1,6 @@
 """Optional Windows video output via an installed virtual camera driver."""
 from __future__ import annotations
 
-import queue
 import threading
 import time
 
@@ -126,17 +125,16 @@ class VirtualCameraBridge(ObsVideoBridge):
         generation = self._generation
         try:
             while not self._stop.is_set():
-                try:
-                    item = self._queue.get(timeout=0.1)
-                except queue.Empty:
-                    item = None
+                item = self._mailbox.take()
+                if item is None:
+                    break
                 with self._publish_lock:
                     if self._generation != generation:
                         self._release_device()
                         generation = self._generation
                     if self._stop.is_set():
                         break
-                    if item is not None and item[0] == generation:
+                    if item[0] == generation and item[1] is not None:
                         self._publish_frame(item[1])
                     item = None
         finally:

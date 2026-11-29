@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import os
-import queue
 import struct
 import threading
 import time
 from dataclasses import dataclass
 from multiprocessing import shared_memory
 from typing import Optional
+from latest_mailbox import LatestMailbox
 
 SHM_NAME = "CamDroidVideoV1"
 MAGIC = b"CDV1"
@@ -62,7 +62,7 @@ class ObsVideoBridge:
     def __init__(self, enabled: bool = True) -> None:
         self.enabled = bool(enabled)
         self.stats = VideoBridgeStats()
-        self._queue: queue.Queue = queue.Queue(maxsize=1)
+        self._mailbox = LatestMailbox()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._shm: Optional[shared_memory.SharedMemory] = None
@@ -103,12 +103,12 @@ class ObsVideoBridge:
     def close(self, wait: float = 1.5) -> bool:
         self._closed = True
         self._stop.set()
+        self._mailbox.close()
         if self._thread and self._thread is not threading.current_thread():
             self._thread.join(timeout=wait)
         if self._thread and self._thread.is_alive():
             return False
         self._thread = None
-        self._clear_queue()
         shm = self._shm
         self._invalidate_latest()
         self._shm = None
@@ -136,8 +136,7 @@ class ObsVideoBridge:
     def reset(self) -> None:
         # Serialize with the writer; a dequeued old frame carries its old generation.
         with self._publish_lock:
-            self._generation += 1
-            self._clear_queue()
+            self._generation = self._mailbox.reset()
             self._invalidate_latest()
             self._visible_mode = "landscape"
             self._aspect_candidate = None
@@ -170,25 +169,17 @@ class ObsVideoBridge:
         if self._closed or not self.enabled or frame is None:
             return
         self.start()
+        # Atomically replace only an actually pending frame; a consumer that
+        # wins the race no longer causes a false drop count.
+        accepted, replaced = self._mailbox.offer(frame)
+        if not accepted:
+            return
         with self._lock:
             self.stats.frames_submitted += 1
+            self.stats.frames_dropped += int(replaced)
             submitted = self.stats.frames_submitted & 0xFFFFFFFF
         if self._shm is not None:
             struct.pack_into("<I", self._shm.buf, 60, submitted)
-        try:
-            self._queue.put_nowait((self._generation, frame))
-        except queue.Full:
-            try:
-                self._queue.get_nowait()
-            except queue.Empty:
-                pass
-            with self._lock:
-                self.stats.frames_dropped += 1
-            try:
-                self._queue.put_nowait((self._generation, frame))
-            except queue.Full:
-                with self._lock:
-                    self.stats.frames_dropped += 1
 
     def snapshot_stats(self) -> VideoBridgeStats:
         with self._lock:
@@ -196,13 +187,6 @@ class ObsVideoBridge:
             if self._last_publish_at <= 0 or time.monotonic() - self._last_publish_at >= 2.0:
                 snapshot.publish_fps = 0.0
             return snapshot
-
-    def _clear_queue(self) -> None:
-        while True:
-            try:
-                self._queue.get_nowait()
-            except queue.Empty:
-                return
 
     def _ensure_shared_memory(self) -> None:
         if self._shm is not None:
@@ -478,7 +462,7 @@ class ObsVideoBridge:
             candidate = "landscape"
 
         if candidate == self._aspect_candidate:
-            self._aspect_candidate_hits += 1
+            self._aspect_candidate_hits = min(3, self._aspect_candidate_hits + 1)
         else:
             self._aspect_candidate = candidate
             self._aspect_candidate_hits = 1
@@ -674,9 +658,12 @@ class ObsVideoBridge:
 
     def _run(self) -> None:
         while not self._stop.is_set():
-            try:
-                generation, frame = self._queue.get(timeout=0.2)
-            except queue.Empty:
+            item = self._mailbox.take()
+            if item is None:
+                break
+            generation, frame = item
+            item = None
+            if frame is None:
                 continue
             try:
                 with self._publish_lock:

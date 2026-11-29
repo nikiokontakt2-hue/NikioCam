@@ -118,6 +118,20 @@ class ReceiverCoreTests(unittest.TestCase):
         self.assertEqual(frame, "b")
         self.assertEqual(overwritten, 1)
 
+    def test_consumed_preview_surface_released(self):
+        import weakref
+        class Frame: pass
+        slot = LatestFrameSlot()
+        frame = Frame(); ref = weakref.ref(frame)
+        slot.publish(frame); del frame
+        item = slot.take_if_new(0)
+        self.assertIsNotNone(ref())
+        del item
+        self.assertIsNone(ref())
+        self.assertIsNone(slot.take_if_new(0))
+        slot.publish(Frame())
+        self.assertEqual(slot.overwritten_total, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

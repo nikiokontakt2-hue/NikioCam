@@ -169,3 +169,6 @@ Connect one authorized phone, provoke failed forward setup (do not change existi
 
 ## v0.6.66
 Verify F8 retains recent historical samples after failed read/STOP but current trend resets; reconnect and gather fresh continuous samples. Change USB power source and confirm positive advice requires matching-source current and battery delta; compare actual battery and temperature after 15 min, 2 h and safe long run. GPU AUTO trial must not consume decoder failure budget on transport errors; run full local Python suite, actual Windows GPU/OBS/USB validation pending. Do not deliberately overheat.
+
+## v0.6.67
+Run full local Python suite, including native shared memory and simulated virtual driver tests. Verify idle native/virtual worker, repeated reset/close, OBS stale-frame clearing, virtual driver release without a subsequent frame, fresh generation after reconnect, portrait/landscape crop and full/ECO/hidden preview. Compare CPU/RAM, decoded/OBS FPS and real latency under identical 1080p60 mode for 15 minutes and longer; do not claim hardware improvement from the mailbox stress test. Full Windows, Android, OBS, physical S22 Ultra and PowerShell pending.

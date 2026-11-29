@@ -157,7 +157,10 @@ class LatestFrameSlot:
             if self._frame is None or self._seq <= after_seq:
                 return None
             self._last_taken_seq = self._seq
-            return self._seq, self._frame, self._decoded_at, self._overwritten_total
+            item = self._seq, self._frame, self._decoded_at, self._overwritten_total
+            # The preview owns the returned surface; the slot must not retain it.
+            self._frame = None
+            return item
 
     @property
     def overwritten_total(self) -> int:
