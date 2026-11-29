@@ -2,7 +2,7 @@ import base64
 import json
 import unittest
 from unittest.mock import Mock
-from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft
+from camera_controls import FIELDS, SAFE, cycle, label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint
 from usb_transport import camera_request, PHONE_PACKAGE
 
 
@@ -97,3 +97,13 @@ class CameraControlTests(unittest.TestCase):
         self.assertTrue(refresh_camera_draft(config, {"fps": 60, "bitrate": 20}, "phone", "phone", config, explicit=True))
         self.assertFalse(refresh_camera_draft({}, {}, None, "phone", {}))
         self.assertFalse(refresh_camera_draft({}, {}, None, None, config))
+
+    def test_thermal_and_delay_hints(self):
+        self.assertIn("STOP termiczny", camera_telemetry({"diagnostics":{"streaming":False,"thermal_stopped":True}}))
+        self.assertIn("STOP termiczny", camera_telemetry({"diagnostics":{"streaming":False},"last_session":{"thermal_level":4}}))
+        self.assertIn("zatrzymana", camera_telemetry({"diagnostics":{"streaming":False},"last_session":{"thermal_level":2}}))
+        self.assertIn("krytyczna", camera_health_hint({"diagnostics":{"thermal_level":4}}, None)[0])
+        self.assertIn("podgląd", camera_health_hint({"diagnostics":{"thermal_level":3}}, 1200)[0])
+        self.assertIn("1200 ms", camera_health_hint({},1200)[1])
+        self.assertEqual(camera_health_hint({}, 20), ("", ""))
+        self.assertEqual(camera_health_hint(None, None), ("", ""))

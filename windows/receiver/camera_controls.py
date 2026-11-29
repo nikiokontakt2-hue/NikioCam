@@ -71,6 +71,8 @@ def camera_telemetry(snapshot):
     if not isinstance(d, dict):
         return "Brak telemetrii"
     if not d.get("streaming"):
+        if d.get("thermal_stopped") is True or ((snapshot.get("last_session") or {}).get("thermal_level", -1) in (4, 5, 6)):
+            return "Telefon: STOP termiczny"
         return "Telefon: kamera zatrzymana"
     fps = d.get("encoder_fps")
     fps_label = f"{fps:g}" if type(fps) in (int, float) else "—"
@@ -112,3 +114,22 @@ def refresh_camera_draft(original, draft, current_serial, incoming_serial, confi
     if explicit or not original or current_serial != incoming_serial:
         return True
     return not changes(original, draft)[0] and original != config
+
+
+def camera_health_hint(snapshot, relative_delay_ms):
+    """Advisory only: never change camera settings or restart the stream."""
+    d = (snapshot or {}).get("diagnostics", {})
+    if not isinstance(d, dict):
+        d = {}
+    level = d.get("thermal_level")
+    thermal = ""
+    if type(level) is int and level >= 4:
+        thermal = "Temperatura krytyczna — schłodź telefon."
+    elif type(level) is int and level == 3:
+        thermal = "Gorący telefon — wyłącz podgląd, schłodź."
+    elif d.get("thermal_stopped") is True:
+        thermal = "STOP termiczny — uruchom ręcznie po schłodzeniu."
+    lag = ""
+    if type(relative_delay_ms) in (int, float) and relative_delay_ms >= 750:
+        lag = f"Narastanie lagów: {relative_delay_ms:.0f} ms • sprawdź GPU/H.264"
+    return thermal, lag

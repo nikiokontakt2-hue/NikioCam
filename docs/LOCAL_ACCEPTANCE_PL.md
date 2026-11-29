@@ -73,3 +73,6 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 
 ## v0.6.41 — odczyt konfiguracji
 Po podłączeniu USB sprawdź, czy zakładka Kamera pokazuje wartości bez ręcznego odczytu. F8 i raport telefonu mają uzupełnić pusty szkic. Zmień bitrate bez zapisu, poczekaj na kilka automatycznych odczytów: zmiana ma pozostać. Sprawdź odczyt ręczny, zapis + restart, zmianę telefonu i powrót po rozłączeniu. Na telefonie v0.6.40 protokół pozostaje zgodny z odbiornikiem v0.6.41. Porównaj H.264/20 Mb/s, brak podglądu telefonu, chłodne urządzenie i jasne światło; potem osobno stałe 60 i ręczną ekspozycję 15 ms. Nie wyłączaj ochrony termicznej. Nie traktuj względnego opóźnienia PTS jako pomiaru całej kamery.
+
+## v0.6.42
+Odczytaj ostatni raport po naturalnym STOP termicznym; Windows powinien wskazać powód, również z APK 0.6.40 przez last_session. Nie przegrzewaj celowo urządzenia. Sprawdź ostrzeżenie o opóźnieniu podczas zwykłego testu 1080p60. Porównaj H.264 CPU i GPU oddzielnie, przy schłodzonym telefonie i wyłączonym lokalnym podglądzie. Nowe pola thermal_stopped i thermal_protection wymagają aktualizacji APK.

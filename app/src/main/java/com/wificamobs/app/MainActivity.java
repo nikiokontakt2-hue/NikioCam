@@ -863,6 +863,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("auto_bitrate", autoBitrateSwitch.isChecked());
             report.put("focus", highSpeedSource == null ? "" : highSpeedSource.getImageControlsStatus());
             report.put("thermal_level", readThermalLevel());
+            report.put("thermal_stopped", thermalStopped);
+            report.put("thermal_protection", thermalProtectionSwitch.isChecked());
             report.put("native_samsung", highSpeedSource != null && highSpeedSource.isSamsungNative60Active());
             report.put("sensor", highSpeedSource == null ? "" : highSpeedSource.getSensorTelemetry());
             report.put("sensor_metrics", highSpeedSource == null ? new org.json.JSONObject().put("fresh", false) : highSpeedSource.getSensorMetrics());

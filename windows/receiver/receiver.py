@@ -34,7 +34,7 @@ except ImportError:
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
-from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -51,7 +51,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.41"
+APP_VERSION = "0.6.42"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -1426,6 +1426,8 @@ class UnifiedReceiverWindow:
             self._add_button("cam_flush", x + 198, top - 509, 190, 30, "Odśwież odbiornik")
             self._add_label("cam_live", "", x, top - 528, 9, color=p["muted"])
             self._add_label("cam_sensor", "", x, top - 548, 9, color=p["muted"])
+            self._add_label("cam_health", "", x, top - 568, 9, color=p["muted"])
+            self._add_label("cam_lag", "", x, top - 588, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1493,6 +1495,9 @@ class UnifiedReceiverWindow:
             fresh = time.monotonic() - self.camera_read_at < 12
             put("cam_live", camera_telemetry(self.camera_report) if fresh else "Telemetria: odczytaj telefon")
             put("cam_sensor", sensor_telemetry(self.camera_report) if fresh else "Matryca: brak aktualnego pomiaru")
+            thermal, lag = camera_health_hint(self.camera_report if fresh else None, s.relative_delay_ms)
+            put("cam_health", thermal)
+            put("cam_lag", lag)
         shown = display_address(self.url_text, self.editing_url)
         caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
         put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
