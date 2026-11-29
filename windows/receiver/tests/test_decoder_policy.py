@@ -92,3 +92,11 @@ class DecoderTrialTests(unittest.TestCase):
         self.assertIsNone(d.failure())
         self.assertEqual(d.failure(),"cpu")
         self.assertIsNone(d.failure())
+
+    def test_trial_transport_failures_do_not_consume_decoder_budget(self):
+        d = self.arm()
+        for _ in range(20):
+            self.assertIsNone(d.failure(decoder_related=False))
+        self.assertEqual(d.state, "trial")
+        self.assertIsNone(d.failure())
+        self.assertEqual(d.failure(), "cpu")

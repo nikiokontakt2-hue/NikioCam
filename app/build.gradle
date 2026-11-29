@@ -10,8 +10,8 @@ android {
         applicationId 'com.wificamobs.app'
         minSdk 23
         targetSdk 35
-        versionCode 665
-        versionName '0.6.65-nikio'
+        versionCode 666
+        versionName '0.6.66-nikio'
     }
 
     buildFeatures {

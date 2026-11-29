@@ -45,10 +45,10 @@ def power_advice(summary):
     if summary.get("powered_samples", 0) < 3 or summary.get("powered_span_s", 0) < 60:
         return None
     current = summary.get("median_powered_current_ma")
-    delta = summary.get("percent_delta")
+    delta = summary.get("powered_percent_delta")
     if type(current) in (int, float) and math.isfinite(current):
         if current <= -300:
             return "POWER_DEFICIT"
-        if current >= 100 and (delta is None or delta >= 0):
+        if current >= 100 and type(delta) in (int, float) and 0 <= delta <= 100:
             return "POWER_POSITIVE"
     return None

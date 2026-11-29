@@ -66,7 +66,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.65"
+APP_VERSION = "0.6.66"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -869,15 +869,18 @@ class UnifiedReceiverWindow:
                     self.phone_status = "Odpowiedź innego telefonu odrzucona. Odczytaj ponownie."
                 if snapshot is None:
                     self.phone_clock.missing()
+                    self.session_health.missing()
                 else:
                     clock = self.phone_clock.observe(serial, snapshot)
                     if clock in ("reject", "unknown"):
+                        self.session_health.missing()
                         snapshot = None
                         self.phone_status = "Odczytaj stan ponownie."
                     elif clock == "epoch":
                         # Keep whole-session counters and existing standby/consent;
                         # only reset timestamp-dependent sample windows.
                         self.session_health.samples.clear()
+                        self.session_health.missing()
                         self.session_health.event(time.monotonic(), "phone_clock_epoch")
                         self.camera_history.clear()
                         self.session_audit.phone_stamp = None
@@ -2743,6 +2746,7 @@ class UnifiedReceiverWindow:
         self.auto_arm_until = 0.0
         self.standby.reset()
         self.auto_tune.stop("AUTO: rozłączono")
+        self.session_health.missing()
         self.session_health.event(time.monotonic(), "receiver_stop")
         self.session_audit.finish(time.monotonic(), vars(self.last_stats))
         self.verified_profile.missing()

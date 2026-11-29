@@ -86,7 +86,7 @@ class DecoderTrial:
         return "cpu"
 
     def failure(self, *, decoder_related=True):
-        if self.state == "trial" or (self.state == "gpu" and decoder_related):
+        if decoder_related and self.state in ("trial", "gpu"):
             self.failures += 1
             if self.failures >= 2:
                 return self.reject()
