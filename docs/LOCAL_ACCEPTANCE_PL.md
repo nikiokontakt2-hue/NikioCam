@@ -97,3 +97,6 @@ First launch (or old config without language) choose a language; restart and ver
 
 ## v0.6.49
 Verify all 13 locales in both themes, including Japanese and Simplified Chinese glyphs on a Windows machine with corresponding fonts installed. Verify F6, first run, persistence, help and consent dialog, and switch during active stream without reconnect. Check minimum size and all language buttons, camera settings, USB errors and thermal warnings. Android remains Polish.
+
+## v0.6.50
+During USB monitor/apply click F8; verify a combined report follows the busy command and STOP remains prioritized. During active USB open Language and use F7 or STOP button. Check trend after at least a minute and missing data after 35s without a valid sample. AUTO must not change settings on stale receiver frames or separated sample streak. Build locally, no Actions.

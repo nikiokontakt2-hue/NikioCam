@@ -3,7 +3,7 @@ from auto_tune import AutoTune
 
 
 def snapshot(**kw):
-    d = {"version":"0.6.49-nikio","streaming":True,"thermal_level":1,
+    d = {"version":"0.6.50-nikio","streaming":True,"thermal_level":1,
          "thermal_protection":True,"uptime_s":30,"encoder_fps":60,
          "native_samsung":True,"sensor_metrics":{"fresh":True,"fps":60,"exposure_ms":15}}
     d.update(kw)
@@ -85,3 +85,18 @@ class AutoTuneTests(unittest.TestCase):
         s["config"]["hevc"] = False
         self.stats = {"relative_delay_ms":0,"decode_fps":60,"decoder_backend":"CPU"}
         self.assertEqual(self.run_samples(s),[None]*3)
+
+    def test_stale_receiver_resets_streak(self):
+        s = snapshot()
+        for n in range(3):
+            s["diagnostics"]["captured_at_ms"] = 1000+n
+            self.assertIsNone(self.policy.decide(s,self.stats,20+n*4,receiver_fresh=False))
+        self.assertEqual(self.policy.count,0)
+        self.assertEqual(self.run_samples(s,40)[2][0],"apply")
+
+    def test_gap_breaks_confirmation(self):
+        s = snapshot()
+        for stamp, now in ((1,20),(2,24),(3,45)):
+            s["diagnostics"]["captured_at_ms"] = stamp
+            self.assertIsNone(self.policy.decide(s,self.stats,now))
+        self.assertEqual(self.policy.streak,1)

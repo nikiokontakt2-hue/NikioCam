@@ -238,3 +238,6 @@ Add Portuguese (Portugal), Italian, Dutch, Ukrainian, Russian, Turkish, Simplifi
 
 ### v0.6.49 follow-up
 All 77 runtime entries now translated in German, Spanish and French too (231 additional values). All 12 non-Polish locales cover the same 249 source catalog keys. The 13-locale smoke suite is longer, so packaged-test timeout is 90 seconds; normal runtime is unchanged. No native-speaker review or packaged Windows run yet.
+
+## v0.6.50 — stability and session health
+F8 during USB commands coalesces into a deferred combined report, independent of pending edits; STOP retains priority. Atomic diagnostics writes use existing helper. F7 explicitly stops phone camera during active USB, including language picker; picker also exposes STOP button and F8. AUTO requires fresh receiver frames and resets consecutive confirmation after >12s gap; malformed snapshots ignored. SessionHealth stores up to 120 streaming samples at >=14s spacing, 32 non-secret event kinds, computes recent 5-minute deltas with actual measurement spans and median net battery current for powered samples. No prediction of remaining runtime; missing/stale readings omitted. F8 includes data and event history. Diagnostics tab shows compact delta line. No capture changes. Local tests added, full Windows/Android build pending.

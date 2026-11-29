@@ -36,6 +36,7 @@ from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, Latenc
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
 from auto_tune import AutoTune
+from session_health import SessionHealth, trend_text
 from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
@@ -53,7 +54,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.49"
+APP_VERSION = "0.6.50"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -583,6 +584,8 @@ class UnifiedReceiverWindow:
         self.camera_auto_serial = None
         self.camera_report_utc = None
         self.camera_history = deque(maxlen=30)
+        self.session_health = SessionHealth()
+        self.pending_diagnostics = False
         self.camera_report_serial = None
         self.phone_inflight = None
         self.phone_inflight_serial = None
@@ -776,6 +779,7 @@ class UnifiedReceiverWindow:
                 if snapshot is not None:
                     if self.camera_report_serial != serial:
                         self.camera_history.clear()
+                        self.session_health.clear()
                     self.camera_report_serial = serial
                     self.camera_report = snapshot
                     self.camera_read_at = time.monotonic()
@@ -783,6 +787,8 @@ class UnifiedReceiverWindow:
                     self.camera_report_utc = datetime.now(timezone.utc).isoformat()
                     sample = telemetry_sample(snapshot, self.camera_report_utc, self.last_stats.decode_fps, self.last_stats.relative_delay_ms)
                     if sample is not None: self.camera_history.append(sample)
+                    if self.active_usb and not self.stopping_worker:
+                        self.session_health.add(self.camera_read_at, snapshot)
                     if refresh_camera_draft(self.camera_original, self.camera_draft, self.camera_serial,
                                             serial, snapshot.get("config"), refresh_draft and request in ("apply", "auto_apply")):
                         if applied:
@@ -817,7 +823,10 @@ class UnifiedReceiverWindow:
             self.phone_inflight = None
             self.phone_inflight_serial = None
             if command == "camera_result" and request == "combined":
+                self.pending_diagnostics = False
                 self.export_diagnostics(fresh_phone=snapshot is not None)
+            if command != "camera_result" or request != "monitor":
+                self.session_health.event(time.monotonic(), request or command)
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
             self.phone_connect_after_start = False
             if command == "stop" and self.phone_status == REMOTE_RESULTS[11] and self.active_usb:
@@ -837,10 +846,16 @@ class UnifiedReceiverWindow:
                     self.send_phone_command("stop", pinned_serial=stop_serial)
                 else:
                     self.phone_status = "STOP: telefon nierozpoznany. Ponów polecenie."
-            elif self.pending_camera_request is not None and not self.closing:
+            elif self.pending_camera_request is not None and not self.closing and not self.stopping_worker:
                 pending, restart = self.pending_camera_request
                 self.pending_camera_request = None
                 self.remote_camera(pending, restart=restart)
+            elif self.pending_diagnostics and not self.closing:
+                self.pending_diagnostics = False
+                if self.active_usb and not self.stopping_worker and self.worker is not None and self.worker.usb_serial:
+                    self.remote_camera("combined")
+                else:
+                    self.export_diagnostics(fresh_phone=False)
             elif (command == "camera_result" and snapshot is not None and self.tripod_black_pending
                   and self.tripod_black and self.active_usb and not self.closing and not self.stopping_worker
                   and self.worker is not None and self.worker.usb_serial == completed_serial):
@@ -858,11 +873,15 @@ class UnifiedReceiverWindow:
                 elif (not self.closing and not self.stopping_worker and self.active_usb
                       and self.worker is not None and self.worker.usb_serial == completed_serial
                       and self.camera_serial == completed_serial):
-                    decision = self.auto_tune.decide(snapshot, vars(self.last_stats), time.monotonic(),
-                        dirty=bool(changes(self.camera_original, self.camera_draft)[0]))
+                    now = time.monotonic()
+                    frame_at = self.last_stats.last_frame_at
+                    decision = self.auto_tune.decide(snapshot, vars(self.last_stats), now,
+                        dirty=bool(changes(self.camera_original, self.camera_draft)[0]),
+                        receiver_fresh=bool(frame_at and 0 <= now-frame_at < 2))
                     if decision:
                         action, patch = decision
                         self.auto_history.append({"action": action, "patch": patch})
+                        self.session_health.event(now, "auto_" + action)
                         if action in ("apply", "live"):
                             self.remote_camera("auto_apply", restart=action == "apply", automatic_patch=patch)
                         else:
@@ -893,6 +912,9 @@ class UnifiedReceiverWindow:
             self._update_interval = interval
             pyglet.clock.schedule_interval(self.update, interval)
         if self.closing:
+            if self.pending_diagnostics and not self.phone_command_busy:
+                self.pending_diagnostics = False
+                self.export_diagnostics(fresh_phone=False)
             if self.phone_command_busy:
                 self._draw_if_dirty(_dt)
                 return
@@ -1469,6 +1491,8 @@ class UnifiedReceiverWindow:
         self._add_label("language_saved", "Your choice is saved on this computer.", x, top - 485, 10, color=p["muted"])
         if self.language_selected:
             self._add_button("language_cancel", x, top - 542, w, 38, "Cancel / Back")
+        if self.active_usb:
+            self._add_button("phone_stop", x, top - 594, w, 38, "Zatrzymaj kamerę", danger=True)
         self._add_label("language_site", "nikio.pl", x, 22, 10, color=p["muted"])
 
     def _build_controls_cache(self) -> None:
@@ -1589,6 +1613,8 @@ class UnifiedReceiverWindow:
             self._add_button("help", x + 198, top - 464, 190, 34, "Pomoc (F9)")
             self._add_label("battery_line", "", x, top - 500, 10)
             self._add_label("battery_hint", "", x, top - 520, 9, color=p["muted"])
+            self._add_label("trend_title", "Δ / 5 min", x, top - 552, 10, emphasis=True)
+            self._add_label("trend", "", x, top - 576, 10, color=p["muted"])
         elif self.active_tab == "about":
             self._add_label("about_title", "NikioCam • " + APP_VERSION, x, top - 196, 16, emphasis=True)
             self._add_label("about_text", "Darmowa kamera do OBS • bez znaku wodnego", x, top - 224, 10)
@@ -1639,6 +1665,8 @@ class UnifiedReceiverWindow:
         battery_line, battery_hint = battery_labels(self.camera_report if time.monotonic() - self.camera_read_at < 25 else None)
         put("battery_line", battery_line)
         put("battery_hint", battery_hint)
+        if self.active_tab == "diagnostics":
+            put("trend", trend_text(self.session_health.summary(time.monotonic())) or "—")
         if self.active_tab == "camera":
             for field in PAGES[self.camera_page][1]:
                 put("cam_field_" + field + "_label", field_text(field, self.camera_draft, self.camera_choices))
@@ -1876,7 +1904,13 @@ class UnifiedReceiverWindow:
         if key is not None and symbol == key.F6:
             self._open_language()
             return
+        if key is not None and symbol == key.F7 and self.active_usb:
+            self.send_phone_command("stop")
+            return
         if self.language_picker:
+            if key is not None and symbol == key.F8:
+                self.request_combined_diagnostics()
+                return
             if key is not None and symbol == key.ESCAPE and self.language_selected:
                 self.language_picker = False
                 self._ui_dirty = True
@@ -2115,8 +2149,13 @@ class UnifiedReceiverWindow:
         self.window.invalid = True
 
     def request_combined_diagnostics(self):
-        if self.active_usb and not self.stopping_worker and (not self.phone_command_busy or self.phone_inflight == "monitor"):
-            self.remote_camera("combined")
+        if self.active_usb and not self.stopping_worker and self.worker is not None and self.worker.usb_serial:
+            if self.phone_command_busy:
+                self.pending_diagnostics = True
+                self.phone_status = "Polecenie oczekuje na zakończenie odczytu…"
+                self.window.invalid = True
+            else:
+                self.remote_camera("combined")
         else:
             self.export_diagnostics(fresh_phone=False)
 
@@ -2139,6 +2178,9 @@ class UnifiedReceiverWindow:
             "phone_read_utc": self.camera_report_utc,
             "phone_fresh_for_export": bool(fresh_phone),
             "phone_recent_samples": list(self.camera_history),
+            "session_health": {"summary": self.session_health.summary(time.monotonic()),
+                               "samples": list(self.session_health.samples),
+                               "events": list(self.session_health.events)},
             "desktop_config": {"loaded": bool(self.camera_original), "fields": sorted(self.camera_original),
                                "draft_changes": sorted(changes(self.camera_original, self.camera_draft)[0]),
                                "tripod_black": self.tripod_black, "tripod_black_status": self.tripod_black_status},
@@ -2159,8 +2201,7 @@ class UnifiedReceiverWindow:
             folder = Path.home() / "NikioCam-diagnostyka"
             folder.mkdir(exist_ok=True)
             name = datetime.now(timezone.utc).strftime("NikioCam-%Y%m%d-%H%M%S-%f.json")
-            with (folder / name).open("x", encoding="utf-8") as out:
-                json.dump(report, out, ensure_ascii=False, indent=2, allow_nan=False)
+            save_json_atomic(folder / name, report)
             self.status_text = "Zapisano: " + name
         except (OSError, ValueError) as exc:
             self.status_text = "Nie zapisano diagnostyki: " + type(exc).__name__
@@ -2233,6 +2274,8 @@ class UnifiedReceiverWindow:
         self.camera_read_at = 0.0
         self.camera_report_utc = None
         self.camera_history.clear()
+        self.session_health.clear()
+        self.auto_history.clear()
         self.camera_report_serial = None
         self.camera_auto_serial = None
         self.camera_poll_at = 0.0
@@ -2253,6 +2296,7 @@ class UnifiedReceiverWindow:
 
     def stop_receiver(self) -> None:
         self.auto_tune.stop("AUTO: rozłączono")
+        self.session_health.event(time.monotonic(), "receiver_stop")
         self.tripod_black_pending = False
         self.pending_field = None
         self.pending_camera_request = None

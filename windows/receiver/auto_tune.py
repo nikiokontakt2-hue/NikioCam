@@ -20,6 +20,7 @@ class AutoTune:
         self.streak = 0
         self.signature = None
         self.last_sample = None
+        self.last_decision_at = None
 
     def toggle(self, now):
         self.enabled = not self.enabled
@@ -37,12 +38,15 @@ class AutoTune:
         self.streak = 0
         self.signature = None
 
-    def decide(self, snapshot, stats, now, *, dirty=False):
+    def decide(self, snapshot, stats, now, *, dirty=False, receiver_fresh=True):
         if not self.enabled:
             return None
         d = snapshot.get("diagnostics", {})
         c = snapshot.get("config", {})
-        if d.get("version") != "0.6.49-nikio":
+        if not isinstance(d, dict) or not isinstance(c, dict) or not c:
+            self.missing()
+            return None
+        if d.get("version") != "0.6.50-nikio":
             self.stop("AUTO: zaktualizuj APK")
             return None
         if not d.get("streaming"):
@@ -56,7 +60,15 @@ class AutoTune:
         stamp = d.get("captured_at_ms")
         if not number(stamp) or stamp == self.last_sample:
             return None
+        if self.last_sample is not None and stamp < self.last_sample:
+            self.missing()
         self.last_sample = stamp
+        if self.last_decision_at is not None and now-self.last_decision_at > 12:
+            self.missing()
+        self.last_decision_at = now
+        if not receiver_fresh:
+            self.missing()
+            return None
         if not number(level) or level < 0 or level >= 4 or d.get("thermal_protection") is not True:
             self.missing()
             self.status = "AUTO: ochrona termiczna / brak danych"
