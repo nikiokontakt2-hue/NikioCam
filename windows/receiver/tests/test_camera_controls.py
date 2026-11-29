@@ -100,7 +100,8 @@ class CameraControlTests(unittest.TestCase):
 
     def test_thermal_and_delay_hints(self):
         self.assertIn("STOP termiczny", camera_telemetry({"diagnostics":{"streaming":False,"thermal_stopped":True}}))
-        self.assertIn("STOP termiczny", camera_telemetry({"diagnostics":{"streaming":False},"last_session":{"thermal_level":4}}))
+        self.assertIn("prawdopodobny STOP termiczny", camera_telemetry({"diagnostics":{"streaming":False},"last_session":{"thermal_level":4}}))
+        self.assertIn("zatrzymana", camera_telemetry({"diagnostics":{"streaming":False,"thermal_stopped":False},"last_session":{"thermal_level":4}}))
         self.assertIn("zatrzymana", camera_telemetry({"diagnostics":{"streaming":False},"last_session":{"thermal_level":2}}))
         self.assertIn("krytyczna", camera_health_hint({"diagnostics":{"thermal_level":4}}, None)[0])
         self.assertIn("podgląd", camera_health_hint({"diagnostics":{"thermal_level":3}}, 1200)[0])

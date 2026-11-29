@@ -71,8 +71,13 @@ def camera_telemetry(snapshot):
     if not isinstance(d, dict):
         return "Brak telemetrii"
     if not d.get("streaming"):
-        if d.get("thermal_stopped") is True or ((snapshot.get("last_session") or {}).get("thermal_level", -1) in (4, 5, 6)):
+        previous = snapshot.get("last_session")
+        legacy_critical = ("thermal_stopped" not in d and isinstance(previous, dict)
+                           and previous.get("thermal_level") in (4, 5, 6))
+        if d.get("thermal_stopped") is True:
             return "Telefon: STOP termiczny"
+        if legacy_critical:
+            return "Telefon: prawdopodobny STOP termiczny"
         return "Telefon: kamera zatrzymana"
     fps = d.get("encoder_fps")
     fps_label = f"{fps:g}" if type(fps) in (int, float) else "—"
