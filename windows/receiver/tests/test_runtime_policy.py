@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import json
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from runtime_policy import RetryBackoff, save_json_atomic
+from runtime_policy import RetryBackoff, save_json_atomic, diagnostic_json
 
 
 class RuntimePolicyTests(unittest.TestCase):
@@ -34,3 +34,20 @@ class RuntimePolicyTests(unittest.TestCase):
                 save_json_atomic(path, {"value": float("nan")})
             self.assertEqual(json.loads(path.read_text()), {"value": 1})
             self.assertEqual(len(list(Path(folder).iterdir())), 1)
+
+    def test_diagnostics_nonfinite_values(self):
+        original = {"phone":{"fps":float("nan")},"samples":[0,float("inf"),-float("inf"),None,False],"profile":(1920,1080,60)}
+        clean = diagnostic_json(original)
+        self.assertEqual(clean["phone"],{"fps":None})
+        self.assertEqual(clean["samples"],[0,None,None,None,False])
+        self.assertEqual(clean["profile"],[1920,1080,60])
+        self.assertEqual(clean["nonfinite_values_replaced"],3)
+        self.assertNotEqual(original["phone"]["fps"],original["phone"]["fps"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "report.json"
+            save_json_atomic(path,clean)
+            self.assertEqual(json.loads(path.read_text()),clean)
+
+    def test_diagnostics_valid_values(self):
+        data = {"fps":60.0,"temperature":0,"unknown":None,"text":"NikioCam"}
+        self.assertEqual(diagnostic_json(data),{**data,"nonfinite_values_replaced":0})

@@ -49,7 +49,7 @@ import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from decoder_policy import DecoderTrial
 from stream_health import VideoWatchdog, frame_state
-from runtime_policy import RetryBackoff, save_json_atomic
+from runtime_policy import RetryBackoff, save_json_atomic, diagnostic_json
 from preview_policy import preview_size, DecodeWindow
 from render_policy import update_interval, saved_bool, saved_threads, saved_url, gpu_retry_on_cpu
 from instance_guard import InstanceGuard
@@ -2549,7 +2549,7 @@ class UnifiedReceiverWindow:
             folder = Path.home() / "NikioCam-diagnostyka"
             folder.mkdir(exist_ok=True)
             name = datetime.now(timezone.utc).strftime("NikioCam-%Y%m%d-%H%M%S-%f.json")
-            save_json_atomic(folder / name, report)
+            save_json_atomic(folder / name, diagnostic_json(report))
             self.status_text = "Zapisano: " + name
         except (OSError, ValueError) as exc:
             self.status_text = "Nie zapisano diagnostyki: " + type(exc).__name__

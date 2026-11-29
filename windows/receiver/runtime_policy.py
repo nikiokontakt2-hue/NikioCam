@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+import math
 
 
 class RetryBackoff:
@@ -28,3 +29,26 @@ def save_json_atomic(path: Path, data: dict) -> None:
     finally:
         if temp is not None and temp.exists():
             temp.unlink()
+
+
+def diagnostic_json(data):
+    """Replace non-finite telemetry with null, leaving live state untouched.
+
+    Settings remain strict. Only explicit diagnostic exports use this helper.
+    """
+    replaced = 0
+
+    def visit(value):
+        nonlocal replaced
+        if isinstance(value, float) and not math.isfinite(value):
+            replaced += 1
+            return None
+        if isinstance(value, dict):
+            return {key: visit(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [visit(item) for item in value]
+        return value
+
+    result = visit(data)
+    result["nonfinite_values_replaced"] = replaced
+    return result

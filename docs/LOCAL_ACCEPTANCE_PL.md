@@ -149,3 +149,5 @@ Check thermal_stop_seen only from actual received stop telemetry; final counter 
 
 ## v0.6.60
 With 60 FPS decoder and intentional 30 FPS virtual profile, output diagnosis should not report a fault solely for the cap. Zero measured output should report OUTPUT, missing output data should not. Test stale stats, missing stream status, F8 during transition into standby, START followed by STOP before reply. No physical test performed.
+
+F8: invalid non-finite numeric telemetry must be written as null with replacement count, without losing valid measurements. Settings writes remain strict and atomic.
