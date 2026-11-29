@@ -13,7 +13,7 @@ class QualityTests(unittest.TestCase):
     def test_profiles_only_known_fields(self):
         for i in range(len(PROFILES)):
             self.assertEqual(set(stage_profile(i,{"fps":60})),{"fps"})
-        self.assertEqual(stage_profile(2,{"resolution":"1920x1080","fps":30}),{"resolution":"1280x720","fps":60})
+        self.assertEqual(stage_profile(2,{"resolution":"1920x1080","fps":30,"hevc":True,"focus_index":2,"no_preview":False}),{"resolution":"1280x720","fps":60})
 
     def test_dark_sensor_and_heat(self):
         s=snap(thermal_level=3,encoder_fps=30,sensor_metrics={"fresh":True,"fps":30,"exposure_ms":30})
@@ -32,3 +32,6 @@ class QualityTests(unittest.TestCase):
 
     def test_encoder_and_transport(self):
         self.assertEqual(bottlenecks(snap(encoder_fps=40),{"decode_fps":20,"decode_busy_percent":20},20,True),("ENCODER","TRANSPORT_OR_DECODE"))
+
+    def test_no_receiver_frame(self):
+        self.assertEqual(bottlenecks(snap(),{},None,True,receiver_fresh=False),("NO_FRAME",))

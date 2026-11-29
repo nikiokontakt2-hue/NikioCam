@@ -1,12 +1,10 @@
 """Explicit camera presets and advisory bottleneck classification."""
 import math
-from camera_controls import SAFE
-
 PROFILES = (
-    ("1080p60 / 20", dict(SAFE)),
-    ("1080p60 / 12", {**SAFE, "bitrate":12, "no_preview":True}),
-    ("720p60 / 8", {**SAFE, "resolution":"1280x720", "bitrate":8, "no_preview":True}),
-    ("1080p30 / 8", {**SAFE, "fps":30, "bitrate":8, "no_preview":True}),
+    ("1080p60 / 20", {"resolution":"1920x1080", "fps":60, "bitrate":20}),
+    ("1080p60 / 12", {"resolution":"1920x1080", "fps":60, "bitrate":12}),
+    ("720p60 / 8", {"resolution":"1280x720", "fps":60, "bitrate":8}),
+    ("1080p30 / 8", {"resolution":"1920x1080", "fps":30, "bitrate":8}),
 )
 
 
@@ -18,7 +16,7 @@ def num(value):
     return type(value) in (int,float) and math.isfinite(value)
 
 
-def bottlenecks(snapshot, stats, output_fps, fresh):
+def bottlenecks(snapshot, stats, output_fps, fresh, receiver_fresh=True):
     if not fresh or not isinstance(snapshot, dict):
         return ("NO_DATA",)
     d, c = snapshot.get("diagnostics",{}), snapshot.get("config",{})
@@ -45,6 +43,8 @@ def bottlenecks(snapshot, stats, output_fps, fresh):
     if num(enc) and enc > 0 and num(dec) and 0 < dec < enc*.85:
         busy = stats.get("decode_busy_percent")
         found.append("DECODE" if num(busy) and busy >= 85 else "TRANSPORT_OR_DECODE")
+    if not receiver_fresh:
+        found.append("NO_FRAME")
     lag = stats.get("relative_delay_ms")
     if num(lag) and lag >= 750:
         found.append("BACKLOG")

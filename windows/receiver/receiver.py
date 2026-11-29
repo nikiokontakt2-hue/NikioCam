@@ -40,7 +40,7 @@ from control_policy import AutoRollback, queue_screen
 from session_health import SessionHealth, trend_text
 from local_apk import package_root, find_package, install_update
 from quality_policy import PROFILES as CAMERA_PROFILES, stage_profile, bottlenecks
-from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP, APK_CONSENT
+from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP, APK_CONSENT, QUALITY_LABELS
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from decoder_policy import DecoderTrial
@@ -1788,7 +1788,9 @@ class UnifiedReceiverWindow:
         put("decoder_trial", f"CPU/GPU: {s.decoder_trial} • AUTO: {s.decoder_trials}/1")
         put("reconnect_reason", f"RTSP: {s.last_reconnect_reason}")
         if self.active_tab == "diagnostics":
-            put("bottleneck", " / ".join(self._quality_codes()))
+            codes = self._quality_codes()
+            labels = [QUALITY_LABELS[self.language].get(code, code) for code in codes[:2]]
+            put("bottleneck", " / ".join(labels) + (f" +{len(codes)-2}" if len(codes)>2 else ""))
         info = self.obs_video_bridge.endpoint
         if video.last_error:
             info = video.last_error if self.video_output != "bridge" else "Błąd mostka OBS. Sprawdź połączenie."
@@ -2191,7 +2193,7 @@ class UnifiedReceiverWindow:
         stats = vars(self.last_stats) if live else {}
         return bottlenecks(self.camera_report, stats,
                            self.obs_video_bridge.snapshot_stats().publish_fps if live else None,
-                           fresh and self.active_usb)
+                           fresh and self.active_usb, receiver_fresh=live)
 
     def update_phone_apk(self):
         if self.self_test or self.closing:
