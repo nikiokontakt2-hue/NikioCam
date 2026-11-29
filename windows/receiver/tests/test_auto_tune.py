@@ -3,7 +3,7 @@ from auto_tune import AutoTune
 
 
 def snapshot(**kw):
-    d = {"version":"0.6.51-nikio","streaming":True,"thermal_level":1,
+    d = {"version":"0.6.52-nikio","streaming":True,"thermal_level":1,
          "thermal_protection":True,"uptime_s":30,"encoder_fps":60,
          "native_samsung":True,"sensor_metrics":{"fresh":True,"fps":60,"exposure_ms":15}}
     d.update(kw)

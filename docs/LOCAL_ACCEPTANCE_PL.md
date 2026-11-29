@@ -105,3 +105,6 @@ If phone already runs 0.6.49-nikio, the new receiver may be tested without reins
 
 ## v0.6.51
 After confirmed AUTO writes, turn off AUTO and use Undo AUTO, inspect staged changes, then explicitly save. Verify manual changes invalidate rollback fields and new connection clears ledger. Test Discard edits. While monitoring USB click Show screen/Black AMOLED repeatedly; latest request should execute after read, but STOP cancels it. Verify all languages and local builder tests. APK 0.6.49 and 0.6.50 compatible.
+
+## v0.6.52
+Settings GPU button cycles CPU, GPU, AUTO; reconnect explicitly to apply. Under sustained CPU decode pressure check one receiver-only trial, confirmed D3D11VA, and CPU fallback on failure. Compare identical codec, resolution and frame cadence; check actual output FPS, delay and OBS. Verify manual refresh interrupts retry wait and STOP remains responsive. F8 includes last reconnect reason and trial state. APK 0.6.49–52 compatible. No physical performance claim until tested.

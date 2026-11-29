@@ -14,6 +14,7 @@ class ReceiverConfig:
     auto_usb: bool = False
     hardware_decode: bool = False
     latency_recovery: bool = False
+    auto_decoder: bool = False
 
     @property
     def normalized_url(self) -> str:

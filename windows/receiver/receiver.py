@@ -41,6 +41,7 @@ from session_health import SessionHealth, trend_text
 from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
+from decoder_policy import DecoderTrial
 from stream_health import VideoWatchdog, frame_state
 from runtime_policy import RetryBackoff, save_json_atomic
 from preview_policy import preview_size, DecodeWindow
@@ -55,7 +56,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.51"
+APP_VERSION = "0.6.52"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -113,6 +114,9 @@ class RuntimeStats:
     session_first_frame_ms: Optional[float] = None
     retry_delay_s: float = 0.0
     connection_attempts: int = 0
+    decoder_trial: str = "cpu"
+    decoder_trials: int = 0
+    last_reconnect_reason: str = "—"
 
 
 class AudioMonitor:
@@ -273,6 +277,10 @@ class ManualRefreshReconnect(Exception):
     """User requested fresh decoding session."""
 
 
+class DecoderSwitchReconnect(Exception):
+    """Bounded automatic decoder trial, without phone restart."""
+
+
 class VideoStallReconnect(Exception):
     """No fresh decoded video despite incoming packets."""
 
@@ -289,7 +297,8 @@ class ReceiverWorker(threading.Thread):
         self.refresh_event = threading.Event()
         self.container = None
         self.stats = RuntimeStats()
-        self.try_gpu = config.hardware_decode
+        self.try_gpu = config.hardware_decode and not config.auto_decoder
+        self.decoder_trial = DecoderTrial(config.auto_decoder)
         self.gpu_fallback = False
         self.failure_stage = "transport"
         self.retry_backoff = RetryBackoff()
@@ -316,6 +325,7 @@ class ReceiverWorker(threading.Thread):
         self.emit("status", "Łączenie RTSP/TCP…")
         while not self.stop_event.is_set():
             self.healthy_since = None
+            self.decoder_trial.reconnect()
             self.failure_stage = "transport"
             self.stats.connection_attempts += 1
             self.stats.retry_delay_s = 0.0
@@ -333,7 +343,12 @@ class ReceiverWorker(threading.Thread):
                     raise ManualRefreshReconnect()
                 if not self.stop_event.is_set():
                     raise RuntimeError("Strumień zakończony")
+            except DecoderSwitchReconnect:
+                self.stats.reconnects += 1
+                self.stats.last_reconnect_reason = "decoder_switch"
+                self.emit("status", "GPU/CPU: AUTO")
             except ManualRefreshReconnect:
+                self.stats.last_reconnect_reason = "manual_refresh"
                 self.stats.reconnects += 1
                 self.emit("status", "Ręczne odświeżenie dekodera…")
             except VideoStallReconnect:
@@ -341,20 +356,35 @@ class ReceiverWorker(threading.Thread):
                     break
                 self.stats.reconnects += 1
                 self.stats.stall_recoveries += 1
+                self.stats.last_reconnect_reason = "video_stall"
+                if self.decoder_trial.failure() == "cpu":
+                    self.try_gpu = False
+                    self.gpu_fallback = True
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
                 self.emit("status", "Brak nowych klatek: odświeżam RTSP…")
             except LatencyReconnect:
                 if self.stop_event.is_set():
                     break
                 self.stats.reconnects += 1
+                self.stats.last_reconnect_reason = "relative_delay"
+                if self.decoder_trial.state == "trial":
+                    self.decoder_trial.reject()
+                    self.try_gpu = False
+                    self.gpu_fallback = True
                 self.emit("status", "Narastające opóźnienie: odświeżam połączenie RTSP…")
             except Exception as exc:
                 if self.stop_event.is_set():
                     break
                 self.stats.reconnects += 1
+                self.stats.last_reconnect_reason = self.failure_stage
+                if self.decoder_trial.failure() == "cpu":
+                    self.try_gpu = False
+                    self.gpu_fallback = True
                 if self.try_gpu and not self.refresh_event.is_set() and gpu_retry_on_cpu(self.failure_stage):
                     self.try_gpu = False
                     self.gpu_fallback = True
+                    if self.config.auto_decoder:
+                        self.decoder_trial.reject()
                     self.stats.gpu_fallbacks += 1
                     self.emit("status", "Błąd dekodera GPU; ponawiam przez CPU.")
                 # Exception text may contain the full RTSP URL or ADB serial.
@@ -386,11 +416,19 @@ class ReceiverWorker(threading.Thread):
                 self.stats.decode_busy_percent = 0.0
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
+                self.stats.decoder_backend = "—"
+                self.stats.decoder_trial = self.decoder_trial.state
+                self.stats.decoder_trials = self.decoder_trial.attempts
                 healthy = 0.0 if self.healthy_since is None else max(0.0, time.monotonic() - self.healthy_since)
                 delay_s = self.retry_backoff.next_delay(healthy)
                 self.stats.retry_delay_s = 0.0 if self.refresh_event.is_set() else (max(1.0, delay_s) if self.config.auto_usb else delay_s)
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
-                self.stop_event.wait(self.stats.retry_delay_s)
+                deadline = time.monotonic() + self.stats.retry_delay_s
+                while not self.refresh_event.is_set() and not self.stop_event.is_set():
+                    remaining = deadline-time.monotonic()
+                    if remaining <= 0:
+                        break
+                    self.stop_event.wait(min(.1, remaining))
         self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
@@ -507,7 +545,19 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_video_frames = video_stats.frames_published
                 self.stats.obs_video_drops = video_stats.frames_dropped
                 self.stats.obs_video_fps = video_stats.publish_fps
+                if not self.stop_event.is_set() and not self.refresh_event.is_set():
+                    switch = self.decoder_trial.sample(now, self.stats.decode_fps,
+                        self.stats.decode_busy_percent, self.stats.relative_delay_ms,
+                        self.stats.decoder_backend, (self.stats.codec, self.stats.width, self.stats.height))
+                else:
+                    switch = None
+                self.stats.decoder_trial = self.decoder_trial.state
+                self.stats.decoder_trials = self.decoder_trial.attempts
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
+                if switch and not self.stop_event.is_set():
+                    self.try_gpu = switch == "gpu"
+                    self.gpu_fallback = switch == "cpu"
+                    raise DecoderSwitchReconnect()
                 if (self.latency_recovery is not None and not self.stop_event.is_set()
                         and self.latency_recovery.finish_window(now)):
                     self.stats.latency_recoveries = self.latency_recovery.count
@@ -606,6 +656,7 @@ class UnifiedReceiverWindow:
                 self.startup_available = False
         self.phone_status = "Sterowanie wymaga zgody w telefonie."
         self.hardware_decode = saved_bool(self.settings, "hardware_decode", False)
+        self.auto_decoder = saved_bool(self.settings, "auto_decoder", False)
         self.latency_recovery_enabled = saved_bool(self.settings, "latency_recovery", False)
         self.decoder_threads = saved_threads(self.settings)
         mode = self.settings.get("video_output", "bridge")
@@ -722,6 +773,7 @@ class UnifiedReceiverWindow:
                         "usb_on_launch": self.usb_on_launch,
                         "tripod_black": self.tripod_black,
                         "hardware_decode": self.hardware_decode,
+                        "auto_decoder": self.auto_decoder,
                         "latency_recovery": self.latency_recovery_enabled,
                         "decoder_threads": self.decoder_threads,
                         "video_output": self.video_output,
@@ -1603,7 +1655,7 @@ class UnifiedReceiverWindow:
             self._add_label("battery_hint", "", x, top - 690, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
-            self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
+            self._add_button("gpu", x, top - 232, 190, 34, "CPU/GPU: AUTO" if self.auto_decoder else "GPU: " + on(self.hardware_decode), active=self.hardware_decode or self.auto_decoder)
             self._add_button("decoder", x + 198, top - 232, 190, 34, f"Wątki CPU: {self.decoder_threads}")
             self._add_button("latency_recovery", x, top - 274, w, 34, "Antylag: " + on(self.latency_recovery_enabled), active=self.latency_recovery_enabled)
             self._add_label("decode_help", "Zmiany dekodera działają po ponownym połączeniu.", x, top - 293, 9, color=p["muted"])
@@ -1616,6 +1668,7 @@ class UnifiedReceiverWindow:
             self._add_button("eco", x + 198, top - 458, 190, 34, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
             self._add_button("preset_eco", x, top - 500, 190, 30, "Małe obciążenie")
             self._add_button("preset_quality", x + 198, top - 500, 190, 30, "Pełny podgląd")
+            self._add_label("decoder_hint", "CPU → GPU → AUTO", x, top - 532, 10, color=p["muted"])
         elif self.active_tab == "diagnostics":
             for i, (name, label) in enumerate((("input_fps", "DEKODER"), ("output_fps", "WYJŚCIE"), ("preview_fps", "PODGLĄD"))):
                 bx = x + i * 132
@@ -1631,6 +1684,8 @@ class UnifiedReceiverWindow:
             self._add_label("battery_hint", "", x, top - 520, 9, color=p["muted"])
             self._add_label("trend_title", "Δ ≤ 5 min", x, top - 552, 10, emphasis=True)
             self._add_label("trend", "", x, top - 576, 10, color=p["muted"])
+            self._add_label("decoder_trial", "", x, top - 602, 10, color=p["muted"])
+            self._add_label("reconnect_reason", "", x, top - 622, 9, color=p["muted"])
         elif self.active_tab == "about":
             self._add_label("about_title", "NikioCam • " + APP_VERSION, x, top - 196, 16, emphasis=True)
             self._add_label("about_text", "Darmowa kamera do OBS • bez znaku wodnego", x, top - 224, 10)
@@ -1711,6 +1766,8 @@ class UnifiedReceiverWindow:
         put("delay", f"Przyrost opóźnienia: {relative}  •  {s.decoder_backend}")
         put("performance", f"{s.input_video_mbps:.1f} Mb/s  •  dekoder {s.decode_ms_per_frame:.1f} ms/kl.")
         put("recovery", f"Próby: {s.connection_attempts} • wznowienia: {s.reconnects} • przerwa: {s.retry_delay_s:g} s")
+        put("decoder_trial", f"CPU/GPU: {s.decoder_trial} • AUTO: {s.decoder_trials}/1")
+        put("reconnect_reason", f"RTSP: {s.last_reconnect_reason}")
         info = self.obs_video_bridge.endpoint
         if video.last_error:
             info = video.last_error if self.video_output != "bridge" else "Błąd mostka OBS. Sprawdź połączenie."
@@ -1904,7 +1961,13 @@ class UnifiedReceiverWindow:
                 self._save_settings()
                 self._ui_dirty = True
             elif name == "gpu":
-                self.hardware_decode = not self.hardware_decode
+                if self.auto_decoder:
+                    self.auto_decoder = self.hardware_decode = False
+                elif self.hardware_decode:
+                    self.hardware_decode = False
+                    self.auto_decoder = True
+                else:
+                    self.hardware_decode = True
                 self.status_text = "Zmieniono GPU. Rozłącz i połącz ponownie."
                 self._save_settings()
                 self._ui_dirty = True
@@ -2238,7 +2301,7 @@ class UnifiedReceiverWindow:
                         "texture_width": self.texture_w if self.texture is not None else 0,
                         "texture_height": self.texture_h if self.texture is not None else 0},
             "requested": {"usb_on_launch": self.usb_on_launch, "usb": self.auto_usb, "active_usb": self.active_usb,
-                          "gpu": self.hardware_decode, "cpu_threads": self.decoder_threads,
+                          "gpu": self.hardware_decode, "auto_decoder": self.auto_decoder, "cpu_threads": self.decoder_threads,
                           "antylag": self.latency_recovery_enabled},
         }
         try:
@@ -2291,7 +2354,7 @@ class UnifiedReceiverWindow:
         self.stopping_worker = False
         use_usb = (self.url_text.strip() == USB_URL and self.auto_usb) if usb is None else bool(usb)
         config = ReceiverConfig(USB_URL if use_usb else self.url_text, self.decoder_threads, use_usb,
-                                self.hardware_decode, self.latency_recovery_enabled)
+                                self.hardware_decode, self.latency_recovery_enabled, self.auto_decoder)
         try:
             config.validate()
         except ValueError as exc:
