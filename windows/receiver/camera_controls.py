@@ -1,0 +1,51 @@
+"""Desktop camera draft. Never write settings before explicit Apply."""
+PAGES = (
+    ("Transmisja", ("resolution", "fps", "bitrate", "hevc", "auto_bitrate", "mic")),
+    ("Ekspozycja", ("fixed60", "manual", "iso_index", "exposure_index", "ev", "adaptive_ev")),
+    ("Obraz", ("wb_index", "zoom_index", "focus_index", "eis", "no_preview", "dim_screen")),
+)
+FIELDS = {
+    "resolution": ("Rozdzielczość", ("1920x1080", "1280x720", "640x480")),
+    "fps": ("FPS", (30, 60)),
+    "bitrate": ("Mb/s", (2,4,6,8,12,16,20,25,30,40,50,60)),
+    "hevc": ("H.265", (False, True)),
+    "auto_bitrate": ("Auto bitrate", (False, True)),
+    "mic": ("Mikrofon", (False, True)),
+    "fixed60": ("Stałe 60 (test)", (False, True)),
+    "manual": ("Ręczna eksp.", (False, True)),
+    "iso_index": ("ISO", tuple(range(6))),
+    "exposure_index": ("Czas eksp.", tuple(range(5))),
+    "ev": ("EV", (-2,-1,0,1,2)),
+    "adaptive_ev": ("Adapt. eksp.", (False, True)),
+    "wb_index": ("Balans bieli", tuple(range(5))),
+    "zoom_index": ("Zoom", tuple(range(4))),
+    "focus_index": ("Ostrość", tuple(range(7))),
+    "eis": ("EIS", (False, True)),
+    "no_preview": ("Bez podglądu", (False, True)),
+    "dim_screen": ("Przyciemnienie", (False, True)),
+}
+LABELS = {
+    "iso_index": ("100","200","400","800","1600","3200"),
+    "exposure_index": ("4 ms","8 ms","10 ms","12,5 ms","15 ms"),
+    "wb_index": ("Auto","Dzień","Chmury","Żarowe","Świetlówka"),
+    "zoom_index": ("1x","1,5x","2x","3x"),
+    "focus_index": ("Auto","∞","2 m","1 m","50 cm","25 cm","12,5 cm"),
+}
+SAFE = {"resolution":"1920x1080","fps":60,"bitrate":20,"hevc":False,"auto_bitrate":False,
+        "fixed60":False,"manual":False,"adaptive_ev":False,"ev":0,"wb_index":0,"zoom_index":0,"focus_index":0,"eis":False}
+
+
+def cycle(key, value):
+    choices = FIELDS[key][1]
+    return choices[(choices.index(value)+1)%len(choices)] if value in choices else choices[0]
+
+
+def label(key, value):
+    if key in LABELS and type(value) is int and 0 <= value < len(LABELS[key]):
+        return LABELS[key][value]
+    return ("WŁ." if value else "WYŁ.") if type(value) is bool else str(value)
+
+
+def changes(original, draft):
+    patch = {k: v for k,v in draft.items() if k in FIELDS and k in original and v != original[k]}
+    return patch, {k: original[k] for k in patch}

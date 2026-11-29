@@ -111,12 +111,27 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private static final String USB_START = "com.wificamobs.app.USB_START";
     private static final String USB_STOP = "com.wificamobs.app.USB_STOP";
     private static final String USB_STATUS = "com.wificamobs.app.USB_STATUS";
+    private static final String USB_READ = "com.wificamobs.app.USB_READ";
+    private static final String USB_CONFIG = "com.wificamobs.app.USB_CONFIG";
+    private org.json.JSONObject lastSessionDiagnostic;
     private final BroadcastReceiver usbControlReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (activityDestroyed || usbControlSwitch == null || !usbControlSwitch.isChecked()) {
                 setResultCode(12); return;
             }
             String action = intent.getAction();
+            if (USB_READ.equals(action) || USB_CONFIG.equals(action)) {
+                try {
+                    if (USB_CONFIG.equals(action)) {
+                        int result = applyRemoteConfig(intent.getStringExtra("config"));
+                        setResultCode(result);
+                    } else {
+                        setResultData("NIKIO:" + android.util.Base64.encodeToString(remoteSnapshot().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING));
+                        setResultCode(19);
+                    }
+                } catch (Exception e) { setResultCode(23); }
+                return;
+            }
             if (USB_STATUS.equals(action)) {
                 setResultCode(foregroundPending ? 17 : isStreamingNow() ? (encoderFpsFresh() && measuredFps > 0 ? 16 : 17) : 18);
                 return;
@@ -406,6 +421,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         IntentFilter usbFilter = new IntentFilter(USB_START);
         usbFilter.addAction(USB_STOP);
         usbFilter.addAction(USB_STATUS);
+        usbFilter.addAction(USB_READ);
+        usbFilter.addAction(USB_CONFIG);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(usbControlReceiver, usbFilter, android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
         } else {
@@ -640,10 +657,119 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         updateFpsDiagnostics();
     }
 
-    private void copyDiagnostics() {
+    private org.json.JSONObject remoteValues() throws org.json.JSONException {
+        org.json.JSONObject c = new org.json.JSONObject();
+        c.put("resolution", desiredResolution.replace('×', 'x'));
+        c.put("fps", desiredFps);
+        c.put("bitrate", bitrateMbpsForPosition(bitrateSpinner.getSelectedItemPosition()));
+        c.put("iso_index", isoSpinner.getSelectedItemPosition());
+        c.put("exposure_index", exposureSpinner.getSelectedItemPosition());
+        c.put("ev", evSpinner.getSelectedItemPosition() - 2);
+        c.put("wb_index", whiteBalanceSpinner.getSelectedItemPosition());
+        c.put("zoom_index", zoomSpinner.getSelectedItemPosition());
+        c.put("focus_index", focusDistanceSpinner.getSelectedItemPosition());
+        c.put("hevc", codecSpinner.getSelectedItemPosition() == 1);
+        c.put("fixed60", fixed60Switch.isChecked());
+        c.put("manual", manualExposureSwitch.isChecked());
+        c.put("adaptive_ev", adaptiveExposureSwitch.isChecked());
+        c.put("auto_bitrate", autoBitrateSwitch.isChecked());
+        c.put("eis", stabilizationSwitch.isChecked());
+        c.put("no_preview", noPreviewSwitch.isChecked());
+        c.put("mic", micSwitch.isChecked());
+        c.put("dim_screen", dimScreenSwitch.isChecked());
+        return c;
+    }
+
+    private org.json.JSONObject remoteSnapshot() throws org.json.JSONException {
+        org.json.JSONObject out = new org.json.JSONObject();
+        out.put("config", remoteValues());
+        out.put("diagnostics", diagnosticSnapshot());
+        if (lastSessionDiagnostic != null) out.put("last_session", lastSessionDiagnostic);
+        return out;
+    }
+
+    // Only the existing opt-in, DUMP-protected receiver may reach this method.
+    // The payload contains changed keys and their expected values, not arbitrary preferences.
+    private int applyRemoteConfig(String encoded) throws Exception {
+        if (encoded == null || encoded.length() > 8192) return 23;
+        if (!activityResumed || !cameraReady || foregroundPending || highSpeedProbeRunning) return 14;
+        android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (lock == null || lock.isKeyguardLocked() || power == null || !power.isInteractive()) return 13;
+        org.json.JSONObject payload = new org.json.JSONObject(new String(android.util.Base64.decode(encoded, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP), java.nio.charset.StandardCharsets.UTF_8));
+        org.json.JSONObject patch = payload.getJSONObject("patch");
+        org.json.JSONObject expected = payload.getJSONObject("expected");
+        org.json.JSONObject current = remoteValues();
+        if (patch.length() == 0 || patch.length() > current.length() || expected.length() != patch.length()) return 23;
+        java.util.Iterator<String> keys = patch.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (!current.has(key) || !current.get(key).equals(expected.get(key))) return 24;
+            Object value = patch.get(key);
+            if (current.get(key) instanceof Boolean) {
+                if (!(value instanceof Boolean)) return 23;
+            } else if ("resolution".equals(key)) {
+                if (!(value instanceof String) || !((String)value).matches("[1-9][0-9]{0,4}x[1-9][0-9]{0,4}")) return 23;
+            } else {
+                if (!(value instanceof Integer)) return 23;
+                int n = (Integer)value;
+                switch (key) {
+                    case "fps": if (n != 30 && n != 60) return 23; break;
+                    case "bitrate": boolean ok = false; for (int b : BITRATE_MBPS) if (b == n) ok = true; if (!ok) return 23; break;
+                    case "iso_index": if (n < 0 || n > 5) return 23; break;
+                    case "exposure_index": if (n < 0 || n > 4) return 23; break;
+                    case "ev": if (n < -2 || n > 2) return 23; break;
+                    case "wb_index": if (n < 0 || n > 4) return 23; break;
+                    case "zoom_index": if (n < 0 || n > 3) return 23; break;
+                    case "focus_index": if (n < 0 || n > 6) return 23; break;
+                    default: return 23;
+                }
+            }
+        }
+        String wanted = patch.optString("resolution", current.getString("resolution"));
+        String[] size = wanted.split("x");
+        ResolutionOption resolution = new ResolutionOption(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
+        int fps = patch.optInt("fps", desiredFps);
+        if (!desiredCameraAvailable || !cameraSupportsResolution(selectedCameraId, resolution)
+                || (fps == 60 && !cameraSupportsHighSpeed(selectedCameraId, resolution))) return 25;
+        boolean wasRunning = isStreamingNow();
+        boolean restart = payload.optBoolean("restart", false);
+        if (wasRunning && !restart) return 22;
+        if (wasRunning) stopStreaming();
+        if (patch.has("resolution")) persistResolution(wanted);
+        if (patch.has("fps")) persistFps(fps);
+        refreshResolutionOptions();
+        refreshFpsOptions();
+        if (patch.has("bitrate")) {
+            for (int i = 0; i < BITRATE_MBPS.length; i++) if (BITRATE_MBPS[i] == patch.getInt("bitrate")) bitrateSpinner.setSelection(i);
+            persistSelection("bitrate", patch.getInt("bitrate"));
+        }
+        if (patch.has("hevc")) { codecSpinner.setSelection(patch.getBoolean("hevc") ? 1 : 0); persistSwitch("hevc", patch.getBoolean("hevc")); }
+        if (patch.has("fixed60")) { fixed60Switch.setChecked(patch.getBoolean("fixed60")); persistSwitch("fixed60", patch.getBoolean("fixed60")); }
+        if (patch.has("manual")) { manualExposureSwitch.setChecked(patch.getBoolean("manual")); persistSwitch("manual", patch.getBoolean("manual")); }
+        if (patch.has("adaptive_ev")) { adaptiveExposureSwitch.setChecked(patch.getBoolean("adaptive_ev")); persistSwitch("adaptive_ev", patch.getBoolean("adaptive_ev")); }
+        if (patch.has("auto_bitrate")) { autoBitrateSwitch.setChecked(patch.getBoolean("auto_bitrate")); persistSwitch("auto_bitrate", patch.getBoolean("auto_bitrate")); }
+        if (patch.has("eis")) { stabilizationSwitch.setChecked(patch.getBoolean("eis")); persistSwitch("eis", patch.getBoolean("eis")); }
+        if (patch.has("no_preview")) { noPreviewSwitch.setChecked(patch.getBoolean("no_preview")); persistSwitch("no_preview", patch.getBoolean("no_preview")); }
+        if (patch.has("mic")) { micSwitch.setChecked(patch.getBoolean("mic")); persistSwitch("mic", patch.getBoolean("mic")); }
+        if (patch.has("dim_screen")) { dimScreenSwitch.setChecked(patch.getBoolean("dim_screen")); persistSwitch("dim_screen", patch.getBoolean("dim_screen")); }
+        if (patch.has("iso_index")) { isoSpinner.setSelection(patch.getInt("iso_index") - (0)); persistSelection("iso_index", patch.getInt("iso_index")); }
+        if (patch.has("exposure_index")) { exposureSpinner.setSelection(patch.getInt("exposure_index") - (0)); persistSelection("exposure_index", patch.getInt("exposure_index")); }
+        if (patch.has("ev")) { evSpinner.setSelection(patch.getInt("ev") - (-2)); persistSelection("ev", patch.getInt("ev")); }
+        if (patch.has("wb_index")) { whiteBalanceSpinner.setSelection(patch.getInt("wb_index") - (0)); persistSelection("wb_index", patch.getInt("wb_index")); }
+        if (patch.has("zoom_index")) { zoomSpinner.setSelection(patch.getInt("zoom_index") - (0)); persistSelection("zoom_index", patch.getInt("zoom_index")); }
+        if (patch.has("focus_index")) { focusDistanceSpinner.setSelection(patch.getInt("focus_index") - (0)); persistSelection("focus_index", patch.getInt("focus_index")); }
+        updateExposureControls(false);
+        if (wasRunning && restart) {
+            startStreaming();
+            return isStreamingNow() || foregroundPending ? 21 : 26;
+        }
+        return 20;
+    }
+
+    private org.json.JSONObject diagnosticSnapshot() throws org.json.JSONException {
         long now = android.os.SystemClock.elapsedRealtime();
-        try {
-            org.json.JSONObject report = new org.json.JSONObject();
+        org.json.JSONObject report = new org.json.JSONObject();
             report.put("version", BuildConfig.VERSION_NAME);
             report.put("streaming", isStreamingNow());
             report.put("uptime_s", isStreamingNow() && streamStartedAt > 0 ? (now - streamStartedAt) / 1000 : 0);
@@ -674,6 +800,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("background", foregroundToken != null);
             report.put("black_screen", blackScreenActive);
             report.put("local_preview_requested", !noPreviewSwitch.isChecked() && foregroundToken == null);
+        return report;
+    }
+
+    private void copyDiagnostics() {
+        try {
+            org.json.JSONObject report = diagnosticSnapshot();
+            if (lastSessionDiagnostic != null) report.put("last_session", lastSessionDiagnostic);
             ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cb == null) return;
             cb.setPrimaryClip(ClipData.newPlainText("NikioCam diagnostics", report.toString(2)));
@@ -2265,6 +2398,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void cleanupHighSpeedStream() {
+        if (highSpeedStream != null && streamStartedAt > 0) {
+            try { lastSessionDiagnostic = diagnosticSnapshot(); } catch (Exception ignored) { }
+        }
         thermalHandler.removeCallbacksAndMessages(null);
         thermalPolicy = null;
         congestionPolicy = null;

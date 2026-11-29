@@ -5,6 +5,8 @@ import os
 import shutil
 import subprocess
 import re
+import base64
+import json
 from pathlib import Path
 from messages_pl import usb_error
 
@@ -100,3 +102,42 @@ def phone_command(command, run=None, *, expected_serial=None):
     match = re.search(r"\bresult=(-?\d+)", result)
     return REMOTE_RESULTS.get(int(match.group(1)) if match else 0,
                               "Brak odpowiedzi NikioCam. Otwórz aplikację i sprawdź zgodę.")
+
+CONFIG_RESULTS = {
+    20: "Zapisano ustawienia telefonu.",
+    21: "Zapisano ustawienia; kamera uruchamia się ponownie.",
+    22: "Kamera pracuje. Wybierz Zapisz + restart.",
+    23: "Nieprawidłowe ustawienia lub błąd telefonu.",
+    24: "Ustawienia zmieniły się na telefonie. Odczytaj ponownie.",
+    25: "Aparat nie obsługuje wybranej rozdzielczości lub FPS.",
+    26: "Zapisano ustawienia, ale kamera nie wystartowała.",
+}
+
+
+def camera_request(command, run=None, *, expected_serial=None, patch=None, expected=None, restart=False):
+    if command not in ("read", "apply"):
+        raise ValueError("Nieznane polecenie konfiguracji")
+    if run is None:
+        adb = find_adb()
+        run = lambda *args: _run(adb, *args)
+    target = ("-d",) if expected_serial is None else ("-s", expected_serial)
+    action = PHONE_PACKAGE + (".USB_READ" if command == "read" else ".USB_CONFIG")
+    args = [*target, "shell", "am", "broadcast", "--receiver-foreground", "-a", action, "-p", PHONE_PACKAGE]
+    if command == "apply":
+        data = json.dumps({"patch": patch, "expected": expected, "restart": bool(restart)}, ensure_ascii=True, separators=(",", ":")).encode()
+        if len(data) > 4096:
+            raise ValueError("Za duża konfiguracja")
+        args += ["--es", "config", base64.urlsafe_b64encode(data).decode().rstrip("=")]
+    result = run(*args)
+    match = re.search(r"\bresult=(-?\d+)", result)
+    code = int(match.group(1)) if match else 0
+    if command == "read" and code == 19:
+        data = re.search(r"NIKIO:([A-Za-z0-9_-]+)", result)
+        if not data or len(data.group(1)) > 65536:
+            raise ValueError("Nieprawidłowa odpowiedź telefonu")
+        encoded = data.group(1)
+        decoded = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        if not isinstance(decoded, dict) or not isinstance(decoded.get("config"), dict):
+            raise ValueError("Nieprawidłowy raport telefonu")
+        return code, "Odczytano ustawienia i diagnostykę.", decoded
+    return code, CONFIG_RESULTS.get(code, REMOTE_RESULTS.get(code, "Brak odpowiedzi. Zaktualizuj APK i sprawdź zgodę ADB.")), None

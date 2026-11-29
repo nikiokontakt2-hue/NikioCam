@@ -32,7 +32,8 @@ except ImportError:
     mouse = None
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
-from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS
+from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from stream_health import VideoWatchdog, frame_state
@@ -49,7 +50,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.38"
+APP_VERSION = "0.6.39"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -545,6 +546,11 @@ class UnifiedReceiverWindow:
         self.active_usb = False
         self.usb_on_launch = saved_bool(self.settings, "usb_on_launch", False)
         self.phone_commands = queue.Queue(maxsize=1)
+        self.camera_original = {}
+        self.camera_draft = {}
+        self.camera_report = None
+        self.camera_page = 0
+        self.camera_serial = None
         self.phone_command_busy = False
         self.phone_connect_after_start = False
         self.startup_available = not self_test and windows_startup.supported()
@@ -717,6 +723,14 @@ class UnifiedReceiverWindow:
     def update(self, _dt: float) -> None:
         try:
             command, self.phone_status = self.phone_commands.get_nowait()
+            if command == "camera_result":
+                message, snapshot, serial = self.phone_status
+                self.phone_status = message
+                if snapshot is not None:
+                    self.camera_report = snapshot
+                    self.camera_original = dict(snapshot["config"])
+                    self.camera_draft = dict(self.camera_original)
+                    self.camera_serial = serial
             self.phone_command_busy = False
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
             self.phone_connect_after_start = False
@@ -1269,8 +1283,8 @@ class UnifiedReceiverWindow:
         self._add_button("theme", x + 244, top - 45, 68, 32, "Motyw")
         self._add_button("hide", x + 320, top - 45, 68, 32, "Ukryj")
         self._add_label("subtitle", "Telefon jako kamera komputerowa" + (" • USB" if self.active_usb else ""), x, top - 63, 10, color=p["muted"])
-        for i, (tab, label) in enumerate(zip(TABS, ("Połączenie", "USB", "Ustawienia", "Diagnostyka"))):
-            self._add_button("tab_" + tab, x + i * 98, top - 110, 94, 32, label, active=self.active_tab == tab)
+        for i, (tab, label) in enumerate(zip(TABS, ("Sieć", "USB", "Kamera", "Ustaw.", "Diag."))):
+            self._add_button("tab_" + tab, x + i * 78, top - 110, 74, 32, label, active=self.active_tab == tab)
         self._add_label("state", "", x, top - 132, 11, emphasis=True)
         if self.active_tab != "connection" and self.worker and self.worker.is_alive():
             self._add_button("connect", x + 282, top - 143, 106, 24, "Rozłącz", danger=True)
@@ -1312,6 +1326,20 @@ class UnifiedReceiverWindow:
             self._add_label("phone_hint", "START wymaga odblokowanego telefonu i zgody ADB.", x, top - 444, 9, color=p["muted"])
             self._add_button("windows_startup", x, top - 500, w, 34,
                 "Start z Windowsem: " + on(self.startup_enabled) if self.startup_available else "Start z Windowsem (tylko EXE)", active=self.startup_enabled)
+        elif self.active_tab == "camera":
+            self._add_button("cam_read", x, top - 210, 190, 32, "Odczytaj z telefonu", accent=True)
+            self._add_button("cam_safe", x + 198, top - 210, 190, 32, "Reset opóźnienia")
+            for i, (title, _) in enumerate(PAGES):
+                self._add_button("cam_page_" + str(i), x + i*132, top - 250, 124, 30, title, active=self.camera_page == i)
+            for i, field in enumerate(PAGES[self.camera_page][1]):
+                title = FIELDS[field][0]
+                value = camera_label(field, self.camera_draft[field]) if field in self.camera_draft else "—"
+                self._add_button("cam_field_" + field, x + (i%2)*198, top - 295 - (i//2)*42, 190, 34, title + ": " + value)
+            self._add_button("cam_apply", x, top - 426, 190, 34, "Zapisz")
+            self._add_button("cam_restart", x + 198, top - 426, 190, 34, "Zapisz + restart", accent=True)
+            self._add_label("phone_status", "", x, top - 449, 9, color=p["muted"])
+            self._add_label("cam_dirty", "", x, top - 469, 9, color=p["muted"])
+            self._add_button("cam_report", x, top - 509, w, 30, "Odczytaj i zapisz raport telefonu")
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
             self._add_button("gpu", x, top - 232, 190, 34, "GPU: " + on(self.hardware_decode), active=self.hardware_decode)
@@ -1374,6 +1402,7 @@ class UnifiedReceiverWindow:
             changed = True
         put("status", self.status_text[:56])
         put("phone_status", self.phone_status[:62])
+        put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])} • kliknij pole, aby zmienić")
         shown = display_address(self.url_text, self.editing_url)
         caret = "|" if self.editing_url and int(time.monotonic() * 2) % 2 == 0 else ""
         put("url", ("…" + shown[-47:] if len(shown) > 48 else shown) + caret)
@@ -1416,6 +1445,22 @@ class UnifiedReceiverWindow:
             if name.startswith("tab_"):
                 self.active_tab = name[4:]
                 self._ui_dirty = True
+            elif name == "cam_read" or name == "cam_report":
+                self.remote_camera("report" if name == "cam_report" else "read")
+            elif name.startswith("cam_page_"):
+                self.camera_page = int(name.rsplit("_",1)[1])
+                self._ui_dirty = True
+            elif name == "cam_safe":
+                if self.camera_original and not self.phone_command_busy:
+                    self.camera_draft.update({k:v for k,v in SAFE.items() if k in self.camera_original})
+                    self._ui_dirty = True
+            elif name.startswith("cam_field_"):
+                field = name[10:]
+                if not self.phone_command_busy and field in self.camera_draft:
+                    self.camera_draft[field] = cycle(field, self.camera_draft[field])
+                    self._ui_dirty = True
+            elif name in ("cam_apply", "cam_restart"):
+                self.remote_camera("apply", restart=name == "cam_restart")
             elif name == "windows_startup":
                 self.toggle_windows_startup()
             elif name == "usb_on_launch":
@@ -1571,6 +1616,52 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
         self.window.invalid = True
 
+    def remote_camera(self, command, restart=False):
+        if self.closing or self.phone_command_busy:
+            return
+        if self.worker and self.worker.is_alive() and not self.active_usb:
+            self.phone_status = "Najpierw rozłącz sieć. Sterowanie przez USB."
+            return
+        patch, expected = changes(self.camera_original, self.camera_draft)
+        if command == "apply" and not patch:
+            self.phone_status = "Brak zmian. Najpierw odczytaj telefon."
+            return
+        self.phone_command_busy = True
+        self.phone_status = "Komunikacja z telefonem…"
+        self._ui_dirty = True
+        serial = self.worker.usb_serial if self.active_usb and self.worker is not None else None
+        previous = self.camera_serial
+        def work():
+            snapshot = None
+            target = serial
+            try:
+                from usb_transport import find_adb, _run
+                adb = find_adb()
+                run = lambda *args: _run(adb, *args)
+                if target is None:
+                    target = run("-d", "get-serialno").strip()
+                    if not target or target == "unknown":
+                        raise UsbSetupError("Nie znaleziono telefonu USB.")
+                if command == "apply":
+                    if previous != target:
+                        raise UsbSetupError("Zmieniono telefon. Odczytaj ustawienia ponownie.")
+                    code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart)
+                    if code in (20,21,26):
+                        _, _, snapshot = camera_request("read", run, expected_serial=target)
+                else:
+                    _, message, snapshot = camera_request("read", run, expected_serial=target)
+                    if command == "report" and snapshot is not None:
+                        from datetime import datetime
+                        folder = Path.home() / "NikioCam-diagnostyka"
+                        folder.mkdir(exist_ok=True)
+                        path = folder / datetime.now().strftime("Telefon-%Y%m%d-%H%M%S-%f.json")
+                        save_json_atomic(path, snapshot)
+                        message = "Raport telefonu zapisany w folderze diagnostyki."
+            except Exception as exc:
+                message = str(exc) if isinstance(exc, UsbSetupError) else "Błąd odczytu lub zapisu. Odczytaj stan telefonu."
+            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target)))
+        threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
+
     def send_phone_command(self, command):
         if self.closing or self.phone_command_busy:
             return
@@ -1661,6 +1752,7 @@ class UnifiedReceiverWindow:
                              "fps": output_stats.publish_fps, "error": bool(output_stats.last_error)},
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
+            "phone_last_read": self.camera_report,
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,
