@@ -184,3 +184,6 @@ Run full local Python suite and packaged EXE smoke test. Test OBS audio independ
 
 ## v0.6.71
 Run local Android builder with EnergyContinuityTest and full Windows tests. Verify F8 battery fields unchanged, valid net current, fallback/unknown current, plugged source changes, gap reset and recovery, no changes to requested exposure/FPS/resolution. Compare current, charge delta and temperature for identical camera mode, screen state, lighting, cable and audio after 15 min and 2 h; longer test only if safe. Do not deliberately heat the device. Verify FPS text and badge on rotation, controls hide/show and STOP. No physical tests performed here.
+
+## v0.6.72
+Run local builder and full Android/Windows tests. Compare F8 numeric sensor fields and text, 30/60 FPS, stale/unknown metrics, camera switch, focus, rotation, hide/show, AMOLED exit, STOP, multiple clients and bitrate callbacks. Verify adaptive exposure unchanged when explicitly enabled and not enabled by AUTO. Verify local diagnostics refresh on returning from black screen and OBS still receives genuine frames. Compare CPU, battery, temperature under identical 1080p60 settings with AMOLED and without. No physical gain claimed.

@@ -138,30 +138,17 @@ public final class HighSpeedCamera2Source extends VideoSource {
     private long telemetryStartNs = 0L;
     private long telemetryLastNs = 0L;
     private int telemetryIntervals = 0;
-    private volatile String sensorTelemetry = "Matryca: oczekiwanie na dane";
-    private volatile long sensorTelemetryAtMs = 0L;
     private volatile SensorSample sensorSample;
-
-    private static final class SensorSample {
-        final int generation;
-        final long at;
-        final double fps;
-        final Long exposure, duration;
-        final Integer iso, aeMin, aeMax;
-        SensorSample(int generation, long at, double fps, Long exposure, Long duration, Integer iso, Range<Integer> ae) {
-            this.generation = generation; this.at = at; this.fps = fps;
-            this.exposure = exposure; this.duration = duration; this.iso = iso;
-            this.aeMin = ae == null ? null : ae.getLower();
-            this.aeMax = ae == null ? null : ae.getUpper();
-        }
-    }
 
     public org.json.JSONObject getSensorMetrics() throws org.json.JSONException {
         SensorSample s = sensorSample;
         if (!samsungNative60Active || s == null || s.generation != generation.get()) return new org.json.JSONObject().put("fresh", false);
-        long age = Math.max(0L, android.os.SystemClock.elapsedRealtime() - s.at);
-        org.json.JSONObject out = new org.json.JSONObject().put("fresh", age <= 2500L).put("age_ms", age);
-        if (age > 2500L) return out;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now < s.at) return new org.json.JSONObject().put("fresh", false);
+        long age = now - s.at;
+        boolean fresh = s.fresh(generation.get(), now);
+        org.json.JSONObject out = new org.json.JSONObject().put("fresh", fresh).put("age_ms", age);
+        if (!fresh) return out;
         return out.put("fps", s.fps)
                 .put("exposure_ms", s.exposure == null ? org.json.JSONObject.NULL : s.exposure / 1e6)
                 .put("frame_duration_ms", s.duration == null ? org.json.JSONObject.NULL : s.duration / 1e6)
@@ -238,11 +225,11 @@ public final class HighSpeedCamera2Source extends VideoSource {
     public String getImageControlsStatus() { return imageControlsStatus; }
 
     public String getSensorTelemetry() {
-        if (!samsungNative60Active || sensorTelemetryAtMs == 0L
-                || android.os.SystemClock.elapsedRealtime() - sensorTelemetryAtMs > 2500L) {
+        SensorSample s = sensorSample;
+        if (!samsungNative60Active || s == null || !s.fresh(generation.get(), android.os.SystemClock.elapsedRealtime())) {
             return "Matryca: brak aktualnego pomiaru";
         }
-        return sensorTelemetry;
+        return s.text();
     }
 
     private void recordSensorResult(int token, android.hardware.camera2.TotalCaptureResult result) {
@@ -254,7 +241,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
             telemetryStartNs = timestamp;
             telemetryLastNs = timestamp;
             telemetryIntervals = 0;
-            sensorTelemetryAtMs = 0L;
+            sensorSample = null;
             return;
         }
         if (timestamp <= telemetryLastNs) return;
@@ -268,14 +255,9 @@ public final class HighSpeedCamera2Source extends VideoSource {
         Long duration = result.get(CaptureResult.SENSOR_FRAME_DURATION);
         Range<Integer> actualAe = result.get(CaptureResult.CONTROL_AE_TARGET_FPS_RANGE);
         Float focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
-        sensorTelemetry = String.format(java.util.Locale.US, "Matryca: %.1f FPS | ekspozycja: %s ms | ISO: %s | klatka: %s ms | AE: %s",
-                fps, exposure == null ? "—" : String.format(java.util.Locale.US, "%.1f", exposure / 1e6),
-                iso == null ? "—" : iso.toString(),
-                duration == null ? "—" : String.format(java.util.Locale.US, "%.1f", duration / 1e6),
-                actualAe == null ? "—" : actualAe.toString())
-                + (focus == null ? "" : String.format(java.util.Locale.US, " | ostrość %.2f D", focus));
-        sensorTelemetryAtMs = android.os.SystemClock.elapsedRealtime();
-        sensorSample = new SensorSample(token, sensorTelemetryAtMs, fps, exposure, duration, iso, actualAe);
+        sensorSample = new SensorSample(token, android.os.SystemClock.elapsedRealtime(), fps,
+                exposure, duration, iso, actualAe == null ? null : actualAe.getLower(),
+                actualAe == null ? null : actualAe.getUpper(), focus);
         telemetryStartNs = timestamp;
         telemetryIntervals = 0;
         adjustAdaptiveExposure(token, fps, exposure);
@@ -566,7 +548,7 @@ public final class HighSpeedCamera2Source extends VideoSource {
                 nativeSession = configured;
                 resetAdaptiveExposure();
                 telemetryGeneration = -1;
-                sensorTelemetryAtMs = 0L;
+                sensorSample = null;
                 samsungNative60Active = true;
                 session = null;
                 selectedRange = SAMSUNG_NATIVE_60_AE_RANGE;

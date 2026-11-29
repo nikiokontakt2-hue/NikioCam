@@ -64,8 +64,6 @@ import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.Set;
 
 public class MainActivity extends Activity implements ConnectChecker, ClientListener, SurfaceHolder.Callback {
@@ -416,7 +414,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private int preparedFps = 0;
     private int measuredFps = 0;
     private double measuredFpsAverage = 0.0;
-    private final Deque<Integer> recentFpsSamples = new ArrayDeque<>();
+    private final FpsWindow recentFpsSamples = new FpsWindow();
     private HighSpeedProbe highSpeedProbe = null;
     private boolean highSpeedProbeRunning = false;
     private Runnable focusLongPressRunnable = null;
@@ -2729,6 +2727,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         updateKeepScreenOn();
         applyScreenDim();
         if (restorePreview && activityResumed) {
+            updateFpsDiagnostics();
+            updateMinimalPreviewBadge();
+            updateClientCount();
             if (!isStreamingNow()) startPreviewSafely();
             else if (highSpeedStream != null && !noPreviewSwitch.isChecked() && foregroundToken == null
                     && previewView.getHolder().getSurface().isValid()) {
@@ -2921,11 +2922,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         sessionMaxFps = Math.max(sessionMaxFps, fps);
         sessionFpsSamples++;
         sessionFpsSum += fps;
-        recentFpsSamples.addLast(fps);
-        while (recentFpsSamples.size() > 5) recentFpsSamples.removeFirst();
-        int total = 0;
-        for (int sample : recentFpsSamples) total += sample;
-        measuredFpsAverage = recentFpsSamples.isEmpty() ? 0.0 : (double) total / recentFpsSamples.size();
+        recentFpsSamples.add(fps);
+        measuredFpsAverage = recentFpsSamples.average();
         if (activityResumed && !blackScreenActive) {
             updateFpsDiagnostics();
             updateLiveControlsStatus();
@@ -2934,7 +2932,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void updateClientCount() {
         int clients = currentClientCount();
-        clientText.setText("Połączeni klienci: " + clients);
+        String label = "Połączeni klienci: " + clients;
+        if (!android.text.TextUtils.equals(clientText.getText(), label)) clientText.setText(label);
     }
 
     private void status(String message) {
@@ -3167,7 +3166,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     @Override
     public void onNewBitrate(long bitrate) {
         runOnUiThread(() -> {
-            if (isStreamingNow()) updateLiveControlsStatus();
+            if (activityResumed && !blackScreenActive && isStreamingNow()) updateLiveControlsStatus();
         });
     }
 
@@ -3194,7 +3193,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     public void onClientNewBitrate(long bitrate, ServerClient client) {
         runOnUiThread(() -> {
             long now = android.os.SystemClock.elapsedRealtime();
-            if (!activityResumed || !isStreamingNow() || now - lastClientUiAt < 1000) return;
+            if (!activityResumed || blackScreenActive || !isStreamingNow() || now - lastClientUiAt < 1000) return;
             lastClientUiAt = now;
             clientText.setText(String.format(
                     Locale.US,
