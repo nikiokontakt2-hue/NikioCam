@@ -1583,9 +1583,10 @@ class UnifiedReceiverWindow:
         self.phone_connect_after_start = command == "start" and not self.stopping_worker and not (self.worker and self.worker.is_alive())
         self.phone_status = "Wysyłanie polecenia do telefonu…"
         self._ui_dirty = True
+        serial = self.worker.usb_serial if self.active_usb and self.worker is not None else None
         def work():
             try:
-                result = phone_command(command)
+                result = phone_command(command, expected_serial=serial)
             except UsbSetupError as exc:
                 result = str(exc)
             except Exception:

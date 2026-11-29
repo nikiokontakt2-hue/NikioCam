@@ -14,3 +14,6 @@ W aplikacji telefonu wybierz CZARNY EKRAN AMOLED i potwierdź. Ekran aplikacji b
 
 ## v0.6.37
 Przycisk USB nie nadpisuje już zapisanego adresu sieciowego. Zakładka USB zawiera przycisk Sprawdź stan telefonu (wymaga zgody ADB w aplikacji). Stan kodera nie jest dowodem odebrania obrazu. Zaktualizuj APK i Windows razem.
+
+## v0.6.38
+W trakcie jednej sesji odbiornik pamięta tożsamość telefonu, aby ponowne podłączenie innego urządzenia nie zmieniało źródła. Polecenia ADB są przypisane do rozpoznanego urządzenia sesji. STOP telefonu z PC kończy ponawianie USB; zwykłe Rozłącz w odbiorniku nie zatrzymuje telefonu. Odczyt stanu telefonu pozostaje na żądanie, bez automatycznego uruchamiania kamery.

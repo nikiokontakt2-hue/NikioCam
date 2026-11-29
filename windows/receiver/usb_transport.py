@@ -84,18 +84,19 @@ REMOTE_RESULTS = {
 }
 
 
-def phone_command(command, run=None):
+def phone_command(command, run=None, *, expected_serial=None):
     if command not in ("open", "start", "stop", "status"):
         raise ValueError("Nieznane polecenie telefonu")
     if run is None:
         adb = find_adb()
         run = lambda *args: _run(adb, *args)
+    target = ("-d",) if expected_serial is None else ("-s", expected_serial)
     if command == "open":
-        result = run("-d", "shell", "am", "start", "-W", "-f", "0x20000000", "-n", PHONE_ACTIVITY)
+        result = run(*target, "shell", "am", "start", "-W", "-f", "0x20000000", "-n", PHONE_ACTIVITY)
         if "Error:" in result or "Exception" in result:
             return "Nie można otworzyć NikioCam na telefonie."
         return "Polecenie otwarcia wysłane. Telefon musi być odblokowany."
-    result = run("-d", "shell", "am", "broadcast", "--receiver-foreground", "-a", REMOTE_ACTIONS[command], "-p", PHONE_PACKAGE)
+    result = run(*target, "shell", "am", "broadcast", "--receiver-foreground", "-a", REMOTE_ACTIONS[command], "-p", PHONE_PACKAGE)
     match = re.search(r"\bresult=(-?\d+)", result)
     return REMOTE_RESULTS.get(int(match.group(1)) if match else 0,
                               "Brak odpowiedzi NikioCam. Otwórz aplikację i sprawdź zgodę.")

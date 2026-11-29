@@ -71,3 +71,8 @@ class PhoneCommandTests(unittest.TestCase):
             run = Mock(return_value=f"Broadcast completed: result={code}")
             self.assertIn(expected, phone_command("status", run))
             run.assert_called_once_with("-d", "shell", "am", "broadcast", "--receiver-foreground", "-a", PHONE_PACKAGE + ".USB_STATUS", "-p", PHONE_PACKAGE)
+
+    def test_remote_control_pins_session_device(self):
+        run = Mock(return_value="Broadcast completed: result=11")
+        self.assertIn("przyjął STOP", phone_command("stop", run, expected_serial="serial"))
+        run.assert_called_once_with("-s", "serial", "shell", "am", "broadcast", "--receiver-foreground", "-a", PHONE_PACKAGE + ".USB_STOP", "-p", PHONE_PACKAGE)
