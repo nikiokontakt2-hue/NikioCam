@@ -170,3 +170,6 @@ New Kamera tab reads actual phone configuration and diagnostic snapshot over exi
 
 ### Remote control follow-up
 Diagnostic export does not discard unsaved configuration edits. Explicit Save + restart can also restart a running stream without changing settings (after a successful read). Profile button stages 1080p60/20, not a guarantee of zero latency. No auto-restart when stopped. Local APK/EXE and physical ADB tests pending.
+
+### v0.6.39 verified tests
+Seven new Python tests executed successfully in isolated Linux (7/7 PASS), covering changed-only patches, safe profile, control labels, mocked ADB read, encoded apply, invalid response and conflict. Four exact matching Git blobs: camera_controls.py ba03bbdb0363e03c75396d35afa686a656ba7e9b; usb_transport.py cc7cb301c0471e99744a63c0ecca49b65bb99298; messages_pl.py 80d0ca42345290c1bfc964d07b435f76e97fe442; test_camera_controls.py e046410d496ebead7c320d096a8132b00d1449ea. No full Android/Windows builds, GUI or actual ADB communication tested here. No changes to sensor cadence or encoder settings except explicit user commands. No Actions.
