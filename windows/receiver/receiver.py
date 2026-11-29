@@ -1780,7 +1780,7 @@ class UnifiedReceiverWindow:
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
     def send_phone_command(self, command, pinned_serial=None):
-        if self.closing:
+        if self.closing and not (command == "stop" and pinned_serial):
             return
         if self.phone_command_busy:
             if command == "stop":

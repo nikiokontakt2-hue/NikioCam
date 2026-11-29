@@ -68,3 +68,5 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 
 ## v0.6.40 — rozszerzone sterowanie
 - Wybierz aparat i wejście audio z listy, sprawdź odrzucenie niedostępnej kombinacji. Przełącz czarny ekran z PC i przywróć go; fizyczny STOP nadal dostępny. Odczytaj F8 w jasnym i ciemnym kadrze. Sprawdź odświeżenie RTSP bez restartu telefonu i bez zmiany serialu. Monitor na zakładce Kamera nie może nadpisywać szkicu ustawień ani stale działać po opuszczeniu zakładki. Nie zmieniono trybu matrycy; 60 FPS w ciemności nadal wymaga pomiaru.
+
+- Sprawdź Cofnij zapis po zmianie wyłącznie bitrate, po zmianie EV oraz po odczycie w trakcie niezatwierdzonego szkicu. Po zmianie telefonu nie wolno użyć poprzedniego cofnięcia. Sprawdź STOP podczas odczytu telemetrii i zapis + restart, a także zamknięcie PC po jawnie wybranym STOP. F8 musi oznaczyć nieświeży odczyt przy braku telefonu. Porównaj sensor_metrics.fps/exposure_ms/iso z encoder_fps i decode_fps; brak świeżego pomiaru nie jest zerem.

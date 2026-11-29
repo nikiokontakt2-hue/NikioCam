@@ -20,3 +20,6 @@ W trakcie jednej sesji odbiornik pamięta tożsamość telefonu, aby ponowne pod
 
 ## v0.6.40
 Zakładka Kamera: Transmisja, Ekspozycja, Obraz, Sprzęt. Odczytaj ustawienia, klikaj pola, zapisz lub zapisz + restart. Sprzęt: wybór aparatu, wejścia audio, trybu tła oraz jawne przyciski czarnego ekranu i powrotu. Ochrona termiczna nadal ustawiana na telefonie. Odśwież odbiornik czyści połączenie RTSP i dekoder bez restartowania telefonu. F8 próbuje pobrać aktualny raport telefonu, oznacza czy odczyt jest świeży. Zgoda ADB i uprawnienia Androida nadal wymagają jednorazowej obsługi telefonu.
+
+### Cofnięcie zmian i telemetria
+„Cofnij zapis” przygotowuje wyłącznie poprzednie wartości ustawień, które telefon potwierdził przy ostatnim zapisie. Następnie jawnie zapisz lub zapisz + restart. Funkcja nie przywraca automatycznie ustawień i nie działa po ponownym uruchomieniu programu. Na widocznej zakładce Kamera podczas USB odświeżana jest telemetria; F8 zawiera do 30 ostatnich próbek z tej sesji oraz świeży raport, jeżeli odczyt był możliwy. Odróżniaj FPS matrycy, kodera i dekodera; brak pomiaru nie oznacza 0 FPS. Ochrona termiczna pozostaje lokalna. Zgoda ADB obejmuje sterowanie kamerą, ustawieniami i odczyt diagnostyki; wyłącz ją na telefonie, jeżeli nie chcesz udzielać takiego dostępu.

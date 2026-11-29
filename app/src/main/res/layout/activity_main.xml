@@ -254,7 +254,7 @@
             <Switch android:id="@+id/usbControlSwitch"
                 android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
                 android:checked="false"
-                android:text="Sterowanie START/STOP z autoryzowanego komputera (ADB)"
+                android:text="Sterowanie kamerą, ustawieniami i diagnostyką z autoryzowanego komputera (ADB)"
                 android:textColor="?android:attr/textColorPrimary" />
 
             <Switch
