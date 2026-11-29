@@ -114,7 +114,7 @@ class RuntimeStats:
     session_first_frame_ms: Optional[float] = None
     retry_delay_s: float = 0.0
     connection_attempts: int = 0
-    decoder_trial: str = "cpu"
+    decoder_trial: str = "—"
     decoder_trials: int = 0
     last_reconnect_reason: str = "—"
 
@@ -417,7 +417,7 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
                 self.stats.decoder_backend = "—"
-                self.stats.decoder_trial = self.decoder_trial.state
+                self.stats.decoder_trial = self.decoder_trial.state if self.config.auto_decoder else 'manual'
                 self.stats.decoder_trials = self.decoder_trial.attempts
                 healthy = 0.0 if self.healthy_since is None else max(0.0, time.monotonic() - self.healthy_since)
                 delay_s = self.retry_backoff.next_delay(healthy)
@@ -551,7 +551,7 @@ class ReceiverWorker(threading.Thread):
                         self.stats.decoder_backend, (self.stats.codec, self.stats.width, self.stats.height))
                 else:
                     switch = None
-                self.stats.decoder_trial = self.decoder_trial.state
+                self.stats.decoder_trial = self.decoder_trial.state if self.config.auto_decoder else 'manual'
                 self.stats.decoder_trials = self.decoder_trial.attempts
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
                 if switch and not self.stop_event.is_set():
@@ -934,7 +934,7 @@ class UnifiedReceiverWindow:
                     self.send_phone_command("black_auto", pinned_serial=completed_serial)
             if (command == "camera_result" and request == "monitor" and self.auto_tune.enabled
                     and not self.phone_command_busy and not self.pending_phone_stop):
-                if snapshot is None:
+                if snapshot is None or (self.worker is not None and self.worker.decoder_trial.state == "trial"):
                     self.auto_tune.missing()
                 elif (not self.closing and not self.stopping_worker and self.active_usb
                       and self.worker is not None and self.worker.usb_serial == completed_serial
@@ -1655,7 +1655,7 @@ class UnifiedReceiverWindow:
             self._add_label("battery_hint", "", x, top - 690, 9, color=p["muted"])
         elif self.active_tab == "settings":
             self._add_label("decode_heading", "DEKODOWANIE I OPÓŹNIENIE", x, top - 190, 9, emphasis=True, color=p["muted"])
-            self._add_button("gpu", x, top - 232, 190, 34, "CPU/GPU: AUTO" if self.auto_decoder else "GPU: " + on(self.hardware_decode), active=self.hardware_decode or self.auto_decoder)
+            self._add_button("gpu", x, top - 232, 190, 34, "CPU/GPU: AUTO" if self.auto_decoder else ("GPU" if self.hardware_decode else "CPU"), active=self.hardware_decode or self.auto_decoder)
             self._add_button("decoder", x + 198, top - 232, 190, 34, f"Wątki CPU: {self.decoder_threads}")
             self._add_button("latency_recovery", x, top - 274, w, 34, "Antylag: " + on(self.latency_recovery_enabled), active=self.latency_recovery_enabled)
             self._add_label("decode_help", "Zmiany dekodera działają po ponownym połączeniu.", x, top - 293, 9, color=p["muted"])

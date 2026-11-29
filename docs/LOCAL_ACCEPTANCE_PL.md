@@ -108,3 +108,5 @@ After confirmed AUTO writes, turn off AUTO and use Undo AUTO, inspect staged cha
 
 ## v0.6.52
 Settings GPU button cycles CPU, GPU, AUTO; reconnect explicitly to apply. Under sustained CPU decode pressure check one receiver-only trial, confirmed D3D11VA, and CPU fallback on failure. Compare identical codec, resolution and frame cadence; check actual output FPS, delay and OBS. Verify manual refresh interrupts retry wait and STOP remains responsive. F8 includes last reconnect reason and trial state. APK 0.6.49–52 compatible. No physical performance claim until tested.
+
+During an observed GPU trial camera AUTO should pause decisions. Confirm selector explicitly shows CPU/GPU/AUTO. Physical Windows test must compare output, not just packet-decode timing.
