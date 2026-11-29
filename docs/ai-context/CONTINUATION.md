@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.56. Następna: v0.6.57.
+Wersja funkcjonalna: v0.6.57. Następna: v0.6.58.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
 - v0.6.40: fizyczny raport S22 Ultra: w ciemności matryca ok. 30 FPS / 30.3 ms / ISO 3200; przy lepszym świetle ok. 59.7 FPS / 16.7 ms. H.265 CPU powodował narastanie opóźnienia; termiczny stop level 4. Nie traktować jako aktualny benchmark v0.6.56.
@@ -11,9 +11,10 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 - v0.6.54: bez wymuszania ekspozycji/FPS, ograniczone próby AMOLED, opcjonalna pamięć zgody AUTO.
 - v0.6.55: standby odbiornika na zatrzymaną kamerę, monitor 15 s, backoff błędów, ciągłość pomiarów energii. 11 izolowanych testów opisano w roadmap.
 - v0.6.56: kolejka jednego jawnego polecenia USB, START nie ginie podczas monitorowania, STOP anuluje kolejkę. 9/9 izolowanych testów kolejki/cofania PASS (fixture FIELDS); builder ciągły dodany, Windows test oczekuje.
+- v0.6.57: wspólna blokada kompilacji, odroczenie podmiany uruchomionego EXE, atomowy manifest, odtworzenie brakującego EXE, restart zmienionego watchera i pojedyncze obliczenie trendu w UI. Windows test oczekuje; migracja z v0.6.56 wymaga ręcznego git pull przed startem nowego buildera.
 ## Następne priorytety
 1. Weryfikacja rzeczywistego buildera, pełnego zestawu Python/Java, GUI, USB, OBS. Nie utożsamiać izolowanych testów z działającym EXE/APK. Zebrać F8 z bieżącej wersji, test 1080p60 przy dobrym świetle, 15 min i wielogodzinny pomiar zasilania, temperatury, opóźnienia i FPS.
-2. Builder ciągły dodany w v0.6.56; zweryfikować go na Windows (30 s, błąd, nowe SHA, -Retry, skróty, brak przerwania streamu). Wspólna blokada niezależnych skryptów i instalator OBS nadal otwarte. Brak in-app internet updater, zachować działającą instalację. Obecny potwierdzony plik: Aktualizuj-i-zbuduj-wszystko.bat; EXE windows/receiver/dist/NikioCam/NikioCam.exe, APK release.
+2. Builder ciągły dodany w v0.6.56; zweryfikować go na Windows (30 s, błąd, nowe SHA, -Retry, skróty, brak przerwania streamu). Wspólną blokadę skryptów dodano w v0.6.57; sprawdzić jej działanie i instalator OBS na Windows. Bezpośredni Gradle/IDE poza lockiem. Brak in-app internet updater, zachować działającą instalację. Obecny potwierdzony plik: Aktualizuj-i-zbuduj-wszystko.bat; EXE windows/receiver/dist/NikioCam/NikioCam.exe, APK release.
 3. Optymalizacja bez restartów, stabilny tryb statywu, USB recovery po zmianach stanu, dalszy audyt regresji; pamięć najlepszej konfiguracji na podstawie pomiarów bez samoczynnego zmieniania wybranego trybu.
 4. Android języki, kreator pierwszego uruchomienia, czytelna diagnostyka. Nie zmieniać natywnej matrycy bez fizycznego dowodu. Zasilanie/termika pozostają otwarte.
 ## Prompt przenośny

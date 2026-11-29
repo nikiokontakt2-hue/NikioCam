@@ -60,7 +60,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.56"
+APP_VERSION = "0.6.57"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -1842,10 +1842,11 @@ class UnifiedReceiverWindow:
         put("battery_line", battery_line)
         put("battery_hint", battery_hint)
         if self.active_tab in ("connection", "diagnostics"):
-            advice = power_advice(self.session_health.summary(time.monotonic())) if self.active_usb and not self.standby.state else None
+            summary = self.session_health.summary(time.monotonic()) if self.active_usb else {}
+            advice = power_advice(summary) if not self.standby.state else None
             put("power_advice", POWER_ADVICE[self.language][advice] if advice else "")
-        if self.active_tab == "diagnostics":
-            put("trend", trend_text(self.session_health.summary(time.monotonic())) or "—")
+            if self.active_tab == "diagnostics":
+                put("trend", trend_text(summary) or "—")
         if self.active_tab == "camera":
             for field in PAGES[self.camera_page][1]:
                 put("cam_field_" + field + "_label", field_text(field, self.camera_draft, self.camera_choices))

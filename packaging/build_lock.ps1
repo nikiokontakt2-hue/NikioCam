@@ -19,6 +19,6 @@ function Exit-NikioBuildLock($Lease) {
 
 function Assert-NikioReceiverIdle {
     if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) {
-        throw "NikioCam is running. Close it before replacing the receiver; no process was stopped."
+        throw [System.OperationCanceledException]::new("NikioCam is running. Close it before replacing the receiver; no process was stopped.")
     }
 }

@@ -1,6 +1,6 @@
 # NikioCam — lokalne wydanie
 
-- Android: `release/NikioCam-Android-v0.6.56-nikio-debug.apk`.
+- Android: `release/NikioCam-Android-v0.6.57-nikio-debug.apk`.
 - Windows: `windows/receiver/dist/NikioCam/NikioCam.exe` (cały katalog wymagany).
 - Aktualizuj-i-zbuduj-wszystko.bat buduje oba komponenty i zapisuje manifest z SHA256.
 - Poprzedni nowy odbiornik: `dist/NikioCam.previous`. Stary `dist/CamDroid` pozostaje nietknięty jako kopia; zmień skróty i ponownie ustaw autostart z nowego EXE, jeśli był włączony.
@@ -15,3 +15,6 @@ Windows: 13 języków, wybór w dwóch kolumnach; czcionki CJK wymagają lokalne
 
 ## Builder ciagly (v0.6.56)
 Uruchom `BUILDER-NikioCam.bat` z katalogu repo. Tworzy skroty `BUILDER (NikioCam)` i `NikioCam` (po udanym buildzie), sprawdza origin/main co 30 s, buduje lokalnie po zamknieciu odbiornika. Nie zatrzymuje streamu. Zapisuje ostatnie SHA i wynik w `release/builder-state.json`; po bledzie czeka na nowe SHA. Reczna proba: zamknij builder i uruchom `BUILDER-NikioCam.bat -Retry`. Logi `release/build-*.log`. Blokada dotyczy trybu ciaglego i jednorazowego build_all w tym samym checkout; nie uruchamiaj jednoczesnie niezaleznych skryptow Android/Windows ani recznego Gradle. Nie instaluj samoczynnie APK ani pluginu OBS. Windows EXE pozostaje w dist; skrot jest instalacja uzytkownika bez kopiowania do Program Files. Weryfikacja na Windows oczekuje.
+
+## v0.6.57: migracja buildera
+Zamknij stary builder, w repo wykonaj `git pull --ff-only`, uruchom `BUILDER-NikioCam.bat`. Jezeli stary builder oznaczyl juz nowy SHA jako nieudany, uzyj `BUILDER-NikioCam.bat -Retry`. Wspolna blokada obejmuje skrypty kompilacji, setup, plugin i instalator w tym samym checkout. Reczny Gradle/IDE nadal poza nia. Test: `powershell -NoProfile -ExecutionPolicy Bypass -File packaging/test_build_lock.ps1`. Weryfikacja Windows oczekuje.

@@ -71,8 +71,13 @@ try {
         exe = [ordered]@{ file = "windows/receiver/dist/NikioCam/NikioCam.exe"; sha256 = (Get-FileHash $Exe -Algorithm SHA256).Hash }
         device_test = "pending"
     }
-    $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $Manifest
+    $TempManifest = "$Manifest.tmp"
+    $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $TempManifest
+    [IO.File]::Move($TempManifest, $Manifest)
     Write-Host "OK: $Manifest" -ForegroundColor Green
+} catch [System.OperationCanceledException] {
+    Write-Host $_.Exception.Message -ForegroundColor Yellow
+    exit 75
 } finally {
     Pop-Location
     Stop-Transcript

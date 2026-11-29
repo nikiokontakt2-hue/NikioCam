@@ -50,6 +50,7 @@ Push-Location $Repo
 try {
     Write-Host "BUILDER (NikioCam) | checks every 30 seconds | Ctrl+C to stop"
     Write-Host "Support: https://tipply.pl/@nikio | https://nikio.pl"
+    $WatcherHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
     Write-Host "Retry failed SHA manually: BUILDER-NikioCam.bat -Retry (close this builder first)"
     $LastNotice = ""
     while ($true) {
@@ -104,6 +105,9 @@ try {
                 $LastNotice = $Notice
             }
         }
+        # Restart this script only after the next source update changed the watcher itself.
+        # The outer launcher handles the restart, avoiding a second lock owner.
+        if ((Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash -ne $WatcherHash) { exit 76 }
         Start-Sleep -Seconds 30
     }
 } finally {
