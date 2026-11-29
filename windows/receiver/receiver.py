@@ -1830,9 +1830,10 @@ class UnifiedReceiverWindow:
         if "state" in self.ui_labels and self.ui_labels["state"].color != self.palette[tone]:
             self.ui_labels["state"].color = self.palette[tone]
             changed = True
-        put("status", self.status_text)
+        status = self.status_text
         if self.standby.state and self.active_usb and not self.stopping_worker and not self.closing:
-            put("status", QUALITY_LABELS[self.language][self.standby.state])
+            status = QUALITY_LABELS[self.language][self.standby.state]
+        put("status", status)
         put("phone_status", self.phone_status)
         battery_line, battery_hint = battery_labels(self.camera_report if time.monotonic() - self.camera_read_at < 25 else None)
         put("battery_line", battery_line)

@@ -280,3 +280,6 @@ Receiver-only standby after two distinct stopped-camera snapshots without fresh 
 
 ### v0.6.55 follow-up
 Power evidence requires a continuous run of valid current samples on the same reported power source (at least 60 seconds for advisory); unplug, changed source, missing value or >35s gap invalidates earlier samples. Failed monitor resets stopped-camera confirmation count but does not clear already-confirmed standby. No change to actual charging current, bitrate or thermal limits.
+
+### v0.6.55 verification
+Executed 11/11 Python unittest cases in isolated Linux (6 standby/power advice, 5 session health), compileall passed. Exact Git blob hashes matched session_health.py f4814f126abddef1e13af998999a5af2a2f063c3, standby_policy.py f22f79fbc311e0e1ec3c57160eb20240bf5862f6, test_session_health.py dbba2d61961e337d0d95ce049251545d112c42d6 and test_standby_policy.py 7c08eb4adc7e6183578eccb17af2dbaac1f68e0a. Standby UI computes status once per refresh. No integrated receiver, actual ADB, Windows GUI, full local builder, Android compilation or long-run charging test. No Actions.
