@@ -625,6 +625,8 @@ class UnifiedReceiverWindow:
         self.pending_field = None
         self.phone_commands = queue.Queue(maxsize=1)
         self.auto_tune = AutoTune()
+        self.auto_on_usb = saved_bool(self.settings, "auto_on_usb", False)
+        self.auto_arm_until = 0.0
         self.auto_rollback = AutoRollback()
         self.pending_screen = None
         self.auto_history = deque(maxlen=12)
@@ -778,6 +780,7 @@ class UnifiedReceiverWindow:
                         "tripod_black": self.tripod_black,
                         "hardware_decode": self.hardware_decode,
                         "auto_decoder": self.auto_decoder,
+                        "auto_on_usb": self.auto_on_usb,
                         "latency_recovery": self.latency_recovery_enabled,
                         "decoder_threads": self.decoder_threads,
                         "video_output": self.video_output,
@@ -951,6 +954,22 @@ class UnifiedReceiverWindow:
                 self.tripod_black_pending = self.tripod_setup.pending
                 if ready:
                     self.send_phone_command("black_auto", pinned_serial=completed_serial)
+            if self.auto_arm_until and time.monotonic() >= self.auto_arm_until:
+                self.auto_arm_until = 0.0
+            if (self.auto_arm_until and command == "camera_result" and request == "monitor"
+                    and snapshot is not None and not self.phone_command_busy and not self.pending_phone_stop
+                    and self.active_usb and not self.closing and not self.stopping_worker
+                    and self.worker is not None and self.worker.usb_serial == completed_serial):
+                diagnostic = snapshot.get("diagnostics", {})
+                if isinstance(diagnostic, dict) and diagnostic.get("thermal_stopped") is True:
+                    self.auto_arm_until = 0.0
+                elif (isinstance(diagnostic, dict) and diagnostic.get("streaming") is True
+                      and self.last_stats.last_frame_at and 0 <= time.monotonic()-self.last_stats.last_frame_at < 2
+                      and not changes(self.camera_original, self.camera_draft)[0]):
+                    self.auto_arm_until = 0.0
+                    if not self.auto_tune.enabled:
+                        self.auto_tune.toggle(time.monotonic())
+                    self._ui_dirty = True
             if (command == "camera_result" and request == "monitor" and self.auto_tune.enabled
                     and not self.phone_command_busy and not self.pending_phone_stop):
                 if snapshot is None or (self.worker is not None and self.worker.decoder_trial.state == "trial"):
@@ -992,10 +1011,10 @@ class UnifiedReceiverWindow:
             if self.tripod_black_pending and time.monotonic() >= self.tripod_setup.deadline:
                 self.tripod_setup.cancel()
                 self.tripod_black_pending = False
-            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled or (self.tripod_black_pending and fresh_frame) or visible_power or fresh_frame:
+            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled or self.auto_arm_until or (self.tripod_black_pending and fresh_frame) or visible_power or fresh_frame:
                 self.camera_auto_serial = serial
                 self.remote_camera("monitor")
-                self.camera_poll_at = time.monotonic() + (4.0 if visible_camera or self.auto_tune.enabled or self.tripod_black_pending else 15.0)
+                self.camera_poll_at = time.monotonic() + (4.0 if visible_camera or self.auto_tune.enabled or self.auto_arm_until or self.tripod_black_pending else 15.0)
         interval = update_interval(active=bool(self.worker and self.worker.is_alive()),
                                    preview=self.preview_enabled, hidden=self.window_hidden,
                                    eco=self.eco_preview, closing=self.closing or self.stopping_worker)
@@ -1699,6 +1718,7 @@ class UnifiedReceiverWindow:
             self._add_label("profile_heading", "PROFILE KAMERY", x, top - 557, 10, emphasis=True)
             for index, (name, _) in enumerate(CAMERA_PROFILES):
                 self._add_button("camera_profile_" + str(index), x + index%2*198, top - 598 - index//2*42, 190, 34, name)
+            self._add_button("auto_on_usb", x, top - 682, w, 32, "AUTO przy sesji USB: " + on(self.auto_on_usb), active=self.auto_on_usb)
         elif self.active_tab == "diagnostics":
             for i, (name, label) in enumerate((("input_fps", "DEKODER"), ("output_fps", "WYJŚCIE"), ("preview_fps", "PODGLĄD"))):
                 bx = x + i * 132
@@ -1831,7 +1851,10 @@ class UnifiedReceiverWindow:
             if name != "url" and self.editing_url:
                 self.editing_url = False
                 self._save_settings()
-            if self.auto_tune.enabled and (name in ("cam_undo", "cam_safe", "cam_apply", "cam_restart", "cam_flush", "cam_restore_auto", "cam_discard") or name.startswith("cam_field_")):
+            manual_edit = name in ("cam_undo", "cam_safe", "cam_apply", "cam_restart", "cam_flush", "cam_restore_auto", "cam_discard") or name.startswith(("cam_field_", "camera_profile_"))
+            if manual_edit:
+                self.auto_arm_until = 0.0
+            if self.auto_tune.enabled and manual_edit:
                 self.auto_tune.stop("AUTO: przejęto sterowanie ręczne")
                 self._ui_dirty = True
             if name == "language":
@@ -1851,7 +1874,16 @@ class UnifiedReceiverWindow:
             elif name.startswith("cam_page_"):
                 self.camera_page = int(name.rsplit("_",1)[1])
                 self._ui_dirty = True
+            elif name == "auto_on_usb":
+                if self.auto_on_usb:
+                    self.auto_on_usb = False
+                    self.auto_arm_until = 0.0
+                elif self.self_test or self._confirm_auto_usb():
+                    self.auto_on_usb = True
+                self._save_settings()
+                self._ui_dirty = True
             elif name == "cam_auto":
+                self.auto_arm_until = 0.0
                 if self.auto_tune.enabled:
                     self.auto_tune.stop("AUTO wyłączone")
                 elif self.active_usb and self.worker is not None and self.worker.usb_serial and not self.stopping_worker:
@@ -2126,6 +2158,11 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
         self.window.invalid = True
 
+    def _confirm_auto_usb(self):
+        import ctypes
+        from i18n import AUTO_USB_CONSENT
+        return ctypes.windll.user32.MessageBoxW(None, AUTO_USB_CONSENT[self.language] + "\n\n" + AUTO_CONSENT[self.language], APP_TITLE, 0x24) == 6
+
     def _confirm_auto_tune(self):
         import ctypes
         return ctypes.windll.user32.MessageBoxW(None,
@@ -2247,6 +2284,7 @@ class UnifiedReceiverWindow:
 
     def send_phone_command(self, command, pinned_serial=None):
         if command == "stop":
+            self.auto_arm_until = 0.0
             self.tripod_setup.cancel()
             self.pending_screen = None
             self.tripod_black_pending = False
@@ -2487,6 +2525,7 @@ class UnifiedReceiverWindow:
         self.camera_report_serial = None
         self.camera_auto_serial = None
         self.camera_poll_at = 0.0
+        self.auto_arm_until = time.monotonic() + 120 if use_usb and self.auto_on_usb else 0.0
         self.tripod_setup.begin(time.monotonic(), use_usb and self.tripod_black)
         self.tripod_black_pending = self.tripod_setup.pending
         self.pending_field = None
@@ -2504,6 +2543,7 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
 
     def stop_receiver(self) -> None:
+        self.auto_arm_until = 0.0
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.event(time.monotonic(), "receiver_stop")
         self.tripod_setup.cancel()

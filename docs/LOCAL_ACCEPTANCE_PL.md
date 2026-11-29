@@ -116,3 +116,5 @@ Build both locally to produce matching manifest. Disconnect receiver, STOP camer
 
 ## v0.6.54
 Test dim light: AUTO must not change exposure, fixed60, FPS or resolution. Improve lighting manually. Test initial tripod AMOLED command, definite not-ready retry, manual wake after successful command, STOP cancellation and thermal stop. Reconnect receiver without automatic camera START. Verify F8 and AUTO status. APK 0.6.49–54 compatible.
+
+Enable remembered AUTO in Settings once, reconnect to an already streaming USB phone, verify AUTO arms only after frames arrive. STOP or edit before first frames cancels pending activation. Disable preference to prevent next-session arming; current AUTO can be stopped separately. Check all languages and local GUI layout.

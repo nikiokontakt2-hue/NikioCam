@@ -493,6 +493,8 @@ _RELEASE_STRINGS = {
 }
 for lang, values in _RELEASE_STRINGS.items():
     _TABLE[lang].update(values)
+for lang, values in {"en":{"AUTO przy sesji USB":"AUTO on USB session"},"de":{"AUTO przy sesji USB":"AUTO bei USB-Sitzung"},"es":{"AUTO przy sesji USB":"AUTO en sesión USB"},"fr":{"AUTO przy sesji USB":"AUTO en session USB"},"pt":{"AUTO przy sesji USB":"AUTO na sessão USB"},"it":{"AUTO przy sesji USB":"AUTO nella sessione USB"},"nl":{"AUTO przy sesji USB":"AUTO bij USB-sessie"},"uk":{"AUTO przy sesji USB":"AUTO у сеансі USB"},"ru":{"AUTO przy sesji USB":"AUTO в сеансе USB"},"tr":{"AUTO przy sesji USB":"USB oturumunda AUTO"},"zh-CN":{"AUTO przy sesji USB":"USB会话自动优化"},"ja":{"AUTO przy sesji USB":"USBセッションでAUTO"}}.items():
+    _TABLE[lang].update(values)
 _PATTERNS = {
     lang: re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)) + r")(?!\w)")
     for lang, table in _TABLE.items()
@@ -775,4 +777,20 @@ QUALITY_LABELS = {
     "NO_FRAME": "最新フレームなし",
     "OK": "問題未検出"
   }
+}
+
+AUTO_USB_CONSENT = {
+  "en": "Remember permission to enable AUTO in future USB sessions once live video is confirmed? This never starts the phone camera.",
+  "pl": "Zapamiętać zgodę na AUTO w kolejnych sesjach USB po potwierdzeniu obrazu? Kamera nie uruchomi się automatycznie.",
+  "de": "AUTO-Erlaubnis für künftige USB-Sitzungen nach bestätigtem Livebild speichern? Die Kamera startet nicht automatisch.",
+  "es": "¿Recordar permiso AUTO en futuras sesiones USB tras confirmar vídeo? No inicia la cámara automáticamente.",
+  "fr": "Mémoriser l'autorisation AUTO pour les prochaines sessions USB après confirmation vidéo ? Aucun démarrage automatique.",
+  "pt": "Guardar autorização AUTO para futuras sessões USB após confirmar vídeo? Não inicia a câmara automaticamente.",
+  "it": "Ricordare il consenso AUTO per future sessioni USB dopo conferma video? Non avvia la camera automaticamente.",
+  "nl": "AUTO-toestemming voor toekomstige USB-sessies bewaren na bevestigd beeld? Start de camera nooit automatisch.",
+  "uk": "Зберегти дозвіл AUTO для наступних USB-сеансів після підтвердження відео? Камера не запускається автоматично.",
+  "ru": "Запомнить разрешение AUTO для будущих USB-сеансов после подтверждения видео? Камера не запускается автоматически.",
+  "tr": "Görüntü doğrulandıktan sonra sonraki USB oturumlarında AUTO izni hatırlansın mı? Kamera otomatik başlatılmaz.",
+  "zh-CN": "确认实时视频后，记住以后USB会话的AUTO授权？不会自动启动摄像头。",
+  "ja": "ライブ映像確認後、今後のUSBセッションでAUTOを有効にする許可を保存しますか？カメラは自動起動しません。"
 }
