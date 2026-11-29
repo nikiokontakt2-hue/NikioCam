@@ -223,3 +223,6 @@ New executable and output directory NikioCam; old dist/CamDroid left unchanged a
 
 ### v0.6.47 documentation and OBS
 Brand links in main, Windows and OBS README; visible OBS logging/description uses NikioCam, preserves source ID, shared memory name, DLL and upstream attribution. Historical install/uninstall scripts explicitly marked as legacy in packaging notes. Diagnostic AUTO reports live action count.
+
+### v0.6.47 isolated verification
+Executed all ten AUTO Python unittest cases in Linux (10/10 PASS), with exact Git blob matches independently checked: auto_tune.py f1ba43fc0b9c1cc997272d0dd43b433a2e74030f and test_auto_tune.py 3872833864be156848a140e2058f7ca32a8a8012. Static review confirmed Android versionCode 647/versionName 0.6.47-nikio, receiver APP_VERSION 0.6.47, PE metadata 0.6.47, local package/manifest and installer output paths aligned. No Windows GUI smoke, Android Gradle, Inno Setup, native OBS build, ADB or hardware test executed here. No Actions. Previous dist/CamDroid is intentionally retained, and legacy installed shortcuts/autostart must be changed to the new exe manually. Historical source identifiers/assets and MIT notices remain.
