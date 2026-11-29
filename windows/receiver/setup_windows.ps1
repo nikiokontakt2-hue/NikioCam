@@ -12,11 +12,20 @@ function Find-Python {
         if ($LASTEXITCODE -eq 0) { return @("py") }
     }
     $python = Get-Command python -ErrorAction SilentlyContinue
-    if ($python) { return @("python") }
+    if ($python) {
+        & python --version *> $null
+        if ($LASTEXITCODE -eq 0) { return @("python") }
+    }
     throw "Nie znaleziono Pythona. Zainstaluj Python 3.12 lub 3.13 i ponow."
 }
 
-$launcher = Find-Python
+# PowerShell unwraps a one-element function result into a string.
+# Always collect the result as an array, otherwise [0] is the character 'p'.
+$launcher = @(Find-Python)
+if ($launcher.Count -lt 1 -or $launcher.Count -gt 2) {
+    throw "Nieprawidlowe polecenie Pythona."
+}
+Write-Host ("Wybrany Python: " + ($launcher -join " "))
 Write-Host "Tworzenie srodowiska lokalnego..."
 if ($launcher.Count -eq 2) {
     & $launcher[0] $launcher[1] -m venv .venv
