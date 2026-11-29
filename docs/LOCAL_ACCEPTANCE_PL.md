@@ -60,3 +60,8 @@ Nie uznawać samego uruchomienia lub ustawienia 60 FPS za dowód wydajności. Ni
 - USB: odczyt stanu telefonu z PC ma odróżnić zatrzymaną kamerę, uruchamianie i świeże próbki kodera; rzeczywisty obraz potwierdza odbiornik. Przy czarnym ekranie sprawdzić START/STOP/START i powrót podglądu.
 
 - Sprawdź, czy STOP telefonu z Windows zatrzymuje także pętlę ponawiania USB, a zwykłe Rozłącz pozostawia telefon aktywny. Podłącz inny telefon w trakcie ponawiania: nie powinien automatycznie zastąpić pierwotnego. Sprawdź zapis adresu sieciowego po USB.
+
+## Kamera z PC (v0.6.39)
+- Odczytaj telefon w nowej zakładce Kamera, zmień tylko bitrate i wybierz Zapisz + restart. Odbiornik powinien odzyskać obraz przez USB, pozostałe wartości nie powinny się zmienić.
+- Sprawdź trzy strony, profil 1080p60/20, restart bez zmiany ustawień, raport telefonu podczas transmisji i po STOP. Raport nie powinien usuwać niezapisanych zmian.
+- Sprawdź odrzucenie zapisu przy braku zgody, blokadzie ekranu, nieaktualnej konfiguracji lub nieobsługiwanym FPS. Zwykły Zapisz nie zatrzymuje aktywnej kamery. Testy wykonywać z telefonem na statywie, z zachowanymi wskaźnikami prywatności.

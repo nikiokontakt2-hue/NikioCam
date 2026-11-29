@@ -1,0 +1,59 @@
+import base64
+import json
+import unittest
+from unittest.mock import Mock
+from camera_controls import FIELDS, SAFE, cycle, label, changes
+from usb_transport import camera_request, PHONE_PACKAGE
+
+
+class CameraControlTests(unittest.TestCase):
+    def test_draft_diff(self):
+        old = {"bitrate": 30, "fps": 60, "manual": False, "mic": True}
+        patch, expected = changes(old, {**old, "bitrate": 20, "unknown": 1})
+        self.assertEqual(patch, {"bitrate": 20})
+        self.assertEqual(expected, {"bitrate": 30})
+        self.assertEqual(old["bitrate"], 30)
+
+    def test_profile_preserves_mic(self):
+        self.assertNotIn("mic", SAFE)
+        self.assertNotIn("no_preview", SAFE)
+        self.assertEqual(SAFE["bitrate"], 20)
+        self.assertEqual(SAFE["fps"], 60)
+        self.assertFalse(SAFE["manual"])
+
+    def test_cycle_and_labels(self):
+        self.assertEqual(cycle("fps", 60), 30)
+        self.assertEqual(cycle("manual", False), True)
+        self.assertEqual(label("iso_index", 4), "1600")
+        self.assertEqual(label("exposure_index", 4), "15 ms")
+        self.assertEqual(len(FIELDS), 18)
+
+    def test_read(self):
+        data = {"config": {"fps": 60}, "diagnostics": {"sensor": "matryca"}}
+        encoded = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+        run = Mock(return_value='Broadcast completed: result=19, data="NIKIO:' + encoded + '"')
+        code, _, report = camera_request("read", run, expected_serial="serial")
+        self.assertEqual(code, 19)
+        self.assertEqual(report, data)
+        run.assert_called_once_with("-s","serial","shell","am","broadcast","--receiver-foreground","-a",PHONE_PACKAGE+".USB_READ","-p",PHONE_PACKAGE)
+
+    def test_apply_payload(self):
+        run = Mock(return_value="Broadcast completed: result=21")
+        code, _, _ = camera_request("apply", run, expected_serial="serial", patch={"bitrate": 20}, expected={"bitrate":30}, restart=True)
+        self.assertEqual(code, 21)
+        args = run.call_args.args
+        self.assertEqual(args[:2], ("-s","serial"))
+        self.assertEqual(args[-3:-1], ("--es","config"))
+        payload = args[-1]
+        self.assertEqual(json.loads(base64.urlsafe_b64decode(payload+"="*(-len(payload)%4))), {"patch":{"bitrate":20},"expected":{"bitrate":30},"restart":True})
+
+    def test_invalid_response(self):
+        with self.assertRaises(ValueError):
+            camera_request("read", Mock(return_value="Broadcast completed: result=19"))
+        code, _, data = camera_request("read", Mock(return_value="Broadcast completed: result=12"))
+        self.assertEqual((code,data),(12,None))
+
+    def test_conflict(self):
+        code, message, _ = camera_request("apply", Mock(return_value="Broadcast completed: result=24"), patch={"fps":30}, expected={"fps":60})
+        self.assertEqual(code,24)
+        self.assertIn("Odczytaj ponownie",message)

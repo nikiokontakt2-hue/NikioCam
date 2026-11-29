@@ -700,7 +700,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         org.json.JSONObject patch = payload.getJSONObject("patch");
         org.json.JSONObject expected = payload.getJSONObject("expected");
         org.json.JSONObject current = remoteValues();
-        if (patch.length() == 0 || patch.length() > current.length() || expected.length() != patch.length()) return 23;
+        if (patch.length() > current.length() || expected.length() != patch.length()) return 23;
+        if (patch.length() == 0 && !payload.optBoolean("restart", false)) return 23;
         java.util.Iterator<String> keys = patch.keys();
         while (keys.hasNext()) {
             String key = keys.next();
@@ -734,6 +735,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 || (fps == 60 && !cameraSupportsHighSpeed(selectedCameraId, resolution))) return 25;
         boolean wasRunning = isStreamingNow();
         boolean restart = payload.optBoolean("restart", false);
+        if (patch.length() == 0 && !wasRunning) return 22;
         if (wasRunning && !restart) return 22;
         if (wasRunning) stopStreaming();
         if (patch.has("resolution")) persistResolution(wanted);

@@ -724,13 +724,14 @@ class UnifiedReceiverWindow:
         try:
             command, self.phone_status = self.phone_commands.get_nowait()
             if command == "camera_result":
-                message, snapshot, serial = self.phone_status
+                message, snapshot, serial, refresh_draft = self.phone_status
                 self.phone_status = message
                 if snapshot is not None:
                     self.camera_report = snapshot
-                    self.camera_original = dict(snapshot["config"])
-                    self.camera_draft = dict(self.camera_original)
-                    self.camera_serial = serial
+                    if refresh_draft:
+                        self.camera_original = dict(snapshot["config"])
+                        self.camera_draft = dict(self.camera_original)
+                        self.camera_serial = serial
             self.phone_command_busy = False
             should_connect = self.phone_connect_after_start and command == "start" and self.phone_status == REMOTE_RESULTS[10]
             self.phone_connect_after_start = False
@@ -1328,7 +1329,7 @@ class UnifiedReceiverWindow:
                 "Start z Windowsem: " + on(self.startup_enabled) if self.startup_available else "Start z Windowsem (tylko EXE)", active=self.startup_enabled)
         elif self.active_tab == "camera":
             self._add_button("cam_read", x, top - 210, 190, 32, "Odczytaj z telefonu", accent=True)
-            self._add_button("cam_safe", x + 198, top - 210, 190, 32, "Reset opóźnienia")
+            self._add_button("cam_safe", x + 198, top - 210, 190, 32, "Profil 1080p60 / 20")
             for i, (title, _) in enumerate(PAGES):
                 self._add_button("cam_page_" + str(i), x + i*132, top - 250, 124, 30, title, active=self.camera_page == i)
             for i, field in enumerate(PAGES[self.camera_page][1]):
@@ -1453,6 +1454,7 @@ class UnifiedReceiverWindow:
             elif name == "cam_safe":
                 if self.camera_original and not self.phone_command_busy:
                     self.camera_draft.update({k:v for k,v in SAFE.items() if k in self.camera_original})
+                    self.phone_status = "Profil przygotowany. Kliknij Zapisz + restart."
                     self._ui_dirty = True
             elif name.startswith("cam_field_"):
                 field = name[10:]
@@ -1623,7 +1625,7 @@ class UnifiedReceiverWindow:
             self.phone_status = "Najpierw rozłącz sieć. Sterowanie przez USB."
             return
         patch, expected = changes(self.camera_original, self.camera_draft)
-        if command == "apply" and not patch:
+        if command == "apply" and (not self.camera_original or (not patch and not restart)):
             self.phone_status = "Brak zmian. Najpierw odczytaj telefon."
             return
         self.phone_command_busy = True
@@ -1659,7 +1661,7 @@ class UnifiedReceiverWindow:
                         message = "Raport telefonu zapisany w folderze diagnostyki."
             except Exception as exc:
                 message = str(exc) if isinstance(exc, UsbSetupError) else "Błąd odczytu lub zapisu. Odczytaj stan telefonu."
-            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target)))
+            self.phone_commands.put_nowait(("camera_result", (message, snapshot, target, command != "report")))
         threading.Thread(target=work, name="nikio-camera-config", daemon=True).start()
 
     def send_phone_command(self, command):
