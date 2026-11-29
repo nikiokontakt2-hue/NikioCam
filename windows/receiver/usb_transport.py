@@ -72,7 +72,7 @@ def prepare_usb(run=None, *, expected_serial=None) -> str:
 
 PHONE_PACKAGE = "com.wificamobs.app"
 PHONE_ACTIVITY = PHONE_PACKAGE + "/.MainActivity"
-REMOTE_ACTIONS = {"start": PHONE_PACKAGE + ".USB_START", "stop": PHONE_PACKAGE + ".USB_STOP", "status": PHONE_PACKAGE + ".USB_STATUS", "black_on": PHONE_PACKAGE + ".USB_BLACK_ON", "black_off": PHONE_PACKAGE + ".USB_BLACK_OFF"}
+REMOTE_ACTIONS = {"start": PHONE_PACKAGE + ".USB_START", "stop": PHONE_PACKAGE + ".USB_STOP", "status": PHONE_PACKAGE + ".USB_STATUS", "black_on": PHONE_PACKAGE + ".USB_BLACK_ON", "black_off": PHONE_PACKAGE + ".USB_BLACK_OFF", "black_auto": PHONE_PACKAGE + ".USB_BLACK_AUTO"}
 REMOTE_RESULTS = {
     10: "Telefon przyjął START. Oczekuj na obraz.",
     11: "Telefon przyjął STOP.",

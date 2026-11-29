@@ -117,15 +117,17 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private boolean remoteConfigApplying;
     private static final String USB_BLACK_ON = "com.wificamobs.app.USB_BLACK_ON";
     private static final String USB_BLACK_OFF = "com.wificamobs.app.USB_BLACK_OFF";
+    private static final String USB_BLACK_AUTO = "com.wificamobs.app.USB_BLACK_AUTO";
     private final BroadcastReceiver usbControlReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (activityDestroyed || usbControlSwitch == null || !usbControlSwitch.isChecked()) {
                 setResultCode(12); return;
             }
             String action = intent.getAction();
-            if (USB_BLACK_ON.equals(action) || USB_BLACK_OFF.equals(action)) {
+            if (USB_BLACK_ON.equals(action) || USB_BLACK_OFF.equals(action) || USB_BLACK_AUTO.equals(action)) {
                 if (!activityResumed || foregroundPending || highSpeedProbeRunning) { setResultCode(14); return; }
-                if (USB_BLACK_ON.equals(action)) {
+                if (USB_BLACK_ON.equals(action) || USB_BLACK_AUTO.equals(action)) {
+                    if (USB_BLACK_AUTO.equals(action) && (!isStreamingNow() || thermalStopped || readThermalLevel() >= 4)) { setResultCode(14); return; }
                     android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
                     android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
                     if (lock == null || lock.isKeyguardLocked() || power == null || !power.isInteractive()) { setResultCode(13); return; }
@@ -439,6 +441,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         usbFilter.addAction(USB_CONFIG);
         usbFilter.addAction(USB_BLACK_ON);
         usbFilter.addAction(USB_BLACK_OFF);
+        usbFilter.addAction(USB_BLACK_AUTO);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(usbControlReceiver, usbFilter, android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
         } else {

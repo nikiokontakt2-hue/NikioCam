@@ -138,3 +138,25 @@ def camera_health_hint(snapshot, relative_delay_ms):
     if type(relative_delay_ms) in (int, float) and relative_delay_ms >= 750:
         lag = f"Narastanie lagów: {relative_delay_ms:.0f} ms • sprawdź GPU/H.264"
     return thermal, lag
+
+
+def field_text(key, draft, capabilities=None):
+    return FIELDS[key][0] + ": " + (label(key, draft[key], capabilities) if key in draft else "Odczytaj")
+
+
+def edit_field(key, draft, capabilities=None):
+    if key not in FIELDS or key not in draft:
+        return False
+    value = cycle(key, draft[key], capabilities)
+    if value == draft[key]:
+        return False
+    draft[key] = value
+    return True
+
+
+def tripod_black_ready(snapshot):
+    d = (snapshot or {}).get("diagnostics", {})
+    return (isinstance(d, dict) and d.get("streaming") is True and
+            d.get("black_screen") is False and d.get("thermal_stopped") is not True and
+            type(d.get("thermal_level")) is int and 0 <= d["thermal_level"] < 4 and
+            type(d.get("encoder_fps")) in (int, float) and d["encoder_fps"] > 0)

@@ -23,3 +23,6 @@ Zakładka Kamera: Transmisja, Ekspozycja, Obraz, Sprzęt. Odczytaj ustawienia, k
 
 ### Cofnięcie zmian i telemetria
 „Cofnij zapis” przygotowuje wyłącznie poprzednie wartości ustawień, które telefon potwierdził przy ostatnim zapisie. Następnie jawnie zapisz lub zapisz + restart. Funkcja nie przywraca automatycznie ustawień i nie działa po ponownym uruchomieniu programu. Na widocznej zakładce Kamera podczas USB odświeżana jest telemetria; F8 zawiera do 30 ostatnich próbek z tej sesji oraz świeży raport, jeżeli odczyt był możliwy. Odróżniaj FPS matrycy, kodera i dekodera; brak pomiaru nie oznacza 0 FPS. Ochrona termiczna pozostaje lokalna. Zgoda ADB obejmuje sterowanie kamerą, ustawieniami i odczyt diagnostyki; wyłącz ją na telefonie, jeżeli nie chcesz udzielać takiego dostępu.
+
+## v0.6.44
+USB > Auto czarny ekran domyślnie włączone. Po wykryciu aktywnej transmisji wysyłane jest jednorazowe polecenie AMOLED. Podwójne dotknięcie, Wstecz lub Pokaż ekran przywraca interfejs; monitor nie włącza ponownie czerni w tej sesji. Nowe jawne połączenie może ponownie uruchomić czerń. Zgoda ADB, aktywna odblokowana aplikacja i ochrona termiczna nadal obowiązują. W Kamera brak wartości pokazuje Odczytaj; kliknięcie pustego pola zleca odczyt i zmianę szkicu po odpowiedzi. Zapis + restart zatwierdza zmiany.

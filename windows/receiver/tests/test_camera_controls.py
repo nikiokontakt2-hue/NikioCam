@@ -108,3 +108,20 @@ class CameraControlTests(unittest.TestCase):
         self.assertIn("1200 ms", camera_health_hint({},1200)[1])
         self.assertEqual(camera_health_hint({}, 20), ("", ""))
         self.assertEqual(camera_health_hint(None, None), ("", ""))
+
+    def test_fixed60_visible_and_editable(self):
+        from camera_controls import field_text, edit_field
+        draft = {"fixed60": False}
+        self.assertEqual(field_text("fixed60", draft), "Stałe 60 (test): WYŁ.")
+        self.assertTrue(edit_field("fixed60", draft))
+        self.assertEqual(field_text("fixed60", draft), "Stałe 60 (test): WŁ.")
+        self.assertFalse(edit_field("manual", draft))
+        self.assertEqual(field_text("manual", draft), "Ręczna eksp.: Odczytaj")
+
+    def test_tripod_black_requires_active_safe_session(self):
+        from camera_controls import tripod_black_ready
+        d = {"streaming": True, "black_screen": False, "thermal_level": 3, "encoder_fps": 60}
+        self.assertTrue(tripod_black_ready({"diagnostics": d}))
+        for update in ({"streaming": False}, {"black_screen": True}, {"thermal_level": 4}, {"encoder_fps": None}, {"thermal_stopped": True}):
+            self.assertFalse(tripod_black_ready({"diagnostics": {**d, **update}}))
+        self.assertFalse(tripod_black_ready(None))

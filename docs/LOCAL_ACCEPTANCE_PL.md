@@ -79,3 +79,6 @@ Odczytaj ostatni raport po naturalnym STOP termicznym; Windows powinien wskazać
 
 ## v0.6.43 — AUTO
 Zaktualizuj APK i EXE. Uruchom kamerę jawnie, połącz USB, wybierz Kamera > AUTO i zaakceptuj zapis ustawień. Sprawdź trzy kolejne próbki, brak restartu przy term. 3, STOP przy term. 4 i brak automatycznego START. Testuj na chłodnym telefonie, nie wymuszaj przegrzewania. Zmień ręcznie pole podczas AUTO, rozłącz USB i wyślij F8. Sprawdź limit dwóch restartów i dwóch odświeżeń oraz zachowanie ochrony termicznej. Nie uznawaj testu polityki za fizyczny test kamery.
+
+## v0.6.44
+Sprawdź odczyt wszystkich czterech stron Kamera i klik Stałe 60 w trakcie telemetrii. Sprawdź zachowanie niezapisanego szkicu przy Odczytaj i F8, zapis + restart, profil i cofnięcie. Po USB na aktywnej kamerze ekran ma stać się czarny, dwukrotne dotknięcie ma przywrócić ekran bez ponownego wygaszania przez monitor. Sprawdź również przełącznik USB > Auto czarny ekran, Pokaż ekran, STOP, odłączenie kabla, stan termiczny i raport F8. Nie testuj przez celowe przegrzewanie. Lokalny EXE smoke test sprawdza etykietę i kliknięcie fixed60, nie sprzęt.

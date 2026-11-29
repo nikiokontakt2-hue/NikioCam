@@ -41,7 +41,7 @@ class AutoTune:
             return None
         d = snapshot.get("diagnostics", {})
         c = snapshot.get("config", {})
-        if d.get("version") != "0.6.43-nikio":
+        if d.get("version") != "0.6.44-nikio":
             self.stop("AUTO: zaktualizuj APK")
             return None
         if not d.get("streaming"):

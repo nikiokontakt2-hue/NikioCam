@@ -34,7 +34,7 @@ except ImportError:
 
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
-from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint
+from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready
 from auto_tune import AutoTune
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
@@ -52,7 +52,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.43"
+APP_VERSION = "0.6.44"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -558,6 +558,10 @@ class UnifiedReceiverWindow:
         self.auto_usb = saved_bool(self.settings, "auto_usb", False)
         self.active_usb = False
         self.usb_on_launch = saved_bool(self.settings, "usb_on_launch", False)
+        self.tripod_black = saved_bool(self.settings, "tripod_black", True)
+        self.tripod_black_pending = False
+        self.tripod_black_status = "AMOLED: oczekiwanie"
+        self.pending_field = None
         self.phone_commands = queue.Queue(maxsize=1)
         self.auto_tune = AutoTune()
         self.auto_history = deque(maxlen=12)
@@ -704,6 +708,7 @@ class UnifiedReceiverWindow:
                         "eco_preview": self.eco_preview,
                         "auto_usb": self.auto_usb,
                         "usb_on_launch": self.usb_on_launch,
+                        "tripod_black": self.tripod_black,
                         "hardware_decode": self.hardware_decode,
                         "latency_recovery": self.latency_recovery_enabled,
                         "decoder_threads": self.decoder_threads,
@@ -773,7 +778,7 @@ class UnifiedReceiverWindow:
                     sample = telemetry_sample(snapshot, self.camera_report_utc, self.last_stats.decode_fps, self.last_stats.relative_delay_ms)
                     if sample is not None: self.camera_history.append(sample)
                     if refresh_camera_draft(self.camera_original, self.camera_draft, self.camera_serial,
-                                            serial, snapshot.get("config"), refresh_draft):
+                                            serial, snapshot.get("config"), refresh_draft and request in ("apply", "auto_apply")):
                         if applied:
                             self.camera_undo = undo_patch(self.camera_original, snapshot["config"], applied)
                             self.camera_undo_serial = serial
@@ -785,9 +790,24 @@ class UnifiedReceiverWindow:
                         self.camera_draft = dict(self.camera_original)
                         self.camera_serial = serial
                         self._ui_dirty = True
+                    elif serial == self.camera_serial:
+                        self.camera_choices = snapshot.get("choices", self.camera_choices)
+                    if self.pending_field is not None and serial == self.camera_serial and request in ("read", "monitor", "combined", "report"):
+                        field = self.pending_field
+                        self.pending_field = None
+                        if edit_field(field, self.camera_draft, self.camera_choices):
+                            self.phone_status = "Zmieniono pole. Kliknij Zapisz + restart."
+                            self._ui_dirty = True
+                        else:
+                            self.phone_status = "Pole niedostępne w konfiguracji telefonu."
+                elif request == "read":
+                    self.pending_field = None
             else:
                 self.phone_status, completed_serial = payload
             self.phone_command_busy = False
+            if command in ("black_auto", "black_on", "black_off"):
+                self.tripod_black_status = self.phone_status
+                self.camera_poll_at = 0.0
             self.phone_inflight = None
             self.phone_inflight_serial = None
             if command == "camera_result" and request == "combined":
@@ -805,6 +825,8 @@ class UnifiedReceiverWindow:
                 self.pending_phone_stop = False
                 self.pending_phone_stop_serial = None
                 self.pending_camera_request = None
+                self.pending_field = None
+                self.tripod_black_pending = False
                 if stop_serial:
                     self.send_phone_command("stop", pinned_serial=stop_serial)
                 else:
@@ -813,7 +835,18 @@ class UnifiedReceiverWindow:
                 pending, restart = self.pending_camera_request
                 self.pending_camera_request = None
                 self.remote_camera(pending, restart=restart)
-            elif command == "camera_result" and request == "monitor" and self.auto_tune.enabled:
+            elif (command == "camera_result" and snapshot is not None and self.tripod_black_pending
+                  and self.tripod_black and self.active_usb and not self.closing and not self.stopping_worker
+                  and self.worker is not None and self.worker.usb_serial == completed_serial):
+                d = snapshot.get("diagnostics", {})
+                if d.get("black_screen") is True:
+                    self.tripod_black_pending = False
+                    self.tripod_black_status = "AMOLED: już włączony"
+                elif tripod_black_ready(snapshot):
+                    self.tripod_black_pending = False
+                    self.send_phone_command("black_auto", pinned_serial=completed_serial)
+            if (command == "camera_result" and request == "monitor" and self.auto_tune.enabled
+                    and not self.phone_command_busy and not self.pending_phone_stop):
                 if snapshot is None:
                     self.auto_tune.missing()
                 elif (not self.closing and not self.stopping_worker and self.active_usb
@@ -840,7 +873,8 @@ class UnifiedReceiverWindow:
                 and self.worker is not None and self.worker.usb_serial and time.monotonic() >= self.camera_poll_at):
             serial = self.worker.usb_serial
             visible_camera = self.active_tab == "camera" and self.controls_visible and not self.window_hidden
-            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled:
+            fresh_frame = self.last_stats.last_frame_at and time.monotonic() - self.last_stats.last_frame_at < 2
+            if self.camera_auto_serial != serial or visible_camera or self.auto_tune.enabled or (self.tripod_black_pending and fresh_frame):
                 self.camera_auto_serial = serial
                 self.camera_poll_at = time.monotonic() + 4.0
                 self.remote_camera("monitor")
@@ -1429,6 +1463,8 @@ class UnifiedReceiverWindow:
             self._add_label("phone_hint", "START wymaga odblokowanego telefonu i zgody ADB.", x, top - 444, 9, color=p["muted"])
             self._add_button("windows_startup", x, top - 500, w, 34,
                 "Start z Windowsem: " + on(self.startup_enabled) if self.startup_available else "Start z Windowsem (tylko EXE)", active=self.startup_enabled)
+            self._add_button("tripod_black", x, top - 542, w, 34, "Auto czarny ekran: " + on(self.tripod_black), active=self.tripod_black)
+            self._add_label("tripod_hint", "Podwójne dotknięcie przywraca ekran telefonu.", x, top - 560, 9, color=p["muted"])
         elif self.active_tab == "camera":
             self._add_button("cam_read", x, top - 210, 124, 32, "Odczytaj", accent=True)
             self._add_button("cam_safe", x + 132, top - 210, 124, 32, "1080p60 / 20")
@@ -1436,9 +1472,8 @@ class UnifiedReceiverWindow:
             for i, (title, _) in enumerate(PAGES):
                 self._add_button("cam_page_" + str(i), x + i*98, top - 250, 94, 30, title, active=self.camera_page == i)
             for i, field in enumerate(PAGES[self.camera_page][1]):
-                title = FIELDS[field][0]
-                value = camera_label(field, self.camera_draft[field], self.camera_choices) if field in self.camera_draft else "—"
-                self._add_button("cam_field_" + field, x + (i%2)*198, top - 295 - (i//2)*42, 190, 34, title + ": " + value)
+                self._add_button("cam_field_" + field, x + (i%2)*198, top - 295 - (i//2)*42, 190, 34,
+                                 field_text(field, self.camera_draft, self.camera_choices))
             if self.camera_page == 3:
                 self._add_button("phone_black_on", x, top - 379, 190, 34, "Czarny AMOLED")
                 self._add_button("phone_black_off", x + 198, top - 379, 190, 34, "Pokaż ekran")
@@ -1517,7 +1552,12 @@ class UnifiedReceiverWindow:
         put("status", self.status_text[:56])
         put("phone_status", self.phone_status[:62])
         if self.active_tab == "camera":
-            put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])} • kliknij pole, aby zmienić")
+            for field in PAGES[self.camera_page][1]:
+                put("cam_field_" + field + "_label", field_text(field, self.camera_draft, self.camera_choices))
+            if self.camera_original:
+                put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])} • kliknij pole, aby zmienić")
+            else:
+                put("cam_dirty", "Oczekiwanie na konfigurację • kliknij Odczytaj")
             fresh = time.monotonic() - self.camera_read_at < 12
             put("cam_live", camera_telemetry(self.camera_report) if fresh else "Telemetria: odczytaj telefon")
             put("cam_sensor", sensor_telemetry(self.camera_report) if fresh else "Matryca: brak aktualnego pomiaru")
@@ -1570,6 +1610,8 @@ class UnifiedReceiverWindow:
                 self._ui_dirty = True
             if name.startswith("tab_"):
                 self.active_tab = name[4:]
+                if self.active_tab == "camera":
+                    self.camera_poll_at = 0.0
                 self._ui_dirty = True
             elif name == "cam_read" or name == "cam_report":
                 self.remote_camera("report" if name == "cam_report" else "read")
@@ -1586,25 +1628,38 @@ class UnifiedReceiverWindow:
                 else:
                     self.phone_status = "Najpierw uruchom kamerę i połącz USB."
                 self._ui_dirty = True
+            elif name == "tripod_black":
+                self.tripod_black = not self.tripod_black
+                self.tripod_black_pending = self.tripod_black and self.active_usb
+                self.camera_poll_at = 0.0
+                self._save_settings()
+                self._ui_dirty = True
             elif name == "cam_undo":
-                if self.camera_undo and self.camera_undo_serial == self.camera_serial and not self.phone_command_busy:
+                if self.camera_undo and self.camera_undo_serial == self.camera_serial and (not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined")):
                     self.camera_draft.update(self.camera_undo)
                     self.phone_status = "Przygotowano cofnięcie. Zapisz + restart."
                     self._ui_dirty = True
                 else:
                     self.phone_status = "Brak poprzedniej konfiguracji do cofnięcia."
             elif name == "cam_safe":
-                if self.camera_original and not self.phone_command_busy:
+                if self.camera_original and (not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined")):
                     self.camera_draft.update({k:v for k,v in SAFE.items() if k in self.camera_original})
                     self.phone_status = "Profil przygotowany. Kliknij Zapisz + restart."
                     self._ui_dirty = True
             elif name.startswith("cam_field_"):
                 field = name[10:]
-                if (not self.phone_command_busy or self.phone_inflight == "monitor") and field in self.camera_draft:
-                    self.camera_draft[field] = cycle(field, self.camera_draft[field], self.camera_choices)
-                    self._ui_dirty = True
-                elif field not in self.camera_draft:
-                    self.remote_camera("read")
+                if not self.phone_command_busy or self.phone_inflight in ("monitor", "report", "combined"):
+                    if field in self.camera_draft:
+                        if edit_field(field, self.camera_draft, self.camera_choices):
+                            self.phone_status = "Zmieniono pole. Kliknij Zapisz + restart."
+                            self._ui_dirty = True
+                        else:
+                            self.phone_status = "Brak innych dostępnych wartości."
+                    else:
+                        self.pending_field = field
+                        self.remote_camera("read")
+                else:
+                    self.phone_status = "Trwa zapis lub polecenie USB. Spróbuj ponownie."
             elif name == "cam_flush":
                 if self.worker and self.worker.is_alive() and not self.stopping_worker:
                     self.worker.refresh_event.set()
@@ -1613,6 +1668,7 @@ class UnifiedReceiverWindow:
                 else:
                     self.phone_status = "Najpierw połącz odbiornik."
             elif name in ("phone_black_on", "phone_black_off"):
+                self.tripod_black_pending = False
                 self.send_phone_command(name[6:])
             elif name in ("cam_apply", "cam_restart"):
                 self.remote_camera("apply", restart=name == "cam_restart")
@@ -1849,6 +1905,8 @@ class UnifiedReceiverWindow:
 
     def send_phone_command(self, command, pinned_serial=None):
         if command == "stop":
+            self.tripod_black_pending = False
+            self.pending_field = None
             self.auto_tune.stop("AUTO: ręczny STOP")
         if self.closing and not (command == "stop" and pinned_serial):
             return
@@ -1971,6 +2029,9 @@ class UnifiedReceiverWindow:
             "phone_read_utc": self.camera_report_utc,
             "phone_fresh_for_export": bool(fresh_phone),
             "phone_recent_samples": list(self.camera_history),
+            "desktop_config": {"loaded": bool(self.camera_original), "fields": sorted(self.camera_original),
+                               "draft_changes": sorted(changes(self.camera_original, self.camera_draft)[0]),
+                               "tripod_black": self.tripod_black, "tripod_black_status": self.tripod_black_status},
             "auto_tune": {"enabled": self.auto_tune.enabled, "status": self.auto_tune.status,
                           "restarts_requested": self.auto_tune.count, "refreshes": self.auto_tune.refreshes,
                           "history": list(self.auto_history)},
@@ -2064,6 +2125,15 @@ class UnifiedReceiverWindow:
         self.camera_report_serial = None
         self.camera_auto_serial = None
         self.camera_poll_at = 0.0
+        self.tripod_black_pending = use_usb and self.tripod_black
+        self.pending_field = None
+        if expected_serial != self.camera_serial or not use_usb:
+            self.camera_original = {}
+            self.camera_draft = {}
+            self.camera_choices = {}
+            self.camera_serial = None
+            self.camera_undo = {}
+            self.camera_undo_serial = None
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         if use_usb: self.worker.usb_serial = expected_serial
         self.worker.start()
@@ -2072,6 +2142,9 @@ class UnifiedReceiverWindow:
 
     def stop_receiver(self) -> None:
         self.auto_tune.stop("AUTO: rozłączono")
+        self.tripod_black_pending = False
+        self.pending_field = None
+        self.pending_camera_request = None
         self.phone_connect_after_start = False
         worker = self.worker
         if worker and worker.is_alive():
@@ -2155,6 +2228,23 @@ def _self_test() -> int:
                         for name, (x,y,w,h) in receiver.hitboxes.items():
                             if min(x,y,w,h) < 0 or x+w > receiver.window.width or y+h > receiver.window.height:
                                 raise RuntimeError("Przycisk poza oknem: " + name)
+                receiver.controls_visible = True
+                receiver.active_tab = "camera"
+                receiver.camera_page = 1
+                receiver.camera_original = {"fixed60": False}
+                receiver.camera_draft = dict(receiver.camera_original)
+                receiver._ui_dirty = True
+                receiver.on_draw()
+                if receiver.ui_labels["cam_field_fixed60_label"].text != "Stałe 60 (test): WYŁ.":
+                    raise RuntimeError("Nie wyświetlono odczytanego ustawienia fixed60")
+                receiver.phone_command_busy = True
+                receiver.phone_inflight = "monitor"
+                bx, by, bw, bh = receiver.hitboxes["cam_field_fixed60"]
+                receiver.on_mouse_press(bx+bw//2, by+bh//2, mouse.LEFT, 0)
+                receiver.on_draw()
+                if receiver.camera_draft["fixed60"] is not True or receiver.ui_labels["cam_field_fixed60_label"].text != "Stałe 60 (test): WŁ.":
+                    raise RuntimeError("Kliknięcie fixed60 nie zmieniło ustawienia")
+                receiver.phone_command_busy = False
                 receiver.controls_visible = False
                 receiver._ui_dirty = True
                 receiver.on_draw()
