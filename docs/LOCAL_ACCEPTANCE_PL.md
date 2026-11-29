@@ -132,3 +132,5 @@ Close old watcher, git pull --ff-only, start new BUILDER-NikioCam.bat. Run packa
 
 ## v0.6.58
 Stage bitrate, change unrelated phone setting, read; staged bitrate preserved. Change same field on phone: conflict count, save refused, discard loads actual, edit again. Test phone already matching draft, missing field, other phone, partial failed write and code24 fresh read. AUTO failed restart must not report confirmed, but persisted value may be undone. Full hardware and local builder pending.
+
+AUTO: test absent preview/active bitrate data, GPU backlog without CPU pressure, backward timestamps and thermal stopped flag. No forced restart for missing telemetry. Confirm no FPS/exposure changes.

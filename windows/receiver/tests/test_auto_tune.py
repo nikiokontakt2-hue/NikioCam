@@ -5,6 +5,7 @@ from auto_tune import AutoTune
 def snapshot(**kw):
     d = {"version":"0.6.58-nikio","streaming":True,"thermal_level":1,
          "thermal_protection":True,"uptime_s":30,"encoder_fps":60,
+         "local_preview_active":True,"active_mbps":30,"power_limited":False,
          "native_samsung":True,"sensor_metrics":{"fresh":True,"fps":60,"exposure_ms":15}}
     d.update(kw)
     return {"diagnostics":d,"config":{"fps":60,"bitrate":30,"hevc":True,
@@ -108,3 +109,31 @@ class AutoTuneTests(unittest.TestCase):
 
     def test_missing_sensor_object(self):
         self.assertEqual(self.run_samples(snapshot(sensor_metrics=None))[2][0],'apply')
+
+    def test_unknown_preview_and_bitrate_do_not_restart(self):
+        s = snapshot(local_preview_active=None, active_mbps=None, power_limited=None)
+        self.stats = {"relative_delay_ms":0,"decode_fps":60,"decoder_backend":"CPU"}
+        self.assertEqual(self.run_samples(s),[None]*3)
+
+    def test_backlog_without_cpu_pressure_refreshes(self):
+        s = snapshot(local_preview_active=False,active_mbps=12)
+        self.stats = {"relative_delay_ms":1100,"decode_fps":60,"decoder_backend":"GPU D3D11VA"}
+        self.assertEqual(self.run_samples(s)[2],("refresh",{}))
+        self.assertEqual(self.policy.count,0)
+
+    def test_thermal_stop_disarms_even_if_streaming(self):
+        self.assertEqual(self.run_samples(snapshot(thermal_stopped=True)),[None]*3)
+        self.assertFalse(self.policy.enabled)
+
+    def test_old_timestamp_cannot_count_as_new_sample(self):
+        s = snapshot()
+        for stamp, now in ((100,20),(99,24),(98,28),(101,32),(102,36)):
+            s["diagnostics"]["captured_at_ms"] = stamp
+            self.assertIsNone(self.policy.decide(s,self.stats,now))
+        s["diagnostics"]["captured_at_ms"] = 103
+        self.assertEqual(self.policy.decide(s,self.stats,40)[0],"apply")
+
+    def test_live_bitrate_budget_not_bypassed_by_restart(self):
+        self.policy.live_changes = 1
+        s = snapshot()
+        self.assertEqual(self.run_samples(s)[2],("apply",{"no_preview":True,"hevc":False}))

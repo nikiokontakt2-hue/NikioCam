@@ -52,7 +52,7 @@ class AutoTune:
         if d.get("version") not in COMPATIBLE_PHONE_VERSIONS:
             self.stop("AUTO: zaktualizuj APK")
             return None
-        if not d.get("streaming"):
+        if d.get("streaming") is not True or d.get("thermal_stopped") is True:
             self.stop("AUTO: kamera zatrzymana")
             return None
         if dirty:
@@ -61,10 +61,13 @@ class AutoTune:
             return None
         level = d.get("thermal_level")
         stamp = d.get("captured_at_ms")
-        if not number(stamp) or stamp == self.last_sample:
-            return None
-        if self.last_sample is not None and stamp < self.last_sample:
+        if not number(stamp):
             self.missing()
+            return None
+        if self.last_sample is not None and stamp <= self.last_sample:
+            if stamp < self.last_sample:
+                self.missing()
+            return None
         self.last_sample = stamp
         if self.last_decision_at is not None and now-self.last_decision_at > 12:
             self.missing()
@@ -91,12 +94,14 @@ class AutoTune:
         pressure = cpu and (slow or (number(busy) and busy >= 85))
         patch = {}
         if level < 3 and self.count < 2:
-            if c.get("no_preview") is False and d.get("local_preview_active") is not False:
+            if c.get("no_preview") is False and d.get("local_preview_active") is True:
                 patch["no_preview"] = True
             # AMOLED already dims the display; preserve the user's manual brightness preference.
-            if number(c.get("bitrate")) and c["bitrate"] > 20 and d.get("power_limited") is not True and level < 2:
+            active = d.get("active_mbps")
+            if (number(c.get("bitrate")) and c["bitrate"] > 20 and number(active) and active > 20
+                    and d.get("power_limited") is False and level < 2 and self.live_changes < 1):
                 patch["bitrate"] = 20
-            if c.get("hevc") is True and (pressure or stalled):
+            if c.get("hevc") is True and pressure:
                 patch["hevc"] = False
             # Preserve exposure, resolution and FPS. Low light is advisory only.
         if set(patch) == {"bitrate"}:
