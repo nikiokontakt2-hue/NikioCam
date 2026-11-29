@@ -39,6 +39,7 @@ from auto_tune import AutoTune
 from control_policy import AutoRollback, queue_explicit, pending_for_device
 from draft_merge import merge_draft, draft_conflicts, confirmed_auto_write
 from session_health import SessionHealth, trend_text
+from session_audit import SessionAudit
 from tripod_policy import TripodSetup
 from standby_policy import StandbyPolicy, power_advice
 from local_apk import package_root, find_package, install_update
@@ -61,7 +62,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.58"
+APP_VERSION = "0.6.59"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -654,6 +655,7 @@ class UnifiedReceiverWindow:
         self.camera_report_utc = None
         self.camera_history = deque(maxlen=30)
         self.session_health = SessionHealth()
+        self.session_audit = SessionAudit()
         self.pending_diagnostics = False
         self.camera_report_serial = None
         self.phone_inflight = None
@@ -859,8 +861,9 @@ class UnifiedReceiverWindow:
                     self.camera_report_utc = datetime.now(timezone.utc).isoformat()
                     sample = telemetry_sample(snapshot, self.camera_report_utc, self.last_stats.decode_fps, self.last_stats.relative_delay_ms)
                     if sample is not None: self.camera_history.append(sample)
-                    if self.active_usb and not self.stopping_worker:
+                    if self.active_usb and not self.stopping_worker and self.worker is not None and self.worker.usb_serial == serial:
                         self.session_health.add(self.camera_read_at, snapshot)
+                        self.session_audit.phone(self.camera_read_at, snapshot)
                     actual = snapshot.get("config")
                     if isinstance(actual, dict) and actual:
                         if request == "auto_apply" and applied and self.camera_serial == serial:
@@ -1106,6 +1109,8 @@ class UnifiedReceiverWindow:
         else:
             self._poll_events()
         now = time.monotonic()
+        if self.worker is not None and self.worker.is_alive() and not self.stopping_worker and self.session_audit.due(now):
+            self.session_audit.receiver(now, vars(self.last_stats), standby=bool(self.standby.state))
         preview_due = not self.eco_preview or now - self._last_preview_at >= 1 / 30.0
         frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.window_hidden and not self.stopping_worker and preview_due else False
         if frame_changed:
@@ -2498,6 +2503,7 @@ class UnifiedReceiverWindow:
         last_frame = stats.pop("last_frame_at", 0)
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         output_stats = self.obs_video_bridge.snapshot_stats()
+        health_summary = self.session_health.summary(time.monotonic())
         report = {
             "schema": 1,
             "version": APP_VERSION,
@@ -2513,11 +2519,12 @@ class UnifiedReceiverWindow:
             "phone_recent_samples": list(self.camera_history),
             "possible_bottlenecks": list(self._quality_codes()),
             "receiver_standby": self.standby.state,
+            "whole_session": self.session_audit.summary(time.monotonic()),
             "monitor_failures": self.monitor_failures,
             "pending_manual_command": self.pending_manual[0] if self.pending_manual else None,
             "camera_conflicts": list(self._draft_conflicts()),
-            "power_advice": power_advice(self.session_health.summary(time.monotonic())) if self.active_usb and not self.standby.state else None,
-            "session_health": {"summary": self.session_health.summary(time.monotonic()),
+            "power_advice": power_advice(health_summary) if self.active_usb and not self.standby.state else None,
+            "session_health": {"summary": health_summary,
                                "samples": list(self.session_health.samples),
                                "events": list(self.session_health.events)},
             "desktop_config": {"loaded": bool(self.camera_original), "fields": sorted(self.camera_original),
@@ -2636,6 +2643,7 @@ class UnifiedReceiverWindow:
             self.camera_undo_serial = None
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         if use_usb: self.worker.usb_serial = expected_serial
+        self.session_audit.begin(time.monotonic())
         self.worker.start()
         self.status_text = "Łączenie RTSP/TCP…"
         self._ui_dirty = True
@@ -2645,6 +2653,7 @@ class UnifiedReceiverWindow:
         self.standby.reset()
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.event(time.monotonic(), "receiver_stop")
+        self.session_audit.finish(time.monotonic())
         self.tripod_setup.cancel()
         self.pending_manual = None
         self.tripod_black_pending = False
