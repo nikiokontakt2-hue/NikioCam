@@ -114,6 +114,8 @@ CONFIG_RESULTS = {
     24: "Ustawienia zmieniły się na telefonie. Odczytaj ponownie.",
     25: "Aparat nie obsługuje wybranej rozdzielczości lub FPS.",
     26: "Zapisano ustawienia, ale kamera nie wystartowała.",
+    30: "Bitrate zapisany; enkoder odrzucił zmianę na żywo.",
+    31: "Bitrate zapisany bez restartu; obowiązują limity ochronne.",
 }
 
 

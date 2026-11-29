@@ -105,6 +105,7 @@ def telemetry_sample(snapshot, utc, decode_fps, relative_delay_ms):
             "thermal": d.get("thermal_level"), "sensor": sensor if isinstance(sensor, dict) else {},
             "battery": d.get("battery") if isinstance(d.get("battery"), dict) else {},
             "local_preview_active": d.get("local_preview_active"),
+            "power_limited": d.get("power_limited"), "thermal_action": d.get("thermal_action"),
             "decode_fps": decode_fps, "relative_delay_ms": relative_delay_ms}
 
 
@@ -185,4 +186,6 @@ def battery_labels(snapshot):
         hint = f"{net} • ładowanie wstrzymane"
     else:
         hint = net + (" • ładowanie" if b.get("charging") is True else "")
+    if d.get("power_limited") is True:
+        hint = "Limit energii 12 Mb/s • " + net
     return line, hint

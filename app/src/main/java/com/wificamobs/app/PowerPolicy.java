@@ -1,0 +1,30 @@
+package com.wificamobs.app;
+
+/** Sample no more than every 15s. Current is net battery current, not USB input. */
+final class PowerPolicy {
+    private int bad, good;
+    private boolean limited;
+
+    int sample(int plugged, double currentMa, int requested) {
+        if (plugged == 0) {
+            bad = good = 0;
+            limited = false;
+        } else if (plugged < 0 || !Double.isFinite(currentMa)) {
+            bad = good = 0;
+        } else if (currentMa <= -300) {
+            good = 0;
+            if (bad < 4) bad++;
+            if (bad >= 4) limited = true;
+        } else if (currentMa >= 100) {
+            bad = 0;
+            if (good < 6) good++;
+            if (good >= 6) limited = false;
+        } else {
+            bad = good = 0;
+        }
+        return cap(requested);
+    }
+
+    int cap(int requested) { return limited ? Math.min(requested, 12) : requested; }
+    boolean limited() { return limited; }
+}

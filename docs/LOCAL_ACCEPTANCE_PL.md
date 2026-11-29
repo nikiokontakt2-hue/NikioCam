@@ -85,3 +85,6 @@ Sprawdź odczyt wszystkich czterech stron Kamera i klik Stałe 60 w trakcie tele
 
 ## v0.6.45
 Uruchom na schłodzonym telefonie, sprawdź USB/Kamera: procent, temperatura baterii, prąd netto, typ zasilania. Porównaj F8 po 1 i 10 minutach przy 1080p60, bez celowego przegrzewania. Zmiana czarnego ekranu powinna odłączyć tylko podgląd lokalny; sprawdź zachowanie obrazu PC i OBS, podwójne dotknięcie oraz brak podglądu w raporcie. Sprawdź termikę i bitrate, zachowanie ręcznych ustawień po STOP, i różnicę między portami USB. Nie wyłączaj ochrony termicznej. Ujemny prąd baterii nie jest pomiarem prądu wejściowego USB.
+
+## v0.6.46
+Check bitrate-only Zapisz during active USB: no stream restart, requested vs actual bitrate reported. Check power cap only on supported telemetry, without deliberately draining battery or overheating. Confirm it never raises lower requested bitrate, thermal critical still stops, and reconnect never starts a stopped camera. Check AUTO with AMOLED preview already detached. Local builder includes PowerPolicyTest.

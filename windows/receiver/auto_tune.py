@@ -41,7 +41,7 @@ class AutoTune:
             return None
         d = snapshot.get("diagnostics", {})
         c = snapshot.get("config", {})
-        if d.get("version") != "0.6.45-nikio":
+        if d.get("version") != "0.6.46-nikio":
             self.stop("AUTO: zaktualizuj APK")
             return None
         if not d.get("streaming"):
@@ -69,13 +69,13 @@ class AutoTune:
         stalled = number(lag) and lag >= 750
         enc = d.get("encoder_fps")
         dec = stats.get("decode_fps")
-        cpu = stats.get("decoder_backend") == "CPU"
+        cpu = str(stats.get("decoder_backend", "")).startswith("CPU")
         busy = stats.get("decode_busy_percent")
         slow = number(enc) and number(dec) and enc >= 50 and 0 < dec < enc * .92
         pressure = cpu and (slow or (number(busy) and busy >= 85))
         patch = {}
         if level < 3 and self.count < 2:
-            if c.get("no_preview") is False:
+            if c.get("no_preview") is False and d.get("local_preview_active") is not False:
                 patch["no_preview"] = True
             # AMOLED already dims the display; preserve the user's manual brightness preference.
             if number(c.get("bitrate")) and c["bitrate"] > 20:

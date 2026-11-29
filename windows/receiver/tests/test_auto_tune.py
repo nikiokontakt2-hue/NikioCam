@@ -3,7 +3,7 @@ from auto_tune import AutoTune
 
 
 def snapshot(**kw):
-    d = {"version":"0.6.45-nikio","streaming":True,"thermal_level":1,
+    d = {"version":"0.6.46-nikio","streaming":True,"thermal_level":1,
          "thermal_protection":True,"uptime_s":30,"encoder_fps":60,
          "native_samsung":True,"sensor_metrics":{"fresh":True,"fps":60,"exposure_ms":15}}
     d.update(kw)
@@ -64,3 +64,10 @@ class AutoTuneTests(unittest.TestCase):
         s["diagnostics"]["captured_at_ms"] = 1000
         for now in (1,5,9):
             self.assertIsNone(self.policy.decide(s,self.stats,now))
+
+    def test_no_restart_for_already_detached_preview(self):
+        s = snapshot(local_preview_active=False)
+        s["config"]["bitrate"] = 20
+        s["config"]["hevc"] = False
+        self.stats = {"relative_delay_ms":0,"decode_fps":60,"decoder_backend":"CPU"}
+        self.assertEqual(self.run_samples(s),[None]*3)

@@ -189,6 +189,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private int requestedBitrateMbps;
     private int thermalLevel = -1;
     private String thermalAction = "";
+    private PowerPolicy powerPolicy;
+    private long powerSampleAt = -1;
+    private String powerAction = "";
     private final Runnable thermalTick = new Runnable() {
         @Override public void run() {
             if (!isStreamingNow() || (thermalPolicy == null && congestionPolicy == null)) return;
@@ -211,10 +214,26 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 status("Temperatura krytyczna: kamera zatrzymana. Poczekaj na schłodzenie i uruchom ręcznie.");
                 return;
             }
+            thermalAction = target < networkTargetMbps ? "Ochrona: ograniczony bitrate" : "";
+            if (powerPolicy != null) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (powerSampleAt < 0 || now - powerSampleAt >= 15000L) {
+                    powerSampleAt = now;
+                    try {
+                        org.json.JSONObject battery = batterySnapshot();
+                        double current = battery.optDouble("average_ma", Double.NaN);
+                        if (!Double.isFinite(current)) current = battery.optDouble("current_ma", Double.NaN);
+                        powerPolicy.sample(battery.optInt("plugged", -1), current, target);
+                    } catch (Exception ignored) {
+                        powerPolicy.sample(-1, Double.NaN, target);
+                    }
+                }
+                target = powerPolicy.cap(target);
+                powerAction = powerPolicy.limited() ? "Zasilanie: utrzymujący się deficyt energii" : "";
+            }
             if (target != activeBitrateMbps) {
                 try {
                     applyEncoderBitrate(target);
-                    thermalAction = target < networkTargetMbps ? "Ochrona: ograniczony bitrate" : "";
                 } catch (Exception e) {
                     thermalAction = "Nie udało się zmienić bitrate";
                 }
@@ -780,6 +799,27 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 }
             }
         }
+        // Bitrate-only live write uses the same policy as the local spinner.
+        if (isStreamingNow() && patch.length() == 1 && patch.has("bitrate")
+                && !payload.optBoolean("restart", false) && !automatic) {
+            if (thermalProtectionSwitch.isChecked() && readThermalLevel() >= 4) return 14;
+            int mbps = patch.getInt("bitrate");
+            for (int i = 0; i < BITRATE_MBPS.length; i++) if (BITRATE_MBPS[i] == mbps) bitrateSpinner.setSelection(i);
+            persistSelection("bitrate", mbps);
+            requestedBitrateMbps = mbps;
+            try {
+                if (thermalPolicy == null && congestionPolicy == null) {
+                    applyEncoderBitrate(mbps);
+                    networkTargetMbps = mbps;
+                } else if (mbps < activeBitrateMbps) {
+                    applyEncoderBitrate(mbps);
+                }
+            } catch (Exception e) {
+                status("Bitrate zapisano; enkoder odrzucił zmianę: " + safeMessage(e));
+                return 30;
+            }
+            return 31;
+        }
         String wanted = patch.optString("resolution", current.getString("resolution"));
         String[] size = wanted.split("x");
         ResolutionOption resolution = new ResolutionOption(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
@@ -918,6 +958,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             report.put("local_preview_requested", !noPreviewSwitch.isChecked() && foregroundToken == null);
             report.put("local_preview_active", highSpeedStream != null && highSpeedStream.isOnPreview());
             report.put("thermal_action", thermalAction);
+            report.put("power_action", powerAction);
+            report.put("power_limited", powerPolicy != null && powerPolicy.limited());
             try { report.put("battery", batterySnapshot()); }
             catch (Exception ignored) { report.put("battery", new org.json.JSONObject()); }
         return report;
@@ -2524,6 +2566,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalHandler.removeCallbacksAndMessages(null);
         thermalPolicy = null;
         congestionPolicy = null;
+        powerPolicy = null;
+        powerSampleAt = -1;
+        powerAction = "";
         thermalAction = "";
         ++streamGeneration;
         sessionHandler.removeCallbacksAndMessages(null);
@@ -2569,6 +2614,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         thermalHandler.removeCallbacks(thermalTick);
         thermalPolicy = streaming && Build.VERSION.SDK_INT >= 29 && thermalProtectionSwitch.isChecked() ? new ThermalPolicy() : null;
         congestionPolicy = streaming && autoBitrateSwitch.isChecked() ? new CongestionPolicy() : null;
+        powerPolicy = thermalPolicy != null ? new PowerPolicy() : null;
+        powerSampleAt = -1;
+        powerAction = "";
         if (thermalPolicy != null || congestionPolicy != null) thermalHandler.post(thermalTick);
     }
 

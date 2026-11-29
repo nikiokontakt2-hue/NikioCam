@@ -52,7 +52,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.45"
+APP_VERSION = "0.6.46"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -1896,7 +1896,7 @@ class UnifiedReceiverWindow:
                     if previous != target:
                         raise UsbSetupError("Zmieniono telefon. Odczytaj ustawienia ponownie.")
                     code, message, _ = camera_request("apply", run, expected_serial=target, patch=patch, expected=expected, restart=restart, automatic=command == "auto_apply")
-                    if code in (20,21,26):
+                    if code in (20,21,26,30,31):
                         applied = patch
                         _, _, snapshot = camera_request("read", run, expected_serial=target)
                         if snapshot is None:
