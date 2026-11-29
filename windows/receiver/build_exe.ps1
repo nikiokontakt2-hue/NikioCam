@@ -70,7 +70,8 @@ if ($LASTEXITCODE -ne 0) {
 $Candidate = Join-Path $Stage "CamDroid"
 $CandidateExe = Join-Path $Candidate "CamDroid.exe"
 if (-not (Test-Path $CandidateExe)) { throw "Brak zbudowanego EXE." }
-$Probe = Start-Process -FilePath $CandidateExe -ArgumentList "--self-test" -PassThru
+$SmokeLog = Join-Path $Work "smoke-test-error.log"
+$Probe = Start-Process -FilePath $CandidateExe -ArgumentList @("--self-test", "--self-test-log", ('"' + $SmokeLog + '"')) -PassThru
 if (-not $Probe.WaitForExit(30000)) {
     Stop-Process -Id $Probe.Id -Force -ErrorAction SilentlyContinue
     throw "Test EXE przekroczyl limit czasu. Poprzedni EXE pozostaje."
@@ -85,6 +86,7 @@ if ($Probe.ExitCode -ne 0) {
         7 { "Blad interfejsu graficznego" }
         default { "Nieznany blad" }
     }
+    if (Test-Path $SmokeLog) { Get-Content $SmokeLog | Write-Host }
     throw "Test EXE nieudany: $Reason (kod $($Probe.ExitCode)). Poprzedni EXE pozostaje."
 }
 

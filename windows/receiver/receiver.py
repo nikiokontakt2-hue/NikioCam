@@ -49,7 +49,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam • Odbiornik Windows"
-APP_VERSION = "0.6.33"
+APP_VERSION = "0.6.37"
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
 
@@ -536,6 +536,7 @@ class UnifiedReceiverWindow:
         self._last_preview_arrival = 0.0
         self.window_hidden = False
         self.auto_usb = saved_bool(self.settings, "auto_usb", False)
+        self.active_usb = False
         self.usb_on_launch = saved_bool(self.settings, "usb_on_launch", False)
         self.phone_commands = queue.Queue(maxsize=1)
         self.phone_command_busy = False
@@ -745,6 +746,7 @@ class UnifiedReceiverWindow:
                 self.worker = None
                 self.stopping_worker = False
                 self.status_text = "Rozłączono"
+                self.active_usb = False
                 self._clear_preview()
                 self.has_audio_track = False
                 self.last_stats = RuntimeStats()
@@ -807,8 +809,8 @@ class UnifiedReceiverWindow:
             elif kind == "reset_preview":
                 self._clear_preview()
             elif kind == "fatal":
-                self.status_text = str(payload)
                 self.stop_receiver()
+                self.status_text = str(payload)
 
     def _clear_preview(self) -> None:
         self.texture = None
@@ -1257,7 +1259,7 @@ class UnifiedReceiverWindow:
         self._add_label("version", "v" + APP_VERSION, x + 155, top - 28, 9, color=p["muted"])
         self._add_button("theme", x + 244, top - 45, 68, 32, "Motyw")
         self._add_button("hide", x + 320, top - 45, 68, 32, "Ukryj")
-        self._add_label("subtitle", "Telefon jako kamera komputerowa", x, top - 63, 10, color=p["muted"])
+        self._add_label("subtitle", "Telefon jako kamera komputerowa" + (" • USB" if self.active_usb else ""), x, top - 63, 10, color=p["muted"])
         for i, (tab, label) in enumerate(zip(TABS, ("Połączenie", "USB", "Ustawienia", "Diagnostyka"))):
             self._add_button("tab_" + tab, x + i * 98, top - 110, 94, 32, label, active=self.active_tab == tab)
         self._add_label("state", "", x, top - 132, 11, emphasis=True)
@@ -1268,13 +1270,13 @@ class UnifiedReceiverWindow:
         connected = bool(self.worker and self.worker.is_alive())
         on = lambda value: "WŁ." if value else "WYŁ."
         if self.active_tab == "connection":
-            self._add_label("address_label", "Adres telefonu (RTSP)", x, top - 189, 10)
+            self._add_label("address_label", "Zapisany adres sieciowy (RTSP)", x, top - 189, 10)
             self._add_button("paste_address", x + 284, top - 197, 104, 24, "Wklej adres")
             self._add_rect("url_field", x, top - 232, w, 34, p["field"])
             self.hitboxes["url"] = (x, top - 232, w, 34)
             self._add_label("url", "", x + 9, top - 215, 10)
             self._add_button("connect", x, top - 275, 190, 35,
-                "Rozłącz" if connected else "Połącz", accent=not connected, danger=connected)
+                "Rozłącz" if connected else "Połącz (sieć)", accent=not connected, danger=connected)
             self._add_button("usb", x + 198, top - 275, 190, 35, "Połącz przez USB")
             self._add_label("output_label", "WYJŚCIE OBRAZU", x, top - 298, 9, color=p["muted"], emphasis=True)
             for i, (mode, title) in enumerate(zip(MODES, ("Mostek OBS", "Kamera OBS", "Unity Capture"))):
@@ -1293,7 +1295,8 @@ class UnifiedReceiverWindow:
             self._add_label("usb_hint", "Po zerwaniu kabla odbiornik ponawia połączenie.", x, top - 251, 9, color=p["muted"])
             self._add_button("usb", x, top - 293, w, 34, "Połącz przez USB (F3)", accent=True)
             self._add_label("remote_heading", "STEROWANIE TELEFONEM (ADB)", x, top - 316, 10, emphasis=True)
-            self._add_button("phone_open", x, top - 357, w, 34, "Otwórz NikioCam na telefonie")
+            self._add_button("phone_open", x, top - 357, 190, 34, "Otwórz na telefonie")
+            self._add_button("phone_status", x + 198, top - 357, 190, 34, "Sprawdź stan telefonu")
             self._add_button("phone_start", x, top - 399, 190, 34, "Uruchom i połącz", accent=True)
             self._add_button("phone_stop", x + 198, top - 399, 190, 34, "Zatrzymaj kamerę", danger=True)
             self._add_label("phone_status", "", x, top - 420, 9, color=p["muted"])
@@ -1410,7 +1413,7 @@ class UnifiedReceiverWindow:
                 self.usb_on_launch = not self.usb_on_launch
                 self._save_settings()
                 self._ui_dirty = True
-            elif name in ("phone_open", "phone_start", "phone_stop"):
+            elif name in ("phone_open", "phone_start", "phone_stop", "phone_status"):
                 self.send_phone_command(name[6:])
             elif name == "export":
                 self.export_diagnostics()
@@ -1563,6 +1566,11 @@ class UnifiedReceiverWindow:
         if self.closing or self.phone_command_busy:
             return
         self.phone_command_busy = True
+        if command == "start" and self.worker and self.worker.is_alive() and not self.active_usb:
+            self.phone_command_busy = False
+            self.phone_status = "Rozłącz sieć przed uruchomieniem przez USB."
+            self._ui_dirty = True
+            return
         self.phone_connect_after_start = command == "start" and not self.stopping_worker and not (self.worker and self.worker.is_alive())
         self.phone_status = "Wysyłanie polecenia do telefonu…"
         self._ui_dirty = True
@@ -1580,9 +1588,7 @@ class UnifiedReceiverWindow:
         if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
             self.status_text = "Najpierw rozłącz bieżące połączenie."
         else:
-            self.url_text = USB_URL
-            self.auto_usb = True
-            self.start_receiver()
+            self.start_receiver(usb=True)
         self._ui_dirty = True
         self.window.invalid = True
 
@@ -1650,7 +1656,7 @@ class UnifiedReceiverWindow:
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,
                         "texture_width": self.texture_w if self.texture is not None else 0,
                         "texture_height": self.texture_h if self.texture is not None else 0},
-            "requested": {"usb_on_launch": self.usb_on_launch, "usb": self.auto_usb,
+            "requested": {"usb_on_launch": self.usb_on_launch, "usb": self.auto_usb, "active_usb": self.active_usb,
                           "gpu": self.hardware_decode, "cpu_threads": self.decoder_threads,
                           "antylag": self.latency_recovery_enabled},
         }
@@ -1699,12 +1705,12 @@ class UnifiedReceiverWindow:
         else:
             self.start_receiver()
 
-    def start_receiver(self) -> None:
+    def start_receiver(self, usb=None) -> None:
         if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
             return
         self.stopping_worker = False
-        self.auto_usb = self.url_text.strip() == USB_URL and self.auto_usb
-        config = ReceiverConfig(self.url_text, self.decoder_threads, self.auto_usb,
+        use_usb = (self.url_text.strip() == USB_URL and self.auto_usb) if usb is None else bool(usb)
+        config = ReceiverConfig(USB_URL if use_usb else self.url_text, self.decoder_threads, use_usb,
                                 self.hardware_decode, self.latency_recovery_enabled)
         try:
             config.validate()
@@ -1727,6 +1733,7 @@ class UnifiedReceiverWindow:
                 return
             self.obs_video_bridge = self._new_video_output()
         self.obs_video_bridge.reset()
+        self.active_usb = use_usb
         self.worker = ReceiverWorker(config, self.slot, self.events, self.audio_router, self.obs_video_bridge)
         self.worker.start()
         self.status_text = "Łączenie RTSP/TCP…"
@@ -1742,6 +1749,7 @@ class UnifiedReceiverWindow:
         else:
             self.worker = None
             self.stopping_worker = False
+            self.active_usb = False
             self.status_text = "Rozłączono"
         self.slot.set_enabled(False)
         self._clear_preview()
@@ -1771,6 +1779,17 @@ def _startup_error(message: str) -> None:
             pass
 
 
+def _write_self_test_error():
+    # Optional path supplied by local builder. No credentials or device data.
+    try:
+        if "--self-test-log" in sys.argv:
+            import traceback
+            path = Path(sys.argv[sys.argv.index("--self-test-log") + 1])
+            path.write_text(traceback.format_exc(), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def _self_test() -> int:
     # Packaging smoke test: no camera, network, audio playback or shared-memory writer.
     try:
@@ -1792,6 +1811,7 @@ def _self_test() -> int:
             try:
                 receiver = UnifiedReceiverWindow(self_test=True)
                 receiver.window.switch_to()
+                receiver.window.set_size(MIN_WIDTH, MIN_HEIGHT)
                 for theme in ("dark", "light"):
                     receiver.theme_name = theme
                     for tab in TABS:
@@ -1799,13 +1819,17 @@ def _self_test() -> int:
                         receiver._ui_dirty = True
                         receiver.on_draw()
                         if not receiver.hitboxes or "tab_" + tab not in receiver.hitboxes:
-                            return 7
+                            raise RuntimeError("Brak zakładki: " + tab)
+                        for name, (x,y,w,h) in receiver.hitboxes.items():
+                            if min(x,y,w,h) < 0 or x+w > receiver.window.width or y+h > receiver.window.height:
+                                raise RuntimeError("Przycisk poza oknem: " + name)
                 receiver.controls_visible = False
                 receiver._ui_dirty = True
                 receiver.on_draw()
                 if "show" not in receiver.hitboxes:
                     return 7
             except Exception:
+                _write_self_test_error()
                 return 7
             finally:
                 if receiver is not None:
@@ -1815,6 +1839,7 @@ def _self_test() -> int:
                     receiver.window.close()
         return 0
     except Exception:
+        _write_self_test_error()
         return 5
 
 

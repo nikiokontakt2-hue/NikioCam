@@ -55,3 +55,9 @@ class PhoneCommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             phone_command("reboot", run)
         run.assert_not_called()
+
+    def test_phone_status(self):
+        for code, expected in [(16, "koduje"), (17, "uruchamia"), (18, "zatrzymana")]:
+            run = Mock(return_value=f"Broadcast completed: result={code}")
+            self.assertIn(expected, phone_command("status", run))
+            run.assert_called_once_with("-d", "shell", "am", "broadcast", "--receiver-foreground", "-a", PHONE_PACKAGE + ".USB_STATUS", "-p", PHONE_PACKAGE)

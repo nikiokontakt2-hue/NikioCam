@@ -68,7 +68,7 @@ def prepare_usb(run=None) -> str:
 
 PHONE_PACKAGE = "com.wificamobs.app"
 PHONE_ACTIVITY = PHONE_PACKAGE + "/.MainActivity"
-REMOTE_ACTIONS = {"start": PHONE_PACKAGE + ".USB_START", "stop": PHONE_PACKAGE + ".USB_STOP"}
+REMOTE_ACTIONS = {"start": PHONE_PACKAGE + ".USB_START", "stop": PHONE_PACKAGE + ".USB_STOP", "status": PHONE_PACKAGE + ".USB_STATUS"}
 REMOTE_RESULTS = {
     10: "Telefon przyjął START. Oczekuj na obraz.",
     11: "Telefon przyjął STOP.",
@@ -76,11 +76,14 @@ REMOTE_RESULTS = {
     13: "Odblokuj telefon i pozostaw NikioCam na ekranie.",
     14: "Aparat niegotowy lub zbyt gorący. Sprawdź telefon.",
     15: "Włącz powiadomienia NikioCam na telefonie.",
+    16: "Telefon koduje obraz (świeży pomiar FPS).",
+    17: "Telefon uruchamia kamerę lub brak aktualnego FPS.",
+    18: "Kamera telefonu zatrzymana.",
 }
 
 
 def phone_command(command, run=None):
-    if command not in ("open", "start", "stop"):
+    if command not in ("open", "start", "stop", "status"):
         raise ValueError("Nieznane polecenie telefonu")
     if run is None:
         adb = find_adb()

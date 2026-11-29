@@ -147,3 +147,6 @@ SelectionPolicy.java and SelectionPolicyTest.java compiled with javac and execut
 
 ## v0.6.36 — pre-test Android hardening
 Authorized opt-in ADB STATUS command distinguishes camera idle, starting/no recent positive encoder sample, and recent positive encoder sample (not proof of receiver output). Repeated START during foreground preparation is idempotent. Avoid starting local preview when black display is active; restore it explicitly on exit if requested. Avoid periodic FPS UI redraw while black, reveal on terminal source/notification failure. Request a fresh keyframe on client connect, keep requested settings in diagnostic export. No changes to native Samsung capture metadata. Full Android build/device test pending.
+
+## v0.6.37 — receiver USB state and release gate
+Explicit USB sessions use a separate runtime URL, without overwriting saved network address. Phone STATUS read-only command, reject remote START from an active network session to avoid mixed transport, UI shows active USB. EXE smoke test validates all tab hitboxes at minimum window size and emits exception trace to build log. Android version aligned, capture unchanged. Added mocked STATUS tests; real device and Windows build pending.
