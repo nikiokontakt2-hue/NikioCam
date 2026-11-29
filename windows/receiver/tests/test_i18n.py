@@ -43,7 +43,7 @@ class LanguageTests(unittest.TestCase):
         for lang, entries in {**EU, **WO}.items():
             self.assertEqual(set(entries), core)
             self.assertEqual(set({**ER, **WR}[lang]), runtime)
-            self.assertEqual(set(_TABLE[lang]), core | runtime)
+            self.assertTrue(core | runtime <= set(_TABLE[lang]))
             self.assertTrue(all(isinstance(s,str) and s.strip() for s in _TABLE[lang].values()))
 
     def test_language_picker_geometry(self):

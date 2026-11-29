@@ -293,6 +293,94 @@ for lang, core in {**EUROPE, **WORLD}.items():
     if set(runtime) != {row.split("|")[0] for row in _EN.strip().splitlines()}:
         raise ValueError("Incomplete runtime localization: " + lang)
     _TABLE[lang] = {**_TABLE["en"], **core, **runtime}
+_CONTROL_STRINGS = {
+  "en": {
+    "Cofnij AUTO": "Undo AUTO",
+    "Odrzuć zmiany": "Discard edits",
+    "Najpierw zapisz lub odrzuć zmiany.": "Save or discard edits first.",
+    "Brak zmian AUTO do cofnięcia.": "No AUTO changes to undo.",
+    "Odrzucono niezapisane zmiany.": "Unsaved edits discarded."
+  },
+  "de": {
+    "Cofnij AUTO": "AUTO rückgängig",
+    "Odrzuć zmiany": "Änderungen verwerfen",
+    "Najpierw zapisz lub odrzuć zmiany.": "Zuerst Änderungen speichern oder verwerfen.",
+    "Brak zmian AUTO do cofnięcia.": "Keine AUTO-Änderungen zum Rückgängigmachen.",
+    "Odrzucono niezapisane zmiany.": "Ungespeicherte Änderungen verworfen."
+  },
+  "es": {
+    "Cofnij AUTO": "Deshacer AUTO",
+    "Odrzuć zmiany": "Descartar cambios",
+    "Najpierw zapisz lub odrzuć zmiany.": "Guarda o descarta los cambios primero.",
+    "Brak zmian AUTO do cofnięcia.": "No hay cambios AUTO que deshacer.",
+    "Odrzucono niezapisane zmiany.": "Cambios sin guardar descartados."
+  },
+  "fr": {
+    "Cofnij AUTO": "Annuler AUTO",
+    "Odrzuć zmiany": "Abandonner les modifications",
+    "Najpierw zapisz lub odrzuć zmiany.": "Enregistrer ou abandonner les modifications d'abord.",
+    "Brak zmian AUTO do cofnięcia.": "Aucune modification AUTO à annuler.",
+    "Odrzucono niezapisane zmiany.": "Modifications non enregistrées abandonnées."
+  },
+  "pt": {
+    "Cofnij AUTO": "Anular AUTO",
+    "Odrzuć zmiany": "Descartar alterações",
+    "Najpierw zapisz lub odrzuć zmiany.": "Guarda ou descarta as alterações primeiro.",
+    "Brak zmian AUTO do cofnięcia.": "Sem alterações AUTO para anular.",
+    "Odrzucono niezapisane zmiany.": "Alterações não guardadas descartadas."
+  },
+  "it": {
+    "Cofnij AUTO": "Annulla AUTO",
+    "Odrzuć zmiany": "Scarta modifiche",
+    "Najpierw zapisz lub odrzuć zmiany.": "Prima salva o scarta le modifiche.",
+    "Brak zmian AUTO do cofnięcia.": "Nessuna modifica AUTO da annullare.",
+    "Odrzucono niezapisane zmiany.": "Modifiche non salvate scartate."
+  },
+  "nl": {
+    "Cofnij AUTO": "AUTO ongedaan",
+    "Odrzuć zmiany": "Wijzigingen verwerpen",
+    "Najpierw zapisz lub odrzuć zmiany.": "Sla wijzigingen eerst op of verwerp ze.",
+    "Brak zmian AUTO do cofnięcia.": "Geen AUTO-wijzigingen om ongedaan te maken.",
+    "Odrzucono niezapisane zmiany.": "Niet-opgeslagen wijzigingen verworpen."
+  },
+  "uk": {
+    "Cofnij AUTO": "Скасувати AUTO",
+    "Odrzuć zmiany": "Відкинути зміни",
+    "Najpierw zapisz lub odrzuć zmiany.": "Спочатку збережіть або відкиньте зміни.",
+    "Brak zmian AUTO do cofnięcia.": "Немає змін AUTO для скасування.",
+    "Odrzucono niezapisane zmiany.": "Незбережені зміни відкинуто."
+  },
+  "ru": {
+    "Cofnij AUTO": "Отменить AUTO",
+    "Odrzuć zmiany": "Отбросить изменения",
+    "Najpierw zapisz lub odrzuć zmiany.": "Сначала сохраните или отбросьте изменения.",
+    "Brak zmian AUTO do cofnięcia.": "Нет изменений AUTO для отмены.",
+    "Odrzucono niezapisane zmiany.": "Несохранённые изменения отброшены."
+  },
+  "tr": {
+    "Cofnij AUTO": "AUTO geri al",
+    "Odrzuć zmiany": "Değişiklikleri at",
+    "Najpierw zapisz lub odrzuć zmiany.": "Önce değişiklikleri kaydet veya at.",
+    "Brak zmian AUTO do cofnięcia.": "Geri alınacak AUTO değişikliği yok.",
+    "Odrzucono niezapisane zmiany.": "Kaydedilmemiş değişiklikler atıldı."
+  },
+  "zh-CN": {
+    "Cofnij AUTO": "撤销AUTO",
+    "Odrzuć zmiany": "放弃更改",
+    "Najpierw zapisz lub odrzuć zmiany.": "请先保存或放弃更改。",
+    "Brak zmian AUTO do cofnięcia.": "没有可撤销的AUTO更改。",
+    "Odrzucono niezapisane zmiany.": "已放弃未保存的更改。"
+  },
+  "ja": {
+    "Cofnij AUTO": "AUTOを取り消す",
+    "Odrzuć zmiany": "変更を破棄",
+    "Najpierw zapisz lub odrzuć zmiany.": "先に変更を保存または破棄してください。",
+    "Brak zmian AUTO do cofnięcia.": "取り消せるAUTO変更がありません。",
+    "Odrzucono niezapisane zmiany.": "未保存の変更を破棄しました。"
+  }
+}
+for lang, values in _CONTROL_STRINGS.items():
+    _TABLE[lang].update(values)
 _PATTERNS = {
     lang: re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)) + r")(?!\w)")
     for lang, table in _TABLE.items()
