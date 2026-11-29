@@ -1,0 +1,272 @@
+"""Offline desktop translations. Polish source strings remain internal protocol/UI keys."""
+import re
+from functools import lru_cache
+
+LANGUAGES = {"en": "English", "pl": "Polski", "de": "Deutsch", "es": "Español", "fr": "Français"}
+DEFAULT = "en"
+
+# Source | English | German | Spanish | French. Keep technical IDs untranslated.
+_ROWS = """
+Motyw|Theme|Design|Tema|Thème
+Ukryj|Hide|Ausblenden|Ocultar|Masquer
+Sieć|Network|Netz|Red|Réseau
+Kamera|Camera|Kamera|Cámara|Caméra
+Ustaw.|Settings|Optionen|Ajustes|Réglages
+Diag.|Stats|Diagnose|Datos|Infos
+O nas|About|Über uns|Acerca de|À propos
+Telefon jako kamera komputerowa|Phone as a webcam|Handy als Webcam|Móvil como cámara|Téléphone en webcam
+Zapisany adres sieciowy (RTSP)|Saved network address (RTSP)|Netzwerkadresse (RTSP)|Dirección de red (RTSP)|Adresse réseau (RTSP)
+Wklej adres|Paste URL|URL einfügen|Pegar URL|Coller URL
+Rozłącz|Disconnect|Trennen|Desconectar|Déconnecter
+Połącz (sieć)|Connect (network)|Verbinden (Netz)|Conectar (red)|Connecter (réseau)
+Połącz przez USB|Connect via USB|Per USB verbinden|Conectar por USB|Connecter par USB
+WYJŚCIE OBRAZU|VIDEO OUTPUT|VIDEOAUSGABE|SALIDA DE VÍDEO|SORTIE VIDÉO
+Mostek OBS|OBS bridge|OBS-Brücke|Puente OBS|Pont OBS
+Kamera OBS|OBS camera|OBS-Kamera|Cámara OBS|Caméra OBS
+Profil kamery (tylko kamera Windows)|Camera profile (Windows camera only)|Kameraprofil (nur Windows-Kamera)|Perfil (solo cámara de Windows)|Profil (caméra Windows uniquement)
+Podgląd|Preview|Vorschau|Vista previa|Aperçu
+Oszczędny|Eco|Sparmodus|Ahorro|Éco
+WŁ.|ON|AN|SÍ|OUI
+WYŁ.|OFF|AUS|NO|NON
+POŁĄCZENIE PRZEWODOWE|WIRED CONNECTION|KABELVERBINDUNG|CONEXIÓN POR CABLE|CONNEXION FILAIRE
+Automatyczne USB przy starcie|USB on launch|USB beim Start|USB al iniciar|USB au démarrage
+Ponowne połączenie dotyczy tego samego telefonu.|Reconnect uses the same phone.|Verbindet dasselbe Handy erneut.|Reconecta el mismo móvil.|Reconnecte le même téléphone.
+STEROWANIE TELEFONEM (ADB)|PHONE CONTROL (ADB)|HANDYSTEUERUNG (ADB)|CONTROL DEL MÓVIL (ADB)|CONTRÔLE DU TÉLÉPHONE (ADB)
+Otwórz na telefonie|Open on phone|Auf Handy öffnen|Abrir en móvil|Ouvrir sur téléphone
+Sprawdź stan telefonu|Check phone status|Handystatus prüfen|Estado del móvil|État du téléphone
+Uruchom i połącz|Start and connect|Starten und verbinden|Iniciar y conectar|Démarrer et connecter
+Zatrzymaj kamerę|Stop camera|Kamera stoppen|Detener cámara|Arrêter la caméra
+START wymaga odblokowanego telefonu i zgody ADB.|START needs an unlocked phone and ADB consent.|START: Handy entsperren und ADB erlauben.|START: móvil desbloqueado y permiso ADB.|START : téléphone déverrouillé et accord ADB.
+Start z Windowsem (tylko EXE)|Windows startup (EXE only)|Windows-Start (nur EXE)|Inicio con Windows (solo EXE)|Démarrage Windows (EXE seul)
+Start z Windowsem|Start with Windows|Mit Windows starten|Iniciar con Windows|Démarrer avec Windows
+Auto czarny ekran|Auto black screen|Auto-Schwarzbild|Pantalla negra auto|Écran noir auto
+Podwójne dotknięcie przywraca ekran telefonu.|Double-tap restores the phone screen.|Doppeltippen zeigt den Bildschirm.|Dos toques restauran la pantalla.|Deux touches rétablissent l'écran.
+Odczytaj|Read|Lesen|Leer|Lire
+Cofnij zapis|Undo save|Rückgängig|Deshacer|Annuler
+Transmisja|Stream|Stream|Emisión|Flux
+Ekspozycja|Exposure|Belichtung|Exposición|Exposition
+Obraz|Image|Bild|Imagen|Image
+Sprzęt|Hardware|Hardware|Equipo|Matériel
+Rozdzielczość|Resolution|Auflösung|Resolución|Résolution
+Mikrofon|Microphone|Mikrofon|Micrófono|Micro
+Stałe 60 (test)|Fixed 60 (test)|Fix 60 (Test)|60 fijos (prueba)|60 fixes (test)
+Ręczna eksp.|Manual exp.|Manuelle Bel.|Exp. manual|Expo manuelle
+Czas eksp.|Exposure time|Belichtungszeit|Tiempo exp.|Durée expo
+Adapt. eksp.|Adaptive exp.|Adaptive Bel.|Exp. adaptativa|Expo adaptative
+Balans bieli|White balance|Weißabgleich|Balance blancos|Balance blancs
+Ostrość|Focus|Fokus|Enfoque|Mise au point
+Bez podglądu|No preview|Keine Vorschau|Sin vista previa|Sans aperçu
+Przyciemnienie|Dim screen|Display dimmen|Atenuar pantalla|Écran atténué
+Aparat|Lens|Kamera|Lente|Objectif
+Wejście audio|Audio input|Audioeingang|Entrada audio|Entrée audio
+Tryb tła|Background mode|Hintergrund|Modo fondo|Mode arrière-plan
+Dzień|Daylight|Tageslicht|Luz diurna|Lumière du jour
+Chmury|Cloudy|Bewölkt|Nublado|Nuageux
+Żarowe|Incandescent|Glühlampe|Incandescente|Incandescent
+Świetlówka|Fluorescent|Leuchtstoff|Fluorescente|Fluorescent
+Niedostępne|Unavailable|Nicht verfügbar|No disponible|Indisponible
+Przedni|Front|Vorne|Frontal|Avant
+Tylny|Rear|Hinten|Trasera|Arrière
+Czarny AMOLED|Black AMOLED|Schwarz AMOLED|AMOLED negro|AMOLED noir
+Pokaż ekran|Show screen|Display zeigen|Mostrar pantalla|Afficher écran
+Zapisz + restart|Save + restart|Speichern + Neustart|Guardar + reiniciar|Enregistrer + relancer
+Zapisz|Save|Speichern|Guardar|Enregistrer
+Raport telefonu|Phone report|Handybericht|Informe móvil|Rapport téléphone
+Odśwież odbiornik|Refresh receiver|Empfänger neu laden|Actualizar receptor|Relancer récepteur
+DEKODOWANIE I OPÓŹNIENIE|DECODING AND LATENCY|DEKODIERUNG UND LATENZ|DECODIFICACIÓN Y LATENCIA|DÉCODAGE ET LATENCE
+Wątki CPU|CPU threads|CPU-Threads|Hilos CPU|Threads CPU
+Antylag|Anti-lag|Anti-Lag|Anti-lag|Anti-lag
+Zmiany dekodera działają po ponownym połączeniu.|Decoder changes apply after reconnect.|Decoderwechsel nach Neuverbindung.|Cambios tras reconectar.|Changements après reconnexion.
+DŹWIĘK|AUDIO|TON|AUDIO|AUDIO
+Dźwięk OBS|OBS audio|OBS-Audio|Audio OBS|Audio OBS
+Odsłuch|Monitor audio|Mithören|Monitor audio|Écoute audio
+Kamera wirtualna przesyła tylko obraz.|Virtual camera sends video only.|Virtuelle Kamera sendet nur Video.|Cámara virtual: solo vídeo.|Caméra virtuelle : vidéo seule.
+WYDAJNOŚĆ PODGLĄDU|PREVIEW PERFORMANCE|VORSCHAULEISTUNG|RENDIMIENTO DE VISTA|PERFORMANCE APERÇU
+Małe obciążenie|Low load|Geringe Last|Baja carga|Faible charge
+Pełny podgląd|Full preview|Volle Vorschau|Vista completa|Aperçu complet
+DEKODER|DECODER|DECODER|DECODIFICADOR|DÉCODEUR
+WYJŚCIE|OUTPUT|AUSGABE|SALIDA|SORTIE
+PODGLĄD|PREVIEW|VORSCHAU|VISTA|APERÇU
+Zapisz diagnostykę (F8)|Save diagnostics (F8)|Diagnose speichern (F8)|Guardar diagnóstico (F8)|Enregistrer diagnostic (F8)
+Otwórz folder|Open folder|Ordner öffnen|Abrir carpeta|Ouvrir dossier
+Pomoc (F9)|Help (F9)|Hilfe (F9)|Ayuda (F9)|Aide (F9)
+Darmowa kamera do OBS • bez znaku wodnego|Free OBS camera • no watermark|Gratis OBS-Kamera • ohne Wasserzeichen|Cámara OBS gratis • sin marca de agua|Caméra OBS gratuite • sans filigrane
+Obserwuj twórcę i wspieraj rozwój projektu|Follow the creator and support development|Folge dem Entwickler und unterstütze das Projekt|Sigue al creador y apoya el proyecto|Suis le créateur et soutiens le projet
+Strona|Website|Webseite|Web|Site web
+MIT • na bazie CamDroid, z zachowaniem licencji|MIT • based on CamDroid|MIT • basiert auf CamDroid|MIT • basado en CamDroid|MIT • basé sur CamDroid
+F1 panel  •  F2 start/stop  •  F3 USB  •  F8 raport|F1 panel • F2 start/stop • F3 USB • F8 report|F1 Panel • F2 Start/Stopp • F3 USB • F8 Bericht|F1 panel • F2 iniciar/parar • F3 USB • F8 informe|F1 panneau • F2 marche/arrêt • F3 USB • F8 rapport
+Podgląd wyłączony|Preview off|Vorschau aus|Vista desactivada|Aperçu désactivé
+Oczekiwanie na obraz|Waiting for video|Warte auf Video|Esperando vídeo|Attente de vidéo
+Wyjście kamery działa niezależnie od podglądu|Camera output works without preview|Kameraausgabe auch ohne Vorschau|La salida funciona sin vista previa|La sortie fonctionne sans aperçu
+Pokaż panel|Show panel|Panel zeigen|Mostrar panel|Afficher panneau
+ZAMYKANIE|CLOSING|SCHLIESSEN|CERRANDO|FERMETURE
+ROZŁĄCZANIE|DISCONNECTING|TRENNEN|DESCONECTANDO|DÉCONNEXION
+ROZŁĄCZONO|DISCONNECTED|GETRENNT|DESCONECTADO|DÉCONNECTÉ
+OCZEKIWANIE|WAITING|WARTEN|ESPERANDO|EN ATTENTE
+OBRAZ NA ŻYWO|LIVE VIDEO|LIVE-VIDEO|VÍDEO EN DIRECTO|VIDÉO EN DIRECT
+Zmiany|Changes|Änderungen|Cambios|Modifications
+kliknij pole, aby zmienić|click a field to edit|Feld anklicken|pulsa para editar|cliquer pour modifier
+Oczekiwanie na konfigurację • kliknij Odczytaj|Waiting for settings • click Read|Warte auf Einstellungen • Lesen|Esperando ajustes • pulsa Leer|Attente des réglages • Lire
+Telemetria: odczytaj telefon|Telemetry: read phone|Telemetrie: Handy lesen|Telemetría: leer móvil|Télémétrie : lire téléphone
+Matryca: brak aktualnego pomiaru|Sensor: no fresh measurement|Sensor: keine aktuelle Messung|Sensor: sin medición reciente|Capteur : pas de mesure récente
+Matryca|Sensor|Sensor|Sensor|Capteur
+Telefon: STOP termiczny|Phone: thermal STOP|Handy: Temperatur-STOP|Móvil: STOP térmico|Téléphone : STOP thermique
+Telefon: prawdopodobny STOP termiczny|Phone: likely thermal STOP|Handy: vermutlich Temperatur-STOP|Móvil: probable STOP térmico|Téléphone : STOP thermique probable
+Telefon: kamera zatrzymana|Phone: camera stopped|Handy: Kamera gestoppt|Móvil: cámara detenida|Téléphone : caméra arrêtée
+Telefon|Phone|Handy|Móvil|Téléphone
+Brak telemetrii|No telemetry|Keine Telemetrie|Sin telemetría|Pas de télémétrie
+Temperatura krytyczna — schłodź telefon.|Critical temperature — cool the phone.|Kritische Temperatur — Handy kühlen.|Temperatura crítica — enfría el móvil.|Température critique — refroidir le téléphone.
+Gorący telefon — wyłącz podgląd, schłodź.|Hot phone — disable preview and cool.|Handy heiß — Vorschau aus, kühlen.|Móvil caliente — desactiva vista y enfría.|Téléphone chaud — couper aperçu et refroidir.
+STOP termiczny — uruchom ręcznie po schłodzeniu.|Thermal STOP — restart manually after cooling.|Temperatur-STOP — nach Abkühlung manuell starten.|STOP térmico — reinicia tras enfriar.|STOP thermique — relancer après refroidissement.
+Narastanie lagów|Growing delay|Wachsende Latenz|Retardo creciente|Retard croissant
+sprawdź GPU/H.264|check GPU/H.264|GPU/H.264 prüfen|revisa GPU/H.264|vérifier GPU/H.264
+Bateria|Battery|Akku|Batería|Batterie
+brak danych|no data|keine Daten|sin datos|pas de données
+bez zasilania|unplugged|nicht angeschlossen|sin alimentación|non branché
+bezprz.|wireless|drahtlos|inalámbrico|sans fil
+zasilanie ?|power ?|Strom ?|alimentación ?|alimentation ?
+mA netto|mA net|mA netto|mA netos|mA nets
+prąd —|current —|Strom —|corriente —|courant —
+bateria oddaje energię|battery discharging|Akku entlädt|batería descargándose|batterie en décharge
+ładowanie wstrzymane|charging paused|Laden pausiert|carga pausada|charge suspendue
+ładowanie|charging|Laden|cargando|en charge
+Limit energii|Power limit|Stromlimit|Límite energía|Limite énergie
+Wejście|Input|Eingang|Entrada|Entrée
+Wyjście|Output|Ausgabe|Salida|Sortie
+pominięte|dropped|verworfen|omitidos|perdus
+Przyrost opóźnienia|Delay growth|Latenzanstieg|Aumento de retardo|Hausse du retard
+dekoder|decoder|Decoder|decodificador|décodeur
+ms/kl.|ms/frame|ms/Bild|ms/fotograma|ms/image
+Próby|Attempts|Versuche|Intentos|Essais
+wznowienia|reconnects|Neuverbindungen|reconexiones|reconnexions
+przerwa|pause|Pause|pausa|pause
+nadaje|streaming|sendet|emitiendo|diffusion
+oczekuje|waiting|wartet|esperando|attente
+Błąd mostka OBS. Sprawdź połączenie.|OBS bridge error. Check connection.|OBS-Brückenfehler. Verbindung prüfen.|Error puente OBS. Revisa conexión.|Erreur pont OBS. Vérifier connexion.
+Gotowy do połączenia|Ready to connect|Bereit zum Verbinden|Listo para conectar|Prêt à connecter
+Sterowanie wymaga zgody w telefonie.|Phone control requires consent.|Handysteuerung benötigt Zustimmung.|Control requiere permiso del móvil.|Contrôle soumis à accord du téléphone.
+AUTO wyłączone|AUTO off|AUTO aus|AUTO desactivado|AUTO désactivé
+AUTO: zbieram pomiary|AUTO: collecting samples|AUTO: Messungen|AUTO: recopilando datos|AUTO : mesures
+AUTO: obserwuję obraz|AUTO: monitoring video|AUTO: Video überwachen|AUTO: supervisando vídeo|AUTO : surveillance vidéo
+AUTO: gorący telefon, bez restartu|AUTO: hot phone, no restart|AUTO: Handy heiß, kein Neustart|AUTO: móvil caliente, sin reinicio|AUTO : téléphone chaud, sans relance
+AUTO: potwierdzam problem|AUTO: confirming issue|AUTO: Problem prüfen|AUTO: confirmando problema|AUTO : confirmation du problème
+AUTO: bitrate bez restartu|AUTO: bitrate without restart|AUTO: Bitrate ohne Neustart|AUTO: bitrate sin reinicio|AUTO : débit sans relance
+AUTO: zapis i restart kamery|AUTO: save and restart camera|AUTO: speichern und neu starten|AUTO: guardar y reiniciar|AUTO : enregistrer et relancer
+AUTO: odświeżam odbiornik|AUTO: refreshing receiver|AUTO: Empfänger neu laden|AUTO: actualizando receptor|AUTO : relance du récepteur
+AUTO: zaktualizuj APK|AUTO: update APK|AUTO: APK aktualisieren|AUTO: actualiza APK|AUTO : mettre à jour APK
+AUTO: kamera zatrzymana|AUTO: camera stopped|AUTO: Kamera gestoppt|AUTO: cámara detenida|AUTO : caméra arrêtée
+AUTO: oczekuję na zapis zmian|AUTO: waiting for save|AUTO: wartet auf Speichern|AUTO: esperando guardado|AUTO : attente d'enregistrement
+AUTO: ochrona termiczna / brak danych|AUTO: thermal protection / no data|AUTO: Temperaturschutz / keine Daten|AUTO: protección térmica / sin datos|AUTO : protection thermique / pas de données
+AUTO: zapis niepotwierdzony|AUTO: save not confirmed|AUTO: Speichern unbestätigt|AUTO: guardado sin confirmar|AUTO : enregistrement non confirmé
+AUTO: przejęto sterowanie ręczne|AUTO: manual control|AUTO: manuelle Steuerung|AUTO: control manual|AUTO : contrôle manuel
+AUTO: ręczny STOP|AUTO: manual STOP|AUTO: manueller STOP|AUTO: STOP manual|AUTO : STOP manuel
+AUTO: rozłączono|AUTO: disconnected|AUTO: getrennt|AUTO: desconectado|AUTO : déconnecté
+"""
+# Less common runtime messages use English fallback until localized.
+_EN = """
+Nie udało się zapisać ustawień na dysku.|Could not save settings to disk.
+Rozłącz odbiornik przed zmianą wyjścia obrazu.|Disconnect before changing video output.
+Najpierw wybierz kamerę Windows jako wyjście.|Select Windows camera output first.
+Poprzednie wyjście jeszcze się zamyka. Ponów.|Previous output is still closing. Retry.
+Wyjście obrazu zmienione. Połącz telefon.|Video output changed. Connect phone.
+Odpowiedź innego telefonu odrzucona. Odczytaj ponownie.|Other phone response rejected. Read again.
+Zmieniono pole. Kliknij Zapisz + restart.|Field changed. Click Save + restart.
+Pole niedostępne w konfiguracji telefonu.|Field unavailable on phone.
+STOP: telefon nierozpoznany. Ponów polecenie.|STOP: phone unidentified. Retry.
+Rozłączono|Disconnected
+Błąd dźwięku. Sprawdź urządzenie odtwarzania.|Audio error. Check playback device.
+Najpierw uruchom kamerę i połącz USB.|Start camera and connect USB first.
+Przygotowano cofnięcie. Zapisz + restart.|Undo staged. Save + restart.
+Brak poprzedniej konfiguracji do cofnięcia.|No previous configuration to undo.
+Profil przygotowany. Kliknij Zapisz + restart.|Profile staged. Click Save + restart.
+Brak innych dostępnych wartości.|No other available values.
+Trwa zapis lub polecenie USB. Spróbuj ponownie.|USB write or command busy. Retry.
+Odświeżanie połączenia bez restartu telefonu…|Refreshing connection without restarting phone…
+Najpierw połącz odbiornik.|Connect receiver first.
+Nie można otworzyć przeglądarki.|Cannot open browser.
+Zmieniono liczbę wątków. Rozłącz i połącz ponownie.|Thread count changed. Reconnect.
+Zmieniono GPU. Rozłącz i połącz ponownie.|GPU changed. Reconnect.
+Zmieniono antylag. Rozłącz i połącz ponownie.|Anti-lag changed. Reconnect.
+Autostart dostępny w zbudowanym EXE.|Startup available in packaged EXE.
+Zmieniono autostart bieżącego użytkownika Windows.|Windows startup updated.
+Nie udało się zmienić autostartu Windows.|Could not update Windows startup.
+Polecenie oczekuje na zakończenie odczytu…|Command waiting for read…
+Trwa polecenie USB. Spróbuj ponownie.|USB command busy. Retry.
+Najpierw rozłącz sieć. Sterowanie przez USB.|Disconnect network first. Control uses USB.
+Poczekaj na identyfikację telefonu USB.|Waiting for USB phone identity.
+Brak zmian. Najpierw odczytaj telefon.|No changes. Read phone first.
+Komunikacja z telefonem…|Communicating with phone…
+STOP oczekuje na zakończenie polecenia…|STOP waiting for current command…
+Rozłącz sieć przed uruchomieniem przez USB.|Disconnect network before USB start.
+Wysyłanie polecenia do telefonu…|Sending command to phone…
+Najpierw rozłącz bieżące połączenie.|Disconnect current connection first.
+Rozłącz odbiornik przed zmianą adresu.|Disconnect before changing address.
+Adres wklejony. Naciśnij Połącz.|Address pasted. Click Connect.
+Schowek nie zawiera poprawnego adresu RTSP.|Clipboard has no valid RTSP address.
+Oszczędny podgląd: 960 px / 30 FPS.|Eco preview: 960 px / 30 FPS.
+Nie można otworzyć folderu diagnostyki.|Cannot open diagnostics folder.
+Zapisano:|Saved:
+Nie zapisano diagnostyki:|Diagnostics not saved:
+Audio OBS włączone; oczekiwanie na AAC z telefonu.|OBS audio on; waiting for phone AAC.
+Audio OBS wyłączone.|OBS audio off.
+Odsłuch niedostępny: brak sounddevice/PortAudio.|Monitoring unavailable: missing sounddevice/PortAudio.
+Odsłuch włączony; oczekiwanie na AAC z telefonu.|Monitoring on; waiting for phone AAC.
+Odsłuch włączony. Użyj słuchawek, aby uniknąć sprzężenia.|Monitoring on. Use headphones to avoid feedback.
+Odsłuch wyłączony.|Monitoring off.
+Poprzednie wyjście jeszcze się zamyka. Spróbuj ponownie.|Previous output still closing. Retry.
+Łączenie RTSP/TCP…|Connecting RTSP/TCP…
+Zatrzymywanie odbiornika…|Stopping receiver…
+Zamykanie odbiornika…|Closing receiver…
+Odczytano ustawienia i diagnostykę.|Settings and diagnostics received.
+Telefon przyjął START. Oczekuj na obraz.|Phone accepted START. Waiting for video.
+Telefon przyjął STOP.|Phone accepted STOP.
+Włącz sterowanie ADB w aplikacji telefonu.|Enable ADB control in phone app.
+Odblokuj telefon i pozostaw NikioCam na ekranie.|Unlock phone and keep NikioCam visible.
+Aparat niegotowy lub zbyt gorący. Sprawdź telefon.|Camera not ready or too hot. Check phone.
+Włącz powiadomienia NikioCam na telefonie.|Enable NikioCam notifications on phone.
+Telefon koduje obraz (świeży pomiar FPS).|Phone encoding video (fresh FPS).
+Telefon uruchamia kamerę lub brak aktualnego FPS.|Camera starting or no fresh FPS.
+Kamera telefonu zatrzymana.|Phone camera stopped.
+Czarny ekran AMOLED włączony.|Black AMOLED screen on.
+Ekran telefonu przywrócony.|Phone screen restored.
+Brak zgody mikrofonu lub wybrane wejście niedostępne.|Microphone permission missing or input unavailable.
+Zapisano ustawienia telefonu.|Phone settings saved.
+Zapisano ustawienia; kamera uruchamia się ponownie.|Settings saved; camera restarting.
+Kamera pracuje. Wybierz Zapisz + restart.|Camera running. Choose Save + restart.
+Nieprawidłowe ustawienia lub błąd telefonu.|Invalid settings or phone error.
+Ustawienia zmieniły się na telefonie. Odczytaj ponownie.|Phone settings changed. Read again.
+Aparat nie obsługuje wybranej rozdzielczości lub FPS.|Camera does not support selected resolution or FPS.
+Zapisano ustawienia, ale kamera nie wystartowała.|Settings saved but camera did not start.
+Bitrate zapisany; enkoder odrzucił zmianę na żywo.|Bitrate saved; encoder rejected live change.
+Bitrate zapisany bez restartu; obowiązują limity ochronne.|Bitrate saved without restart; safety caps apply.
+Brak odpowiedzi NikioCam. Otwórz aplikację i sprawdź zgodę.|No NikioCam reply. Open app and check consent.
+Brak odpowiedzi. Zaktualizuj APK i sprawdź zgodę ADB.|No reply. Update APK and check ADB consent.
+"""
+_TABLE = {lang: {} for lang in LANGUAGES if lang != "pl"}
+for row in _ROWS.strip().splitlines():
+    source, *values = row.split("|")
+    for lang, value in zip(("en", "de", "es", "fr"), values):
+        _TABLE[lang][source] = value
+for row in _EN.strip().splitlines():
+    source, value = row.split("|")
+    _TABLE["en"][source] = value
+for lang in ("de", "es", "fr"):
+    _TABLE[lang] = {**_TABLE["en"], **_TABLE[lang]}
+_PATTERNS = {
+    lang: re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)) + r")(?!\w)")
+    for lang, table in _TABLE.items()
+}
+
+def saved_language(settings):
+    value = settings.get("language")
+    return value if isinstance(value, str) and value in LANGUAGES else None
+
+@lru_cache(maxsize=512)
+def translate(language, message):
+    if language == "pl" or not message:
+        return message
+    language = language if language in _TABLE else DEFAULT
+    table = _TABLE[language]
+    if message in table:
+        return table[message]
+    return _PATTERNS[language].sub(lambda m: table[m.group(0)], message)
