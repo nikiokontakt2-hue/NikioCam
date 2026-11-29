@@ -156,3 +156,5 @@ Reconnect pins the originally authorized USB serial for the current receiver ses
 
 ### v0.6.38 final audit
 12 USB/ADB tests executed successfully on the initial 0.6.38 commit with exact matching Git blobs (usb_transport.py 53462c79db829fcbfb3ed9f419a07602ad1b33ec, test_usb_transport.py 3a76d530f432ecf94186f8012af6db0236690f2f, messages_pl.py 80d0ca42345290c1bfc964d07b435f76e97fe442). Java SelectionPolicy harness recompiled and passed 9 assertions with previously recorded matching hashes. All 47 MainActivity R.id references present in activity_main.xml. Final additional USB command pinning uses the original session serial for ADB commands; added separate test. No integrated Android/Windows build, GPU, OBS or physical camera tests here. No Actions.
+
+Final USB regression run on pinned-command version: 13/13 PASS, syntax check passed for those three Python source/test files; exact Git blob hashes match usb_transport.py 01c8a6f7056ac91607c6a8a2d94fa19b829cb6c6 and test_usb_transport.py b8dd64256b4295ddd932490a0d1fe748c0b2ee28 (messages_pl unchanged). The remaining Python suite was not rerun in this session; local Windows builder runs it before packaging.
