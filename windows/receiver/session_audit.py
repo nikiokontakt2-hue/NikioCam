@@ -17,14 +17,17 @@ class SessionAudit:
         self.metrics = {}
         self.counters = {}
         self.phone_samples = 0
+        self.thermal_stop_seen = False
         self.power_sources = set()
 
     def begin(self, now):
         self.clear()
         self.started = now
 
-    def finish(self, now):
+    def finish(self, now, stats=None):
         if self.started is not None and self.ended is None:
+            if stats is not None:
+                self._counters(stats)
             self.ended = max(self.started, now)
 
     def due(self, now):
@@ -45,6 +48,13 @@ class SessionAudit:
             m["max"] = max(m["max"], value)
             m["sum"] += value
 
+    def _counters(self, stats):
+        for key in ("connection_attempts", "reconnects", "stall_recoveries",
+                    "latency_recoveries", "gpu_fallbacks"):
+            value = stats.get(key)
+            if valid(value, 0, 10**12):
+                self.counters[key] = max(self.counters.get(key, 0), value)
+
     def receiver(self, now, stats, standby=False):
         if not self.due(now):
             return
@@ -53,11 +63,7 @@ class SessionAudit:
         fresh = valid(frame, 0, now) and frame > 0 and now-frame < 2
         state = "standby" if standby else ("fresh" if fresh else "no_frame")
         self.counts[state] += 1
-        for key in ("connection_attempts", "reconnects", "stall_recoveries",
-                    "latency_recoveries", "gpu_fallbacks"):
-            value = stats.get(key)
-            if valid(value, 0, 10**12):
-                self.counters[key] = max(self.counters.get(key, 0), value)
+        self._counters(stats)
         if state == "fresh":
             for key, high in (("decode_fps", 1000), ("obs_video_fps", 1000),
                               ("relative_delay_ms", 10**7)):
@@ -72,9 +78,13 @@ class SessionAudit:
         stamp = d.get("captured_at_ms")
         if not valid(stamp, 0, 10**16) or (self.phone_stamp is not None and stamp <= self.phone_stamp):
             return
-        if self.last_phone is not None and now-self.last_phone < 14:
+        self.phone_stamp = stamp
+        terminal = d.get("thermal_stopped") is True and not self.thermal_stop_seen
+        if terminal:
+            self.thermal_stop_seen = True
+        if not terminal and self.last_phone is not None and now-self.last_phone < 14:
             return
-        self.phone_stamp, self.last_phone = stamp, now
+        self.last_phone = now
         self.phone_samples += 1
         self._metric("thermal_level", d.get("thermal_level"), 0, 6)
         b = d.get("battery")
@@ -99,6 +109,9 @@ class SessionAudit:
                 "receiver_sample_interval_s": 5,
                 "receiver_observations": dict(self.counts),
                 "phone_observations": self.phone_samples,
+                "thermal_stop_seen": self.thermal_stop_seen,
+                "last_phone_sample_age_s": round(max(0, end-self.last_phone), 1) if self.last_phone is not None else None,
+                "last_receiver_sample_age_s": round(max(0, end-self.last_receiver), 1) if self.last_receiver is not None else None,
                 "power_sources_observed": sorted(self.power_sources),
                 "receiver_counter_max": dict(self.counters),
                 "metrics": {key: {**{k:v for k,v in m.items() if k != "sum"},

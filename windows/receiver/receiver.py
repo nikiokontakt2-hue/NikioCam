@@ -2653,7 +2653,7 @@ class UnifiedReceiverWindow:
         self.standby.reset()
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.event(time.monotonic(), "receiver_stop")
-        self.session_audit.finish(time.monotonic())
+        self.session_audit.finish(time.monotonic(), vars(self.last_stats))
         self.tripod_setup.cancel()
         self.pending_manual = None
         self.tripod_black_pending = False

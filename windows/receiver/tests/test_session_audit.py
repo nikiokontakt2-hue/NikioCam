@@ -62,3 +62,18 @@ class SessionAuditTests(unittest.TestCase):
     def test_no_session(self):
         a=SessionAudit(); a.phone(1,phone(1)); a.receiver(1,{})
         self.assertEqual(a.summary(1),{})
+
+    def test_terminal_between_samples_and_final_counter(self):
+        a=SessionAudit(); a.begin(0)
+        a.phone(0,phone(1))
+        a.receiver(1,{"reconnects":1})
+        a.phone(2,phone(2,streaming=False,thermal_stopped=True,thermal_level=4))
+        a.phone(3,phone(3,streaming=False,thermal_stopped=True,thermal_level=4))
+        a.finish(4,{"reconnects":2})
+        s=a.summary(60)
+        self.assertTrue(s["thermal_stop_seen"])
+        self.assertEqual(s["metrics"]["thermal_level"]["max"],4)
+        self.assertEqual(s["phone_observations"],2)
+        self.assertEqual(s["receiver_counter_max"]["reconnects"],2)
+        self.assertEqual(s["last_phone_sample_age_s"],2)
+        self.assertEqual(s["last_receiver_sample_age_s"],3)

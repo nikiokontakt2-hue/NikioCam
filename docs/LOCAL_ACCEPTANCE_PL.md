@@ -144,3 +144,5 @@ AUTO: test absent preview/active bitrate data, GPU backlog without CPU pressure,
 
 ## v0.6.59
 Collect F8 after 15 minutes and after STOP, then begin another connection. Compare whole_session metrics, counts and frozen elapsed time; test minimized window, camera standby, USB interruption, missing telemetry. Sample mean is not a duration-weighted average or measured uptime. Compare phone battery and temperatures under normal safe operation. No deliberate overheating. Actual 2h/12h test still pending.
+
+Check thermal_stop_seen only from actual received stop telemetry; final counter maxima are based on available receiver stats. Sample ages help identify gaps, including after STOP. Never deliberately overheat the device.
