@@ -9,15 +9,10 @@ import base64
 import json
 from pathlib import Path
 from messages_pl import usb_error
-from usb_priority import passive_read
-
-
-class UsbSetupError(RuntimeError):
-    pass
+from usb_priority import PassiveCancelled, passive_read
+from usb_setup import UsbSetupError, LOCAL, REMOTE, prepare_forward
 
 USB_URL = "rtsp://127.0.0.1:18554/"
-LOCAL = "tcp:18554"
-REMOTE = "tcp:8554"
 
 
 def find_adb() -> str:
@@ -37,10 +32,10 @@ def find_adb() -> str:
     raise UsbSetupError("Brak ADB. Zainstaluj Android SDK Platform-Tools.")
 
 
-def _run(adb: str, *args: str, cancel=None) -> str:
+def _run(adb: str, *args: str, cancel=None, read_only=False) -> str:
     try:
-        # Only USB_READ can be interrupted. Other ADB operations stay serialized.
-        if cancel is not None and PHONE_PACKAGE + ".USB_READ" in args:
+        # Only read-only setup or USB_READ can be interrupted. Writes stay serialized.
+        if cancel is not None and (read_only or PHONE_PACKAGE + ".USB_READ" in args):
             result = passive_read([adb, *args], cancel)
         else:
             result = subprocess.run([adb, *args], capture_output=True, text=True,
@@ -55,24 +50,20 @@ def _run(adb: str, *args: str, cancel=None) -> str:
     return result.stdout.strip()
 
 
-def prepare_usb(run=None, *, expected_serial=None) -> str:
+def prepare_usb(run=None, *, expected_serial=None, cancel=None, on_serial=None):
+    def check_cancel():
+        if cancel is not None and cancel.is_set():
+            raise PassiveCancelled()
+
+    check_cancel()
     if run is None:
         adb = find_adb()
-        run = lambda *args: _run(adb, *args)
-    serial = run("-d", "get-serialno").strip()
-    if not serial or serial == "unknown":
-        raise UsbSetupError("Podłącz jeden telefon USB i zezwól na debugowanie.")
-    if expected_serial is not None and serial != expected_serial:
-        raise UsbSetupError("Podłącz poprzedni telefon lub rozłącz i rozpocznij nową sesję USB.")
-    rows = [line.split() for line in run("forward", "--list").splitlines()]
-    for row in rows:
-        if len(row) != 3 or row[1] != LOCAL:
-            continue
-        if row == [serial, LOCAL, REMOTE]:
-            return serial
-        raise UsbSetupError("Port USB 18554 jest już używany przez inne przekierowanie.")
-    run("-s", serial, "forward", "--no-rebind", LOCAL, REMOTE)
-    return serial
+        read = lambda *args: _run(adb, *args, cancel=cancel, read_only=True)
+        write = lambda *args: _run(adb, *args)
+    else:
+        read = write = run
+    return prepare_forward(read, write, expected_serial=expected_serial,
+                           check_cancel=check_cancel, on_serial=on_serial)
 
 
 PHONE_PACKAGE = "com.wificamobs.app"

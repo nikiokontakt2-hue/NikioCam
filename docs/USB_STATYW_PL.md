@@ -29,3 +29,6 @@ USB > Auto czarny ekran domyślnie włączone. Po wykryciu aktywnej transmisji w
 
 ## v0.6.56
 Ręczne START, otwarcie aplikacji, stan i AMOLED mogą poczekać na zakończenie pasywnego odczytu USB; kolejka ma jeden slot przypisany do telefonu sesji. STOP anuluje oczekujące polecenia, nie ma samoczynnego START. Po zatrzymaniu termicznym wymagane schłodzenie i jawna decyzja użytkownika.
+
+## v0.6.65
+Pierwszy rozpoznany telefon jest przypisany do sesji jeszcze przed przygotowaniem przekierowania ADB. Powrot po odlaczeniu celuje w ten sam identyfikator, nawet gdy podlaczono inne urzadzenie. Nie usuwa cudzych przekierowan. Rozlacz anuluje lokalne oczekiwanie na odczyt przygotowania USB, nie przerywa juz rozpoczetej operacji tworzenia przekierowania. Nie uruchamia samoczynnie kamery. Test na sprzecie oczekuje.

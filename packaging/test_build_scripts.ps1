@@ -24,3 +24,5 @@ Write-Host "PASS: parsed $($Scripts.Count) PowerShell scripts."
 & (Join-Path $PSScriptRoot "test_build_lock.ps1")
 
 & (Join-Path $PSScriptRoot "test_builder_ui_policy.ps1")
+
+& (Join-Path $PSScriptRoot "test_builder_remote.ps1")

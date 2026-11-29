@@ -66,7 +66,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.64"
+APP_VERSION = "0.6.65"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -338,6 +338,9 @@ class ReceiverWorker(threading.Thread):
             if self.standby_event.is_set():
                 self.stop_event.wait(.5)
                 continue
+            # Consume refresh before USB discovery. Otherwise a failed discovery
+            # leaves refresh set and skips every retry delay indefinitely.
+            self.refresh_event.clear()
             self.healthy_since = None
             self.decoder_trial.reconnect()
             self.failure_stage = "transport"
@@ -347,13 +350,14 @@ class ReceiverWorker(threading.Thread):
                 if self.config.auto_usb and self.config.normalized_url == USB_URL:
                     self.emit("status", "Przygotowywanie USB (ADB)…")
                     self.failure_stage = "usb"
-                    self.usb_serial = prepare_usb(expected_serial=self.usb_serial)
+                    self.usb_serial = prepare_usb(expected_serial=self.usb_serial,
+                                                  cancel=self.stop_event,
+                                                  on_serial=lambda serial: setattr(self, "usb_serial", serial))
                     self.failure_stage = "transport"
                 if self.stop_event.is_set():
                     break
                 if self.standby_event.is_set():
                     continue
-                self.refresh_event.clear()
                 self._receive_once()
                 if self.refresh_event.is_set() and not self.stop_event.is_set():
                     raise ManualRefreshReconnect()

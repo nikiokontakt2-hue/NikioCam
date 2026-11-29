@@ -1,6 +1,6 @@
 # NikioCam — lokalne wydanie
 
-- Android: `release/NikioCam-Android-v0.6.64-nikio-debug.apk`.
+- Android: `release/NikioCam-Android-v0.6.65-nikio-debug.apk`.
 - Windows: `windows/receiver/dist/NikioCam/NikioCam.exe` (cały katalog wymagany).
 - Aktualizuj-i-zbuduj-wszystko.bat buduje oba komponenty i zapisuje manifest z SHA256.
 - Poprzedni nowy odbiornik: `dist/NikioCam.previous`. Stary `dist/CamDroid` pozostaje nietknięty jako kopia; zmień skróty i ponownie ustaw autostart z nowego EXE, jeśli był włączony.
@@ -24,3 +24,6 @@ Combined builder runs PowerShell syntax/lock preflight before dependency install
 
 ## v0.6.64 — graficzny builder (glowny)
 Zamknij stary watcher. W katalogu repo wykonaj `git pull --ff-only` i uruchom `BUILDER-NikioCam.vbs` (BAT jest tylko zgodnym launcherem). Skrot na pulpicie zostanie naprawiony przez worker. Okno pokazuje stan, 30-sekundowe odliczanie po cyklu, ostatni build, log i przyciski Wstrzymaj/Wznow, Sprawdz teraz, Ponow build, Otworz NikioCam, Logi/release. Wstrzymanie lub zamkniecie czeka na koniec aktywnego cyklu; nie zabija kompilacji ani odbiornika. Pelne logi build-*.log pozostaja w release; podglad jest ograniczony. Wymaga Windows PowerShell 5.1 i WSH, bez dodatkowych bibliotek GUI. Testy GUI i pelna kompilacja Windows oczekuja. Bez automatycznej instalacji APK lub OBS. Wsparcie: https://tipply.pl/@nikio.
+
+## v0.6.65
+Odczyt origin/main ma 40-sekundowy budzet oczekiwania, takze dla przekierowanego wyjscia. Nie dotyczy fetch, kompilacji ani calego drzewa procesow. Po bledzie GUI wraca do odliczania po zakonczeniu workera. Lokalny preflight zawiera 6 nowych przypadkow parsera SHA; test PowerShell i GUI oczekuje.

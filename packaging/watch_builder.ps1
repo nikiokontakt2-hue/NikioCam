@@ -4,6 +4,7 @@ $env:GIT_TERMINAL_PROMPT = "0"
 $env:GCM_INTERACTIVE = "Never"
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "builder_remote.ps1")
 $Release = Join-Path $Repo "release"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $StatePath = Join-Path $Release "builder-state.json"
@@ -65,10 +66,7 @@ try {
             if ($LASTEXITCODE -ne 0 -or $Branch -ne "main") { throw "Checkout must be on main." }
             $Dirty = & git status --porcelain --untracked-files=no
             if ($LASTEXITCODE -ne 0 -or $Dirty) { throw "Tracked local changes; not overwriting." }
-            $Remote = & git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 ls-remote --exit-code origin refs/heads/main
-            if ($LASTEXITCODE -ne 0 -or -not $Remote) { throw "Cannot check origin/main." }
-            $Sha = ($Remote -split "\s+")[0]
-            if ($Sha -notmatch '^[0-9a-f]{40}$') { throw "Invalid remote SHA." }
+            $Sha = Get-NikioRemoteHead $Repo
             $State = $null
             if (Test-Path -LiteralPath $StatePath) {
                 $State = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json

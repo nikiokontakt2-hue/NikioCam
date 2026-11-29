@@ -28,7 +28,7 @@ class UsbTransportTests(unittest.TestCase):
         run = Mock(return_value="other")
         with self.assertRaisesRegex(RuntimeError, "poprzedni telefon"):
             prepare_usb(run, expected_serial="serial")
-        run.assert_called_once_with("-d", "get-serialno")
+        run.assert_called_once_with("-s", "serial", "get-serialno")
 
     def test_reconnect_reuses_original_device(self):
         run = Mock(side_effect=["serial", "serial tcp:18554 tcp:8554"])
