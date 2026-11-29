@@ -77,3 +77,13 @@ class LanguageTests(unittest.TestCase):
         for lang in ('de','es','fr'):
             self.assertEqual(set(RUNTIME[lang]),keys)
             self.assertTrue(all(v.strip() for v in RUNTIME[lang].values()))
+
+    def test_control_strings_all_languages(self):
+        from i18n import _CONTROL_STRINGS
+        self.assertEqual(set(_CONTROL_STRINGS),set(LANGUAGES)-{'pl'})
+        keys=set(_CONTROL_STRINGS['en'])
+        for lang, values in _CONTROL_STRINGS.items():
+            self.assertEqual(set(values),keys)
+            for source in keys:
+                self.assertEqual(translate(lang,source),values[source])
+            self.assertEqual(translate(lang,'Cofnij AUTO (2)'),values['Cofnij AUTO']+' (2)')

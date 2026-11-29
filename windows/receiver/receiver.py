@@ -1687,9 +1687,9 @@ class UnifiedReceiverWindow:
             for field in PAGES[self.camera_page][1]:
                 put("cam_field_" + field + "_label", field_text(field, self.camera_draft, self.camera_choices))
             if self.camera_original:
-                put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])} • kliknij pole, aby zmienić")
+                put("cam_dirty", f"Zmiany: {len(changes(self.camera_original, self.camera_draft)[0])}")
             else:
-                put("cam_dirty", "Oczekiwanie na konfigurację • kliknij Odczytaj")
+                put("cam_dirty", "Odczytaj")
             fresh = time.monotonic() - self.camera_read_at < 12
             put("cam_live", camera_telemetry(self.camera_report) if fresh else "Telemetria: odczytaj telefon")
             put("cam_sensor", sensor_telemetry(self.camera_report) if fresh else "Matryca: brak aktualnego pomiaru")
@@ -2230,6 +2230,7 @@ class UnifiedReceiverWindow:
             "auto_tune": {"enabled": self.auto_tune.enabled, "status": self.auto_tune.status,
                           "restarts_requested": self.auto_tune.count, "refreshes": self.auto_tune.refreshes,
                           "live_changes": self.auto_tune.live_changes,
+                          "rollback_fields": sorted(self.auto_rollback.patch(self.camera_serial, self.camera_original)),
                           "history": list(self.auto_history)},
             "preview": {"enabled": self.preview_enabled, "eco": self.eco_preview,
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,

@@ -1,7 +1,7 @@
 """Bounded, opt-in USB tuning. No camera START and no thermal override."""
 import math
 
-# The v0.6.50 APK changes version metadata only; v0.6.49 has the same USB controls.
+# v0.6.50 and v0.6.51 change APK metadata only; v0.6.49 has the same USB controls.
 COMPATIBLE_PHONE_VERSIONS = frozenset(("0.6.49-nikio", "0.6.50-nikio", "0.6.51-nikio"))
 
 
