@@ -1,18 +1,42 @@
+param([string]$ExpectedHead = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
-$Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$Stamp = Get-Date -Format "yyyyMMdd-HHmmss-fff"
 $Log = Join-Path $Release "build-$Stamp.log"
 $Manifest = Join-Path $Release "build-$Stamp.json"
+try {
+    $BuildLock = [IO.File]::Open((Join-Path $Release "build-all.lock"), "OpenOrCreate", "ReadWrite", "None")
+} catch {
+    Write-Host "Another combined build is running." -ForegroundColor Yellow
+    exit 75
+}
+try {
 Start-Transcript -Path $Log
 Push-Location $Repo
 try {
-    & git pull --ff-only
-    if ($LASTEXITCODE -ne 0) { throw "git pull nieudany. Nie nadpisuje lokalnych zmian." }
+    if ($ExpectedHead) {
+        if ($ExpectedHead -notmatch '^[0-9a-f]{40}$') { throw "Invalid expected SHA." }
+        if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
+        $Branch = & git branch --show-current
+        if ($LASTEXITCODE -ne 0 -or $Branch -ne "main") { throw "Checkout must be on main." }
+        $DirtyCheck = & git status --porcelain --untracked-files=no
+        if ($LASTEXITCODE -ne 0 -or $DirtyCheck) { throw "Tracked local changes; not overwriting." }
+        & git fetch origin main
+        if ($LASTEXITCODE -ne 0) { throw "git fetch failed." }
+        $Fetched = & git rev-parse FETCH_HEAD
+        if ($LASTEXITCODE -ne 0 -or $Fetched -ne $ExpectedHead) { throw "Origin changed; next SHA will be checked." }
+        & git merge --ff-only $ExpectedHead
+        if ($LASTEXITCODE -ne 0) { throw "Fast-forward failed; local changes preserved." }
+    } else {
+        & git pull --ff-only
+        if ($LASTEXITCODE -ne 0) { throw "git pull nieudany. Nie nadpisuje lokalnych zmian." }
+    }
     $Head = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or -not $Head) { throw "Nie mozna odczytac HEAD." }
     $Head = $Head.Trim()
+    if ($ExpectedHead -and $Head -ne $ExpectedHead) { throw "HEAD differs from expected SHA; not building." }
     $VersionMatch = [regex]::Match((Get-Content -Raw "app\build.gradle"), "versionName\s+\x27([^\x27]+)\x27")
     $ReceiverMatch = [regex]::Match((Get-Content -Raw "windows\receiver\receiver.py"), 'APP_VERSION = "([^"]+)"')
     if (-not $VersionMatch.Success -or -not $ReceiverMatch.Success -or $VersionMatch.Groups[1].Value -ne ($ReceiverMatch.Groups[1].Value + "-nikio")) {
@@ -50,4 +74,7 @@ try {
 } finally {
     Pop-Location
     Stop-Transcript
+}
+} finally {
+    $BuildLock.Dispose()
 }

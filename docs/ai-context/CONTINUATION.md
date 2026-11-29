@@ -10,10 +10,10 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 - v0.6.53: lokalna instalacja APK przez USB (manifest/hash/podpis Android), cztery jawne profile, klasyfikacja spadków FPS.
 - v0.6.54: bez wymuszania ekspozycji/FPS, ograniczone próby AMOLED, opcjonalna pamięć zgody AUTO.
 - v0.6.55: standby odbiornika na zatrzymaną kamerę, monitor 15 s, backoff błędów, ciągłość pomiarów energii. 11 izolowanych testów opisano w roadmap.
-- v0.6.56: kolejka jednego jawnego polecenia USB, START nie ginie podczas monitorowania, STOP anuluje kolejkę. Testy dodane; zakres wykonania w roadmap.
+- v0.6.56: kolejka jednego jawnego polecenia USB, START nie ginie podczas monitorowania, STOP anuluje kolejkę. 9/9 izolowanych testów kolejki/cofania PASS (fixture FIELDS); builder ciągły dodany, Windows test oczekuje.
 ## Następne priorytety
 1. Weryfikacja rzeczywistego buildera, pełnego zestawu Python/Java, GUI, USB, OBS. Nie utożsamiać izolowanych testów z działającym EXE/APK. Zebrać F8 z bieżącej wersji, test 1080p60 przy dobrym świetle, 15 min i wielogodzinny pomiar zasilania, temperatury, opóźnienia i FPS.
-2. Builder ciągły zgodnie z PROJECT_RULES.md, brak in-app internet updater, zachować działającą instalację. Obecny potwierdzony plik: Aktualizuj-i-zbuduj-wszystko.bat; EXE windows/receiver/dist/NikioCam/NikioCam.exe, APK release.
+2. Builder ciągły dodany w v0.6.56; zweryfikować go na Windows (30 s, błąd, nowe SHA, -Retry, skróty, brak przerwania streamu). Wspólna blokada niezależnych skryptów i instalator OBS nadal otwarte. Brak in-app internet updater, zachować działającą instalację. Obecny potwierdzony plik: Aktualizuj-i-zbuduj-wszystko.bat; EXE windows/receiver/dist/NikioCam/NikioCam.exe, APK release.
 3. Optymalizacja bez restartów, stabilny tryb statywu, USB recovery po zmianach stanu, dalszy audyt regresji; pamięć najlepszej konfiguracji na podstawie pomiarów bez samoczynnego zmieniania wybranego trybu.
 4. Android języki, kreator pierwszego uruchomienia, czytelna diagnostyka. Nie zmieniać natywnej matrycy bez fizycznego dowodu. Zasilanie/termika pozostają otwarte.
 ## Prompt przenośny

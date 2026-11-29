@@ -124,3 +124,5 @@ With USB receiver running stop camera locally or use thermal-stop sample: receiv
 
 ## v0.6.56
 During standby monitor click START: execute after read, only on pinned phone. Click START then STOP while read is pending: no queued START may execute. Test open/status/AMOLED and wrong-device/close/disconnect cancellation. Check no automatic START during thermal stop. Full local builder and physical test required.
+
+Builder: launch BUILDER-NikioCam.bat, verify desktop shortcuts, same SHA builds once, no update while receiver running, new SHA builds after close, failed SHA waits, manual -Retry, lock prevents another combined build. Test Ctrl+C and clean restart. Independent Android/Windows build scripts still must not run concurrently. Verify logs, manifest and previous working EXE retained on failure. Windows validation pending.
