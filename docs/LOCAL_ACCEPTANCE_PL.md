@@ -172,3 +172,6 @@ Verify F8 retains recent historical samples after failed read/STOP but current t
 
 ## v0.6.67
 Run full local Python suite, including native shared memory and simulated virtual driver tests. Verify idle native/virtual worker, repeated reset/close, OBS stale-frame clearing, virtual driver release without a subsequent frame, fresh generation after reconnect, portrait/landscape crop and full/ECO/hidden preview. Compare CPU/RAM, decoded/OBS FPS and real latency under identical 1080p60 mode for 15 minutes and longer; do not claim hardware improvement from the mailbox stress test. Full Windows, Android, OBS, physical S22 Ultra and PowerShell pending.
+
+## v0.6.68
+Run full local Python suite and EXE smoke test. Compare native OBS bytes for tight and padded I420, portrait crop, malformed planes, reset/close, virtual camera geometry and clean bars. Check audio monitor toggle/stop and OBS-only PCM, timestamps, latency and underruns; compare CPU/GPU/RAM and real FPS on identical 1080p60 USB setup. Synthetic copy timing does not establish end-to-end performance. Physical Windows/Android/OBS, USB and PowerShell tests pending.

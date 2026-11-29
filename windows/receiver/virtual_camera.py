@@ -71,8 +71,9 @@ class VirtualCameraBridge(ObsVideoBridge):
         else:
             yuv = frame.reformat(width=w, height=h, format="yuv420p")
         geometry = (x, y, w, h)
-        if self._canvas is None or self._geometry != geometry:
+        if self._canvas is None:
             self._canvas = np.empty(dw * dh * 3 // 2, dtype=np.uint8)
+        if self._geometry != geometry:
             self._canvas[:dw * dh].fill(16)
             self._canvas[dw * dh:].fill(128)
             self._geometry = geometry

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from multiprocessing import shared_memory
 from typing import Optional
 from latest_mailbox import LatestMailbox
+from media_buffers import copy_plane_region, plane_view
 
 SHM_NAME = "CamDroidVideoV1"
 MAGIC = b"CDV1"
@@ -243,66 +244,15 @@ class ObsVideoBridge:
             pass
         return time.monotonic_ns()
 
-    @staticmethod
-    def _plane_view(plane):
-        """Return a zero-copy view when PyAV exposes the buffer protocol."""
-        try:
-            return memoryview(plane)
-        except TypeError:
-            # Compatibility fallback for test doubles / older PyAV builds.
-            return memoryview(bytes(plane))
+    _plane_view = staticmethod(plane_view)
 
     @classmethod
-    def _copy_plane_into(cls, dest, dest_offset: int, plane, width: int, height: int) -> int:
-        """Copy one Y/U/V plane straight into shared memory.
-
-        The V0.6.1 bridge first materialized Y, U and V as Python ``bytes`` and
-        then concatenated them into a fourth large ``payload`` object before
-        copying to shared memory. At 720p60/1080p60 that creates hundreds of MB/s
-        of temporary allocations and can starve the RTSP/decode thread. This
-        version performs one copy from each PyAV plane directly into the ring.
-        """
-        src = cls._plane_view(plane)
-        line_size = int(getattr(plane, "line_size", width) or width)
-        needed = width * height
-        if line_size == width:
-            dest[dest_offset : dest_offset + needed] = src[:needed]
-            return needed
-        for row in range(height):
-            src_start = row * line_size
-            dst_start = dest_offset + row * width
-            dest[dst_start : dst_start + width] = src[src_start : src_start + width]
-        return needed
+    def _copy_plane_into(cls, dest, dest_offset, plane, width, height):
+        return copy_plane_region(dest, dest_offset, plane, 0, 0, width, height)
 
     @classmethod
-    def _copy_plane_region_into(
-        cls,
-        dest,
-        dest_offset: int,
-        plane,
-        src_x: int,
-        src_y: int,
-        width: int,
-        height: int,
-    ) -> int:
-        """Copy a rectangular plane region directly into shared memory."""
-        src = cls._plane_view(plane)
-        line_size = int(getattr(plane, "line_size", width) or width)
-        src_x = max(0, int(src_x))
-        src_y = max(0, int(src_y))
-        width = max(1, int(width))
-        height = max(1, int(height))
-        needed = width * height
-        # Full-width tight planes are contiguous, including a vertical crop.
-        if src_x == 0 and line_size == width:
-            start = src_y * line_size
-            dest[dest_offset : dest_offset + needed] = src[start : start + needed]
-            return needed
-        for row in range(height):
-            src_start = (src_y + row) * line_size + src_x
-            dst_start = dest_offset + row * width
-            dest[dst_start : dst_start + width] = src[src_start : src_start + width]
-        return needed
+    def _copy_plane_region_into(cls, dest, dest_offset, plane, src_x, src_y, width, height):
+        return copy_plane_region(dest, dest_offset, plane, src_x, src_y, width, height)
 
     @classmethod
     def _y_column_is_black(cls, plane, width: int, height: int, x: int) -> bool:

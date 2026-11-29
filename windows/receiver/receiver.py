@@ -32,6 +32,7 @@ except ImportError:
     key = None
     mouse = None
 
+from media_buffers import pcm_bytes
 from receiver_core import LatestFrameSlot, ReceiverConfig, RelativeDelay, LatencyRecovery
 from usb_transport import USB_URL, prepare_usb, phone_command, REMOTE_RESULTS, camera_request, find_adb, _run
 from camera_controls import PAGES, FIELDS, SAFE, cycle, label as camera_label, changes, camera_telemetry, sensor_telemetry, telemetry_sample, undo_patch, refresh_camera_draft, camera_health_hint, field_text, edit_field, tripod_black_ready, battery_labels
@@ -66,7 +67,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.67"
+APP_VERSION = "0.6.68"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -192,7 +193,7 @@ class AudioMonitor:
     def _run(self) -> None:
         while not self._stop.is_set():
             if not self.enabled:
-                self._wake.wait(0.2)
+                self._wake.wait()
                 self._wake.clear()
                 continue
             try:
@@ -262,11 +263,11 @@ class AudioPcmRouter:
             for out in output_frames:
                 frame_count = int(out.samples)
                 byte_count = frame_count * PCM_CHANNELS * 2
-                pcm = bytes(out.planes[0])[:byte_count]
+                pcm = pcm_bytes(out.planes[0], byte_count)
                 if not pcm:
                     continue
-                timestamp_ns, media_timestamp = self._timestamp_ns(out)
                 if self.obs_bridge.enabled:
+                    timestamp_ns, media_timestamp = self._timestamp_ns(out)
                     self.obs_bridge.submit_pcm(
                         pcm,
                         frame_count=frame_count,
@@ -1559,7 +1560,7 @@ class UnifiedReceiverWindow:
             candidate = "landscape"
 
         if candidate == self._aspect_candidate:
-            self._aspect_candidate_hits += 1
+            self._aspect_candidate_hits = min(2, self._aspect_candidate_hits + 1)
         else:
             self._aspect_candidate = candidate
             self._aspect_candidate_hits = 1

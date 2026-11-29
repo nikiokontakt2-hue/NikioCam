@@ -81,3 +81,15 @@ class VirtualCameraTests(unittest.TestCase):
             self.assertIn("Nie znaleziono sterownika", bridge.snapshot_stats().last_error)
         finally:
             bridge.close()
+
+    def test_geometry_change_reuses_canvas_and_clears_bars(self):
+        bridge = VirtualCameraBridge("obs", (8, 4, 60))
+        try:
+            wide = FakeFrame()
+            wide.width = 8
+            data = bridge._pack(wide)
+            self.assertEqual(data[:8].tolist(), [50]*8)
+            self.assertIs(data, bridge._pack(FakeFrame()))
+            self.assertEqual(data[:8].tolist(), [16,16,50,50,50,50,16,16])
+        finally:
+            bridge.close()
