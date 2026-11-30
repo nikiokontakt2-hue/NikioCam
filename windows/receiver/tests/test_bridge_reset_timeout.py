@@ -1,4 +1,5 @@
 import struct
+import threading
 import time
 import unittest
 from multiprocessing import shared_memory
@@ -45,26 +46,63 @@ class ResetTimeoutTests(unittest.TestCase):
         finally:
             reader.close()
 
-    def test_cleanup_timeout_does_not_skip_container(self):
+    def test_cleanup_defers_container_until_output_exits(self):
         b = self.bridge
         b.release.clear()
         b.submit_frame('inflight')
         self.assertTrue(b.entered.wait(2))
         calls = []
+        failures = []
+        waiting = threading.Event()
         class Resource:
             def clear(self):
                 calls.append('preview')
             def reset(self):
                 calls.append('audio')
             def close(self):
-                calls.append('container')
+                calls.append(('container', threading.get_ident()))
         resource = Resource()
-        started = time.monotonic()
-        self.assertEqual(release_session(resource, resource, b, resource), ['video'])
-        self.assertLess(time.monotonic() - started, 2.0)
-        self.assertEqual(calls, ['preview', 'audio', 'container'])
-        self.assertTrue(b.lifecycle_snapshot()['closed'])
-        self.assertFalse(b.close(wait=0))
+        def notify(stages):
+            calls.append(stages)
+            waiting.set()
+        def teardown():
+            failures.extend(release_session(resource, resource, b, resource, on_video_wait=notify))
+        owner = threading.Thread(target=teardown)
+        owner.start()
+        try:
+            self.assertTrue(waiting.wait(2))
+            self.assertTrue(owner.is_alive())
+            self.assertEqual(calls, ['preview', 'audio', ('video',)])
+            self.assertTrue(b.lifecycle_snapshot()['closed'])
+            self.assertFalse(b.close(wait=0))
+        finally:
+            b.release.set()
+            owner.join(3)
+        self.assertFalse(owner.is_alive())
+        self.assertEqual(failures, ['video'])
+        self.assertEqual(calls[-1], ('container', owner.ident))
+
+    def test_already_terminal_owner_still_waits(self):
+        b = self.bridge
+        b.start()
+        b.close()
+        calls = []
+        class Container:
+            def close(self):
+                calls.append('closed')
+        self.assertEqual(release_session(None, None, b, Container(), on_video_wait=calls.append), ['video'])
+        self.assertEqual(calls, [('video',), 'closed'])
+
+    def test_healthy_owner_does_not_wait(self):
+        b = self.bridge
+        b.start()
+        calls = []
+        class Container:
+            def close(self):
+                calls.append('closed')
+        self.assertEqual(release_session(None, None, b, Container(), on_video_wait=calls.append), [])
+        self.assertEqual(calls, ['closed'])
+        self.assertTrue(b.lifecycle_snapshot()['worker_alive'])
 
     def test_normal_reset_does_not_close(self):
         b = self.bridge

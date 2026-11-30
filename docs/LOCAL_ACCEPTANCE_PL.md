@@ -211,3 +211,6 @@ Run full local graphical builder and Python tests including existing test_video_
 
 ## v0.6.80
 Run graphical local builder and all Python tests. Simulate blocked output publication/driver close; reset must fail after bounded lock wait rather than launch a second writer. Check STOP, explicit retry while old worker alive, retry after old worker exits, shutdown and F8 video_output.lifecycle + receiver.cleanup_failures. Verify pending frame is discarded and latest shared-memory slot invalidated on terminal owner exit. A native call may never return; do not forcibly terminate it. Check actual PyAV hardware surface lifetime if container closes while output still owns an in-flight frame. Physical Windows/OBS, virtual driver, APK/EXE and phone tests pending.
+
+## v0.6.81
+Run full local graphical builder and all Python/Java tests. Verify blocked output causes cleanup_waiting and no decoder close until output owner exits, no automatic reconnect or camera START, UI stays responsive and reports wait during STOP/close, F8 retains stage. Exercise healthy reset, physical PyAV GPU and preview surface lifetime, native OBS portrait and landscape with true and padded I420, malformed plane recovery, virtual driver missing/blocked. Native driver may never return; no forced termination or replacement. Physical tests still pending.

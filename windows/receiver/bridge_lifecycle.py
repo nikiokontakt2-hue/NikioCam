@@ -67,6 +67,15 @@ class BridgeLifecycle:
                         pass
             return True
 
+    def wait_for_terminal_owner(self):
+        """Receiver owner only: keep decoder resources until terminal output exits."""
+        with self._lifecycle_lock:
+            if not self._closed:
+                return
+            worker = self._thread
+        if worker is not None:
+            worker.join()
+
     def lifecycle_snapshot(self):
         with self._lifecycle_lock:
             return {"closed": self._closed,

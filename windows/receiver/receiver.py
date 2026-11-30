@@ -71,7 +71,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.80"
+APP_VERSION = "0.6.81"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -127,6 +127,7 @@ class RuntimeStats:
     video_watchdog: Optional[dict] = None
     last_stall_reason: str = "—"
     cleanup_failures: tuple = ()
+    cleanup_waiting: bool = False
     input_video_mbps: float = 0.0
     decode_ms_per_frame: float = 0.0
     decode_busy_percent: float = 0.0
@@ -246,6 +247,12 @@ class ReceiverWorker(threading.Thread):
         except queue.Full:
             pass
 
+    def _waiting_for_video_owner(self, failures):
+        self.stats.cleanup_failures = failures
+        self.stats.cleanup_waiting = True
+        self.stop_event.set()
+        self.emit("stats", RuntimeStats(**vars(self.stats)))
+
     def run(self) -> None:
         if av is None:
             self.emit("fatal", "Brak PyAV. Najpierw uruchom skrypt instalacyjny.")
@@ -333,10 +340,13 @@ class ReceiverWorker(threading.Thread):
                 message = str(exc) if isinstance(exc, UsbSetupError) else transport_error(exc, self.failure_stage)
                 self.emit("status", message)
             finally:
-                # Detach the container and attempt every owner-thread release independently.
+                # Retain the container on the decoder owner while a terminal output
+                # may still own an in-flight decoded surface.
                 container, self.container = self.container, None
-                failures = release_session(self.slot, self.audio_router, self.video_bridge, container)
+                failures = release_session(self.slot, self.audio_router, self.video_bridge, container,
+                                           on_video_wait=self._waiting_for_video_owner)
                 container = None
+                self.stats.cleanup_waiting = False
                 if failures:
                     self.stats.cleanup_failures = tuple(failures)
                     self.stop_event.set()
@@ -1078,6 +1088,13 @@ class UnifiedReceiverWindow:
             pyglet.clock.unschedule(self.update)
             self._update_interval = interval
             pyglet.clock.schedule_interval(self.update, interval)
+        if self.worker is not None and self.worker.stats.cleanup_waiting:
+            if not self.stopping_worker:
+                self.stop_receiver()
+            message = "Wyjście obrazu nie odpowiada. Oczekuję na zakończenie sterownika."
+            if self.status_text != message:
+                self.status_text = message
+                self._ui_dirty = True
         if self.closing:
             if self.pending_diagnostics and not self.phone_command_busy:
                 self.pending_diagnostics = False
@@ -2546,6 +2563,9 @@ class UnifiedReceiverWindow:
         # Explicit export only. Exclude URLs, credentials, addresses and error text.
         from datetime import datetime, timezone
         stats = dict(vars(self.last_stats))
+        if self.worker is not None and self.worker.stats.cleanup_waiting:
+            stats["cleanup_waiting"] = True
+            stats["cleanup_failures"] = self.worker.stats.cleanup_failures
         last_frame = stats.pop("last_frame_at", 0)
         stats["last_frame_age_ms"] = round(max(0, time.monotonic() - last_frame) * 1000) if last_frame else None
         output_stats = self.obs_video_bridge.snapshot_stats()
