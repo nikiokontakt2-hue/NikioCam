@@ -70,7 +70,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.76"
+APP_VERSION = "0.6.77"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -117,6 +117,7 @@ class RuntimeStats:
     obs_video_drops: int = 0
     obs_video_fps: float = 0.0
     relative_delay_ms: Optional[float] = None
+    delay_quality: Optional[dict] = None
     av_timing: Optional[dict] = None
     decoder_threads: int = 0
     decoder_backend: str = "—"
@@ -301,9 +302,7 @@ class ReceiverWorker(threading.Thread):
                     break
                 self.stats.reconnects += 1
                 self.stats.last_reconnect_reason = "relative_delay"
-                if (self.decoder_trial.state == "trial"
-                        or self.decoder_trial.failure(decoder_related=self.stats.decode_busy_percent >= 85) == "cpu"):
-                    self.decoder_trial.reject()
+                if self.decoder_trial.failure(decoder_related=self.stats.decode_busy_percent >= 85) == "cpu":
                     self.try_gpu = False
                     self.gpu_fallback = True
                     self.stats.gpu_fallbacks += 1
@@ -353,6 +352,7 @@ class ReceiverWorker(threading.Thread):
                 self.stats.decode_busy_percent = 0.0
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
+                self.stats.delay_quality = None
                 self.stats.av_timing = None
                 self.stats.decoder_backend = "—"
                 self.stats.decoder_trial = self.decoder_trial.state if self.config.auto_decoder else 'manual'
@@ -402,6 +402,7 @@ class ReceiverWorker(threading.Thread):
         if self.latency_recovery is not None:
             self.latency_recovery.new_connection()
         self.stats.relative_delay_ms = None
+        self.stats.delay_quality = None
         self.stats.codec = video_stream.codec_context.name or "H.264"
         if audio_stream is not None:
             self.stats.audio_codec = audio_stream.codec_context.name or "AAC"
@@ -456,7 +457,7 @@ class ReceiverWorker(threading.Thread):
                     self.stats.relative_delay_ms = delay.observe(pts, self.stats.last_frame_at)
                     av_timing.observe('video', pts, self.stats.last_frame_at)
                     if self.latency_recovery is not None:
-                        self.latency_recovery.observe(self.stats.relative_delay_ms)
+                        self.latency_recovery.observe(self.stats.relative_delay_ms, delay.generation)
                     count_window += 1
             elif packet.stream.type == "audio" and self.audio_router.enabled:
                 try:
@@ -474,6 +475,8 @@ class ReceiverWorker(threading.Thread):
             elapsed = now - window_started
             if elapsed >= 1.0:
                 self.stats.decode_fps = count_window / elapsed
+                self.stats.relative_delay_ms = delay.current(now)
+                self.stats.delay_quality = delay.snapshot(now)
                 self.stats.av_timing = av_timing.snapshot(now)
                 (self.stats.input_video_mbps, self.stats.decode_ms_per_frame,
                  self.stats.decode_busy_percent) = decode_window.metrics(elapsed)
@@ -505,7 +508,8 @@ class ReceiverWorker(threading.Thread):
                         self.stats.gpu_fallbacks += 1
                     raise DecoderSwitchReconnect()
                 if (self.latency_recovery is not None and not self.stop_event.is_set()
-                        and self.latency_recovery.finish_window(now)):
+                        and not self.refresh_event.is_set() and not self.standby_event.is_set()
+                        and self.latency_recovery.finish_window(now, elapsed, fresh=self.stats.relative_delay_ms is not None)):
                     self.stats.latency_recoveries = self.latency_recovery.count
                     self.emit("stats", RuntimeStats(**vars(self.stats)))
                     raise LatencyReconnect()
