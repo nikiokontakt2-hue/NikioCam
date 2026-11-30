@@ -217,3 +217,6 @@ Run full local graphical builder and all Python/Java tests. Verify blocked outpu
 
 ## v0.6.82
 Run local graphical builder and full regression suite. Test ordinary STOP/reconnect while preview conversion or bridge publish is in progress, disabled/hidden preview, epoch transitions while event queue is full, native and virtual output under concurrent reset. Verify no stale frame is published after reset and previous texture clears on next UI tick, F8 preview.slot. Check physical GPU/PyAV/GL driver lifetimes and memory; renderer callback must not retain frame. Blocked native calls may delay shutdown indefinitely; no forced termination. No actual physical performance or stability claim.
+
+## v0.6.83
+Run local graphical builder. Confirm local report-DEV.json and LAST-ERROR.txt after failure, verified SHA, status and manifest after success. Test report-RELEASE.json through existing installer path; incomplete is not distribution success. Verify GUI consent, offline retries and disabled reporting, no credentials or raw logs in remote payload. Repository is public at checkpoint; do not enable transmission until owner makes it private and explicitly consents. Validate real Windows worker and GitHub issue delivery separately. First build from older checkout may need one explicit retry because already-running old script cannot report its own build.

@@ -123,7 +123,25 @@ function Refresh-Log([switch]$Force) {
         $Log.ScrollToCaret()
     }
 }
+function Refresh-ReportState {
+    if (-not (Test-Path -LiteralPath (Join-Path $Release "reporting.enabled"))) {
+        Set-Label $ReportValue "Wylaczone" $muted
+        return
+    }
+    $status = ""
+    try { $status = (Get-Content -Raw -LiteralPath (Join-Path $Release "report-status.txt") -ErrorAction Stop).Trim() } catch {}
+    switch ($status) {
+        "up_to_date" { Set-Label $ReportValue "Aktualne" $good }
+        "private_required" { Set-Label $ReportValue "Wymagane private" $warn }
+        "auth_required" { Set-Label $ReportValue "Brak uprawnien" $warn }
+        "network_error" { Set-Label $ReportValue "Offline" $warn }
+        "report_error" { Set-Label $ReportValue "Blad raportu" $bad }
+        "duplicate_issue" { Set-Label $ReportValue "Duplikat Issues" $warn }
+        default { Set-Label $ReportValue "Oczekiwanie" $muted }
+    }
+}
 function Refresh-BuildState {
+    Refresh-ReportState
     $state = $null
     try {
         if (Test-Path -LiteralPath $StatePath) {
@@ -227,11 +245,12 @@ try {
     $root.Controls.Add($header,0,0)
 
     $cards = New-Object Windows.Forms.TableLayoutPanel
-    $cards.Dock = "Fill"; $cards.ColumnCount = 3; $cards.RowCount = 1
-    foreach ($i in 1..3) { [void]$cards.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new("Percent",33.3333)) }
+    $cards.Dock = "Fill"; $cards.ColumnCount = 4; $cards.RowCount = 1
+    foreach ($i in 1..4) { [void]$cards.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new("Percent",25)) }
     $RunValue = Add-Card $cards 0 "STATUS BUILDERA"
     $TimeValue = Add-Card $cards 1 "NASTEPNE SPRAWDZENIE"
     $BuildValue = Add-Card $cards 2 "OSTATNI BUILD"
+    $ReportValue = Add-Card $cards 3 "RAPORTY GITHUB"
     $root.Controls.Add($cards,0,1)
 
     $actions = New-Object Windows.Forms.FlowLayoutPanel
@@ -242,7 +261,8 @@ try {
     $RetryButton = New-Button "Ponow build" 125
     $OpenButton = New-Button "Otworz NikioCam" 155
     $FolderButton = New-Button "Logi / release" 135
-    foreach ($b in @($Toggle,$Check,$RetryButton,$OpenButton,$FolderButton)) { $actions.Controls.Add($b) }
+    $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
+    foreach ($b in @($Toggle,$Check,$RetryButton,$OpenButton,$FolderButton,$ReportButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 
     $Log = New-Object Windows.Forms.TextBox
@@ -264,6 +284,14 @@ try {
     $footer.Controls[$footer.Controls.Count-1].AutoSize = $true
     $root.Controls.Add($footer,0,4)
 
+    $ReportButton.Add_Click({
+        $consent = Join-Path $Release "reporting.enabled"
+        if (Test-Path -LiteralPath $consent) { Remove-Item -LiteralPath $consent -Force }
+        elseif ([Windows.Forms.MessageBox]::Show("Zezwolic na wysylke ograniczonych raportow do prywatnego repozytorium NikioCam? Publiczne repozytorium blokuje wysylke.", "NikioCam", "YesNo") -eq "Yes") {
+            New-Item -ItemType File -Path $consent -Force | Out-Null
+        }
+        Refresh-ReportState
+    })
     $Toggle.Add_Click({
         $script:Enabled = -not $script:Enabled
         if ($script:Enabled) {

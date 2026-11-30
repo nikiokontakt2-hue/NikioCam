@@ -1,0 +1,185 @@
+"""Private-repository-only builder status reports; never send raw logs."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib import request, error
+
+REPO = 'nikiokontakt2-hue/NikioCam'
+BASE = 'https://api.github.com/repos/' + REPO
+MODES = ('DEV', 'RELEASE')
+STAGES = ('preflight', 'android', 'setup', 'windows', 'manifest', 'installer', 'distribution')
+RESULTS = ('success', 'failed', 'incomplete')
+
+
+def safe_report(data, mode):
+    if mode not in MODES or data.get('mode') != mode:
+        raise ValueError('mode')
+    sha, version, utc = (data.get(k) for k in ('sha', 'version', 'utc'))
+    stage, result, code = (data.get(k) for k in ('stage', 'result', 'code'))
+    if not isinstance(sha, str) or not re.fullmatch('[0-9a-f]{40}', sha):
+        raise ValueError('sha')
+    if not isinstance(version, str) or not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}(-nikio)?', version):
+        raise ValueError('version')
+    if not isinstance(utc, str) or not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', utc):
+        raise ValueError('utc')
+    if stage not in STAGES or result not in RESULTS or type(code) is not int or not -2147483648 <= code <= 2147483647:
+        raise ValueError('status')
+    if result == 'success' and (code != 0 or stage != ('manifest' if mode == 'DEV' else 'distribution')):
+        raise ValueError('success')
+    return dict(mode=mode, sha=sha, version=version, utc=utc, stage=stage, result=result, code=code)
+
+
+def read_json(path):
+    with path.open('rb') as stream:
+        raw = stream.read(16385)
+    if len(raw) > 16384:
+        raise ValueError('size')
+    return json.loads(raw.decode('utf-8-sig'))
+
+
+def body(report):
+    return 'NikioCam | ' + report['mode'] + '\n' + '\n'.join(
+        f'{k}: {report[k]}' for k in ('sha', 'version', 'utc', 'stage', 'result', 'code')) + '\n\nAutomated status only. No physical device test claimed.\n'
+
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def api(token, method, suffix, data=None):
+    req = request.Request(BASE + suffix, method=method, headers={
+        'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+        'User-Agent': 'NikioCam-local-builder', 'Content-Type': 'application/json',
+        'X-GitHub-Api-Version': '2022-11-28'},
+        data=None if data is None else json.dumps(data).encode('utf-8'))
+    with request.build_opener(NoRedirect()).open(req, timeout=5) as resp:
+        raw = resp.read(262145)
+    if len(raw) > 262144:
+        raise ValueError('response size')
+    return json.loads(raw)
+
+
+def credential():
+    env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never', GH_PROMPT_DISABLED='1')
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    for args, stdin in ((['gh', 'auth', 'token', '--hostname', 'github.com'], None),
+                        (['git', 'credential', 'fill'], 'protocol=https\nhost=github.com\npath=' + REPO + '.git\n\n')):
+        try:
+            p = subprocess.run(args, input=stdin, capture_output=True, text=True, env=env,
+                               timeout=5, creationflags=flags)
+            if p.returncode != 0:
+                continue
+            value = p.stdout.strip() if stdin is None else next((line[9:] for line in p.stdout.splitlines() if line.startswith('password=')), '')
+            if re.fullmatch(r'[A-Za-z0-9_\-]{16,512}', value):
+                return value
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
+def deliver(report, call, enabled):
+    if not enabled():
+        return 'disabled'
+    repo = call('GET', '', None)
+    if repo.get('private') is not True or repo.get('full_name') != REPO:
+        return 'private_required'
+    title = 'NikioCam | ' + report['mode']
+    # Only update an exactly named status issue. Include closed issues.
+    issues = call('GET', '/issues?state=all&per_page=100', None)
+    if not isinstance(issues, list) or len(issues) >= 100:
+        return 'issue_lookup_limit'
+    matches = [i for i in issues if i.get('title') == title and 'pull_request' not in i]
+    if len(matches) > 1:
+        return 'duplicate_issue'
+    payload = {'title': title, 'body': body(report)}
+    state = 'closed' if report['result'] == 'success' else 'open'
+    if not enabled():
+        return 'disabled'
+    # Recheck visibility immediately before mutation; no raw data is transmitted.
+    repo = call('GET', '', None)
+    if repo.get('private') is not True or repo.get('full_name') != REPO:
+        return 'private_required'
+    if matches:
+        issue = matches[0]
+        if issue.get('body') == payload['body'] and issue.get('state') == state:
+            return 'sent'
+        number = issue.get('number')
+        if type(number) is not int or number <= 0:
+            return 'invalid_issue'
+        call('PATCH', '/issues/' + str(number), dict(payload, state=state))
+    else:
+        issue = call('POST', '/issues', payload)
+        if state == 'closed':
+            number = issue.get('number')
+            if type(number) is not int or number <= 0:
+                return 'invalid_issue'
+            if not enabled():
+                return 'disabled'
+            call('PATCH', '/issues/' + str(number), {'state': state})
+    return 'sent'
+
+
+def atomic_text(path, value):
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(value, encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def flush(directory, get_token=credential, make_call=api):
+    enabled = lambda: (directory / 'reporting.enabled').is_file()
+    if not enabled():
+        return 'disabled'
+    token = None
+    for mode in MODES:
+        path = directory / ('report-' + mode + '.json')
+        if not path.is_file():
+            continue
+        report = safe_report(read_json(path), mode)
+        digest = hashlib.sha256(body(report).encode()).hexdigest()
+        receipt = directory / ('sent-' + mode + '.txt')
+        if receipt.is_file() and receipt.read_text(encoding='utf-8') == digest:
+            continue
+        if token is None:
+            token = get_token()
+        if not token:
+            return 'auth_required'
+        result = deliver(report, lambda method, suffix, data: make_call(token, method, suffix, data), enabled)
+        if result != 'sent':
+            return result
+        atomic_text(receipt, digest)
+    return 'up_to_date'
+
+
+def main():
+    # Windows-only detached worker; exclusive lock survives process failure.
+    import msvcrt
+    directory = Path(__file__).resolve().parents[1] / 'release'
+    directory.mkdir(exist_ok=True)
+    with (directory / 'report-worker.lock').open('a+b') as lock:
+        if lock.tell() == 0:
+            lock.write(b'0'); lock.flush()
+        lock.seek(0)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return
+        try:
+            try:
+                status = flush(directory)
+            except error.HTTPError as exc:
+                status = 'auth_required' if exc.code in (401, 403) else 'network_error'
+            except (OSError, ValueError, TypeError, KeyError):
+                status = 'report_error'
+            atomic_text(directory / 'report-status.txt', status)
+        finally:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+if __name__ == '__main__':
+    main()

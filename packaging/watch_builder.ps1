@@ -112,6 +112,11 @@ try {
                 $LastNotice = $Notice
             }
         }
+        # Reload reporting helper after a source update; never wait for network delivery.
+        try {
+            $reportHelper = Join-Path $PSScriptRoot "builder_report.ps1"
+            if (Test-Path -LiteralPath $reportHelper) { . $reportHelper; Start-NikioReportWorker $Repo }
+        } catch { Write-Warning "Raportowanie niedostepne." }
         if ($Once) { exit $CycleCode }
         # Restart this script only after the next source update changed the watcher itself.
         # The outer launcher handles the restart, avoiding a second lock owner.

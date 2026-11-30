@@ -15,6 +15,7 @@ try {
 }
 try {
 Start-Transcript -Path $Log
+$ReportSha = ""; $ReportVersion = ""; $ReportStage = "preflight"
 Push-Location $Repo
 try {
     if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
@@ -47,16 +48,22 @@ try {
     $Changes = & git status --porcelain --untracked-files=no
     if ($LASTEXITCODE -ne 0) { throw "Nie mozna sprawdzic zmian lokalnych." }
     $Dirty = [bool]$Changes
+    . (Join-Path $PSScriptRoot "builder_report.ps1")
+    if (-not $Dirty) { $ReportSha = $Head; $ReportVersion = $VersionMatch.Groups[1].Value }
     Write-Host "HEAD: $Head; tracked changes: $Dirty"
     & (Join-Path $PSScriptRoot "test_build_scripts.ps1")
+    $ReportStage = "android"
     & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build Android nieudany." }
+    $ReportStage = "setup"
     if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
         & (Join-Path $Repo "windows\receiver\setup_windows.ps1") -BuildLease $Lease.Stream
         if ($LASTEXITCODE -ne 0) { throw "Setup Windows nieudany." }
     }
+    $ReportStage = "windows"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build Windows nieudany." }
+    $ReportStage = "manifest"
     $FinalHead = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $FinalHead -ne $Head) { throw "HEAD changed during build; no manifest published." }
     $Match = [regex]::Match((Get-Content -Raw "app\build.gradle"), "versionName\s+\x27([^\x27]+)\x27")
@@ -78,9 +85,13 @@ try {
     $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $TempManifest
     [IO.File]::Move($TempManifest, $Manifest)
     Write-Host "OK: $Manifest" -ForegroundColor Green
+    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 }
 } catch [System.OperationCanceledException] {
     Write-Host $_.Exception.Message -ForegroundColor Yellow
     exit 75
+} catch {
+    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" 1 }
+    throw
 } finally {
     Pop-Location
     Stop-Transcript
