@@ -214,3 +214,6 @@ Run graphical local builder and all Python tests. Simulate blocked output public
 
 ## v0.6.81
 Run full local graphical builder and all Python/Java tests. Verify blocked output causes cleanup_waiting and no decoder close until output owner exits, no automatic reconnect or camera START, UI stays responsive and reports wait during STOP/close, F8 retains stage. Exercise healthy reset, physical PyAV GPU and preview surface lifetime, native OBS portrait and landscape with true and padded I420, malformed plane recovery, virtual driver missing/blocked. Native driver may never return; no forced termination or replacement. Physical tests still pending.
+
+## v0.6.82
+Run local graphical builder and full regression suite. Test ordinary STOP/reconnect while preview conversion or bridge publish is in progress, disabled/hidden preview, epoch transitions while event queue is full, native and virtual output under concurrent reset. Verify no stale frame is published after reset and previous texture clears on next UI tick, F8 preview.slot. Check physical GPU/PyAV/GL driver lifetimes and memory; renderer callback must not retain frame. Blocked native calls may delay shutdown indefinitely; no forced termination. No actual physical performance or stability claim.

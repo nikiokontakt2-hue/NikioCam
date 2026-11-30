@@ -10,7 +10,10 @@ def release_session(slot, audio, video, container, *, on_video_wait=None):
         if resource is None:
             continue
         try:
-            getattr(resource, method)()
+            if name == "preview" and hasattr(resource, "drain"):
+                resource.drain()
+            else:
+                getattr(resource, method)()
         except Exception:
             # Only fixed stage names, never exception text or RTSP credentials.
             failures.append(name)

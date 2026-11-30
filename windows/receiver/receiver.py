@@ -71,7 +71,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.81"
+APP_VERSION = "0.6.82"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -354,7 +354,6 @@ class ReceiverWorker(threading.Thread):
                     self.emit("fatal", "Błąd zamykania odbiornika. Rozłączono.")
             if not self.stop_event.is_set():
                 self.emit("audio_track", False)
-                self.emit("reset_preview", None)
                 self.stats.last_frame_at = 0.0
                 self.stats.session_first_frame_ms = None
                 self.stats.audio_codec = "-"
@@ -680,6 +679,7 @@ class UnifiedReceiverWindow:
         # que a restrição antiga 720x405 impeça o formato 9:16 no modo retrato.
         self.window.set_minimum_size(MIN_WIDTH, MIN_HEIGHT)
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
+        self._preview_epoch = self.slot.epoch
         self.events: queue.Queue = queue.Queue(maxsize=100)
         self.audio_monitor = AudioMonitor((lambda: sd.RawOutputStream(
             samplerate=PCM_SAMPLE_RATE, channels=PCM_CHANNELS, dtype="int16",
@@ -1134,6 +1134,7 @@ class UnifiedReceiverWindow:
         now = time.monotonic()
         if self.worker is not None and self.worker.is_alive() and not self.stopping_worker and self.session_audit.due(now):
             self.session_audit.receiver(now, vars(self.last_stats), standby=bool(self.standby.state))
+        self._sync_preview_epoch()
         preview_due = not self.eco_preview or now - self._last_preview_at >= 1 / 30.0
         frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.window_hidden and not self.stopping_worker and preview_due else False
         if frame_changed:
@@ -1187,8 +1188,6 @@ class UnifiedReceiverWindow:
                 self.last_stats = payload
             elif kind == "audio_track":
                 self.has_audio_track = bool(payload)
-            elif kind == "reset_preview":
-                self._clear_preview()
             elif kind == "fatal":
                 self.stop_receiver()
                 self.status_text = str(payload)
@@ -1206,12 +1205,23 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
         self.window.invalid = True
 
+    def _sync_preview_epoch(self) -> bool:
+        epoch = self.slot.epoch
+        if epoch == self._preview_epoch:
+            return False
+        self._preview_epoch = epoch
+        self._clear_preview()
+        return True
+
     def _consume_latest_frame(self) -> bool:
         if not self.preview_work.ready(time.monotonic()):
             return False
-        item = self.slot.take_if_new(self.last_seq)
-        if item is None:
+        rendered = self.slot.consume(self.last_seq, self._render_preview_item)
+        if self._sync_preview_epoch():
             return False
+        return rendered
+
+    def _render_preview_item(self, item) -> bool:
         seq, frame, decoded_at, overwritten = item
         self.last_seq = seq
         started = time.perf_counter()
@@ -2610,6 +2620,7 @@ class UnifiedReceiverWindow:
                         "fps": self.display_fps, "handoff_ms": self.handoff_ms,
                         "upload_ms": self.upload_ms, "overwritten": self.overwritten,
                         "work": self.preview_work.snapshot(),
+                        "slot": self.slot.snapshot(),
                         "texture_width": self.texture_w if self.texture is not None else 0,
                         "texture_height": self.texture_h if self.texture is not None else 0},
             "requested": {"usb_on_launch": self.usb_on_launch, "usb": self.auto_usb, "active_usb": self.active_usb,
@@ -2693,6 +2704,7 @@ class UnifiedReceiverWindow:
             return
         self._save_settings()
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
+        self._preview_epoch = self.slot.epoch
         self.events = queue.Queue(maxsize=100)
         self.preview_work.reset()
         self.last_seq = 0

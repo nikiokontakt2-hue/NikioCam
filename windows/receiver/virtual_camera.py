@@ -104,18 +104,18 @@ class VirtualCameraBridge(ObsVideoBridge):
     def _run(self):
         generation = self._generation
         try:
-            while not self._stop.is_set():
-                item = self._mailbox.take()
-                if item is None:
-                    break
+            while not self._stop.is_set() and self._mailbox.wait_ready():
                 with self._publish_lock:
+                    if self._stop.is_set():
+                        break
                     if self._generation != generation:
                         self._release_device()
                         generation = self._generation
-                    if self._stop.is_set():
-                        break
-                    if item[0] == generation and item[1] is not None:
-                        self._publish_frame(item[1])
-                    item = None
+                    item = self._mailbox.take_ready()
+                    try:
+                        if item is not None and item[0] == generation and item[1] is not None:
+                            self._publish_frame(item[1])
+                    finally:
+                        item = None
         finally:
             self._release_device()

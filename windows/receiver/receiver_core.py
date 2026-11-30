@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from threading import Lock
-from time import monotonic
-from typing import Any, Optional, Tuple
+from preview_slot import LatestFrameSlot
 from urllib.parse import urlparse
 from latency_policy import RelativeDelay, LatencyRecovery
 
@@ -55,56 +53,3 @@ class ReceiverConfig:
             "buffer_size": "262144",
         }
 
-
-class LatestFrameSlot:
-    """Single-frame handoff: freshness wins over completeness."""
-
-    def __init__(self, enabled: bool = True) -> None:
-        self._lock = Lock()
-        self._enabled = bool(enabled)
-        self._frame: Optional[Any] = None
-        self._seq = 0
-        self._decoded_at = 0.0
-        self._last_taken_seq = 0
-        self._overwritten_total = 0
-
-    def publish(self, frame: Any) -> int:
-        now = monotonic()
-        with self._lock:
-            if not self._enabled:
-                return self._seq
-            if self._seq > self._last_taken_seq:
-                self._overwritten_total += 1
-            self._seq += 1
-            self._frame = frame
-            self._decoded_at = now
-            return self._seq
-
-    def clear(self) -> None:
-        with self._lock:
-            self._frame = None
-            self._decoded_at = 0.0
-            self._last_taken_seq = self._seq
-
-    def set_enabled(self, enabled: bool) -> None:
-        with self._lock:
-            self._enabled = bool(enabled)
-            if not self._enabled:
-                self._frame = None
-                self._decoded_at = 0.0
-                self._last_taken_seq = self._seq
-
-    def take_if_new(self, after_seq: int) -> Optional[Tuple[int, Any, float, int]]:
-        with self._lock:
-            if self._frame is None or self._seq <= after_seq:
-                return None
-            self._last_taken_seq = self._seq
-            item = self._seq, self._frame, self._decoded_at, self._overwritten_total
-            # The preview owns the returned surface; the slot must not retain it.
-            self._frame = None
-            return item
-
-    @property
-    def overwritten_total(self) -> int:
-        with self._lock:
-            return self._overwritten_total

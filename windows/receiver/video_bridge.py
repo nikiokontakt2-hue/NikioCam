@@ -525,24 +525,23 @@ class ObsVideoBridge(BridgeLifecycle):
             self._window_started = now
 
     def _run(self) -> None:
-        while not self._stop.is_set():
-            item = self._mailbox.take()
-            if item is None:
-                break
-            generation, frame = item
-            item = None
-            if frame is None:
-                continue
-            try:
-                with self._publish_lock:
-                    if generation != self._generation or self._stop.is_set():
+        while not self._stop.is_set() and self._mailbox.wait_ready():
+            with self._publish_lock:
+                if self._stop.is_set():
+                    break
+                # Claim only under the reset barrier; release the reference before
+                # leaving it. A wakeup alone must not retain a decoder surface.
+                item = self._mailbox.take_ready()
+                if item is None:
+                    continue
+                try:
+                    if item[0] != self._generation or item[1] is None:
                         continue
-                    self._publish_frame(frame)
+                    self._publish_frame(item[1])
                     with self._lock:
                         self.stats.last_error = ""
-            except Exception as exc:
-                with self._lock:
-                    self.stats.last_error = str(exc)
-            finally:
-                # Do not retain the last decoder surface while waiting for another frame.
-                frame = None
+                except Exception as exc:
+                    with self._lock:
+                        self.stats.last_error = str(exc)
+                finally:
+                    item = None

@@ -22,16 +22,32 @@ class LatestMailbox:
             self._condition.notify()
             return True, replaced
 
+    def _ready(self):
+        return self._closed or self._changed or self._frame is not None
+
+    def _take_locked(self):
+        if self._closed or not self._ready():
+            return None
+        item = self._generation, self._frame
+        self._frame = None
+        self._changed = False
+        return item
+
+    def wait_ready(self):
+        """Wait without acquiring a frame reference; claim under publish lock."""
+        with self._condition:
+            self._condition.wait_for(self._ready)
+            return not self._closed
+
+    def take_ready(self):
+        with self._condition:
+            return self._take_locked()
+
     def take(self):
         """Wait for frame/reset/close. None is terminal; (generation,None) is reset."""
         with self._condition:
-            self._condition.wait_for(lambda: self._closed or self._changed or self._frame is not None)
-            if self._closed:
-                return None
-            item = self._generation, self._frame
-            self._frame = None
-            self._changed = False
-            return item
+            self._condition.wait_for(self._ready)
+            return self._take_locked()
 
     def reset(self):
         with self._condition:
