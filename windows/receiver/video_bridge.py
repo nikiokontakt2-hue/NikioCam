@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from multiprocessing import shared_memory
 from typing import Optional
 from latest_mailbox import LatestMailbox
+from bridge_lifecycle import BridgeLifecycle
 from media_buffers import copy_plane_region, plane_view
 from av_timing import video_timestamp
 
@@ -49,7 +50,7 @@ class VideoBridgeStats:
     last_error: str = ""
 
 
-class ObsVideoBridge:
+class ObsVideoBridge(BridgeLifecycle):
     """Latest-frame shared-memory bridge for raw I420 video.
 
     Decoder delivery never blocks on the bridge: submit_frame keeps only one pending
@@ -73,6 +74,7 @@ class ObsVideoBridge:
         self._window_started = time.monotonic()
         self._lock = threading.Lock()
         self._publish_lock = threading.Lock()
+        self._lifecycle_lock = threading.Lock()
         self._generation = 0
         self._closed = False
         self._last_publish_at = 0.0
@@ -94,94 +96,11 @@ class ObsVideoBridge:
     def endpoint(self) -> str:
         return f"shm:{SHM_NAME}"
 
-    def start(self) -> None:
-        if self._closed or not self.enabled or (self._thread and self._thread.is_alive()):
-            return
-        self._stop.clear()
-        self._ensure_shared_memory()
-        self._thread = threading.Thread(target=self._run, name="camdroid-video-bridge", daemon=True)
-        self._thread.start()
-
-    def close(self, wait: float = 1.5) -> bool:
-        self._closed = True
-        self._stop.set()
-        self._mailbox.close()
-        if self._thread and self._thread is not threading.current_thread():
-            self._thread.join(timeout=wait)
-        if self._thread and self._thread.is_alive():
-            return False
-        self._thread = None
-        shm = self._shm
-        self._invalidate_latest()
-        self._shm = None
-        if shm is not None:
-            try:
-                shm.close()
-            except Exception:
-                pass
-            try:
-                shm.unlink()
-            except FileNotFoundError:
-                pass
-            except Exception:
-                # Windows removes a named mapping when the final handle closes;
-                # unlink can be a no-op depending on Python/runtime version.
-                pass
-        return True
-
     def _invalidate_latest(self) -> None:
         # ABI v1 uses sequence zero for no published frame. Keep the internal
         # counter monotonic so existing OBS readers recognize the next frame.
         if self._shm is not None:
             struct.pack_into("<Q", self._shm.buf, 32, 0)
-
-    def reset(self) -> None:
-        # Serialize with the writer; a dequeued old frame carries its old generation.
-        with self._publish_lock:
-            self._generation = self._mailbox.reset()
-            self._invalidate_latest()
-            self._visible_mode = "landscape"
-            self._aspect_candidate = None
-            self._aspect_candidate_hits = 0
-            self._aspect_source_size = (0, 0)
-            self._window_frames = 0
-            self._window_started = time.monotonic()
-            with self._lock:
-                self._last_publish_at = 0.0
-                self.stats.publish_fps = 0.0
-                self.stats.last_error = ""
-
-    def note_video_packet(self) -> None:
-        """Record one demuxed video packet before decode.
-
-        Stored in a reserved global-header field so the probe can distinguish
-        RTSP/server stalls from decoder/bridge stalls without changing the OBS
-        shared-memory ABI.
-        """
-        if self._closed or not self.enabled:
-            return
-        self.start()
-        with self._lock:
-            self.stats.video_packets_seen += 1
-            value = self.stats.video_packets_seen & 0xFFFFFFFF
-        if self._shm is not None:
-            struct.pack_into("<I", self._shm.buf, 28, value)
-
-    def submit_frame(self, frame) -> None:
-        if self._closed or not self.enabled or frame is None:
-            return
-        self.start()
-        # Atomically replace only an actually pending frame; a consumer that
-        # wins the race no longer causes a false drop count.
-        accepted, replaced = self._mailbox.offer(frame)
-        if not accepted:
-            return
-        with self._lock:
-            self.stats.frames_submitted += 1
-            self.stats.frames_dropped += int(replaced)
-            submitted = self.stats.frames_submitted & 0xFFFFFFFF
-        if self._shm is not None:
-            struct.pack_into("<I", self._shm.buf, 60, submitted)
 
     def snapshot_stats(self) -> VideoBridgeStats:
         with self._lock:

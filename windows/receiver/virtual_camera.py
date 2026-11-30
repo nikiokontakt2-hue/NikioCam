@@ -1,11 +1,11 @@
 """Optional Windows video output via an installed virtual camera driver."""
 from __future__ import annotations
 
-import threading
 import time
 
 from video_bridge import ObsVideoBridge
-from virtual_policy import FramePacer, fit_even
+from virtual_policy import FramePacer
+from virtual_canvas import pack_canvas
 from messages_pl import camera_error
 
 
@@ -29,17 +29,17 @@ class VirtualCameraBridge(ObsVideoBridge):
     def endpoint(self):
         return self._device or ("OBS Virtual Camera" if self.backend == "obs" else "Unity Video Capture")
 
-    def start(self):
-        if self._closed or (self._thread and self._thread.is_alive()):
-            return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="nikio-virtual-camera", daemon=True)
-        self._thread.start()
+    _thread_name = "nikio-virtual-camera"
+
+    def _prepare_start(self):
+        # The virtual backend never allocates the native shared-memory ring.
+        pass
 
     def note_video_packet(self):
-        if not self._closed:
-            with self._lock:
-                self.stats.video_packets_seen += 1
+        with self._lifecycle_lock:
+            if not self._closed and self.enabled:
+                with self._lock:
+                    self.stats.video_packets_seen += 1
 
     def _open(self):
         if self._factory is not None:
@@ -63,29 +63,8 @@ class VirtualCameraBridge(ObsVideoBridge):
         self._retry_at = 0.0
 
     def _pack(self, frame):
-        import numpy as np
-        dw, dh = self.width, self.height
-        x, y, w, h = fit_even(frame.width, frame.height, dw, dh)
-        if (w, h) == (frame.width, frame.height) and getattr(getattr(frame, "format", None), "name", "") == "yuv420p":
-            yuv = frame
-        else:
-            yuv = frame.reformat(width=w, height=h, format="yuv420p")
-        geometry = (x, y, w, h)
-        if self._canvas is None:
-            self._canvas = np.empty(dw * dh * 3 // 2, dtype=np.uint8)
-        if self._geometry != geometry:
-            self._canvas[:dw * dh].fill(16)
-            self._canvas[dw * dh:].fill(128)
-            self._geometry = geometry
-        offset = 0
-        for i, plane in enumerate(yuv.planes[:3]):
-            div = 1 if i == 0 else 2
-            stride, rows = dw // div, dh // div
-            pw, ph = w // div, h // div
-            src = np.frombuffer(plane, dtype=np.uint8, count=plane.line_size * ph).reshape(ph, plane.line_size)
-            dest = self._canvas[offset:offset + stride * rows].reshape(rows, stride)
-            dest[y // div:y // div + ph, x // div:x // div + pw] = src[:, :pw]
-            offset += stride * rows
+        self._canvas, self._geometry = pack_canvas(
+            frame, self.width, self.height, self._canvas, self._geometry)
         return self._canvas
 
     def _publish_frame(self, frame):
