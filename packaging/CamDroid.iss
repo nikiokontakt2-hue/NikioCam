@@ -2,6 +2,12 @@
 #ifndef MyAppVersion
 #define MyAppVersion "0.6.47"
 #endif
+#ifndef MyHostSource
+#define MyHostSource "..\windows\receiver\dist\NikioCam"
+#endif
+#ifndef MyPluginSource
+#define MyPluginSource "..\obs-plugin\dist\camdroid-audio.dll"
+#endif
 #define MyAppPublisher "NikioCam - nikio.pl"
 #define MyAppURL "https://nikio.pl"
 #define MyAppExeName "NikioCam.exe"
@@ -47,8 +53,8 @@ Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\wifi-cam-obs-aud
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\camdroid-audio"
 
 [Files]
-Source: "..\windows\receiver\dist\NikioCam\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\obs-plugin\dist\camdroid-audio.dll"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\bin\64bit"; Flags: ignoreversion
+Source: "{#MyHostSource}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyPluginSource}"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\bin\64bit"; Flags: ignoreversion
 Source: "..\obs-plugin\data\locale\en-US.ini"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\data\locale"; Flags: ignoreversion
 
 [Icons]

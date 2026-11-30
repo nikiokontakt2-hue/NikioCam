@@ -1,7 +1,8 @@
 param(
     [switch]$RebuildHost,
     [switch]$RebuildPlugin,
-    [System.IO.FileStream]$BuildLease = $null
+    [System.IO.FileStream]$BuildLease = $null,
+    [string]$CandidateRoot = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,13 +22,22 @@ $Version = $VersionMatch.Groups[1].Value
 $SetupExe = Join-Path $ReleaseDir "NikioCam-Setup-v$Version.exe"
 $ShaFile = Join-Path $ReleaseDir "NikioCam-Setup-v$Version-SHA256.txt"
 
-if ($RebuildHost -or -not (Test-Path $HostExe)) {
+if ($CandidateRoot) {
+    if ($RebuildHost -or $RebuildPlugin) { throw "Candidate must not rebuild DEV." }
+    $ReleaseDir = $CandidateRoot
+    $HostExe = Join-Path $CandidateRoot "host\NikioCam.exe"
+    $PluginDll = Join-Path $CandidateRoot "camdroid-audio.dll"
+    $SetupExe = Join-Path $ReleaseDir "NikioCam-Setup-v$Version.exe"
+    $ShaFile = Join-Path $ReleaseDir "NikioCam-Setup-v$Version-SHA256.txt"
+    if (Test-Path -LiteralPath $SetupExe) { throw "Candidate output already exists." }
+}
+if (-not $CandidateRoot -and ($RebuildHost -or -not (Test-Path $HostExe))) {
     Write-Host "Compilando NikioCam Host..."
     & (Join-Path $Receiver "build_exe.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build do host falhou" }
 }
 
-if ($RebuildPlugin -or -not (Test-Path $PluginDll)) {
+if (-not $CandidateRoot -and ($RebuildPlugin -or -not (Test-Path $PluginDll))) {
     Write-Host "Compilando plugin OBS..."
     & (Join-Path $ObsPlugin "build_windows.ps1") -BuildLease $Lease.Stream
     if ($LASTEXITCODE -ne 0) { throw "Build do plugin OBS falhou" }
@@ -62,11 +72,18 @@ if (-not $iscc) {
 }
 
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
-Remove-Item -Force -ErrorAction SilentlyContinue $SetupExe
-Remove-Item -Force -ErrorAction SilentlyContinue $ShaFile
+if (-not $CandidateRoot) {
+    Remove-Item -Force -ErrorAction SilentlyContinue $SetupExe
+    Remove-Item -Force -ErrorAction SilentlyContinue $ShaFile
+}
 
 Write-Host "Gerando instalador com: $iscc"
-& $iscc "/Qp" "/DMyAppVersion=$Version" $IssFile
+if ($CandidateRoot) {
+    $HostSource = Join-Path $CandidateRoot "host"
+    & $iscc "/Qp" "/DMyAppVersion=$Version" "/DMyHostSource=$HostSource" "/DMyPluginSource=$PluginDll" "/O$ReleaseDir" $IssFile
+} else {
+    & $iscc "/Qp" "/DMyAppVersion=$Version" $IssFile
+}
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup falhou (exit code $LASTEXITCODE)."
 }

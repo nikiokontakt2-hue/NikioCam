@@ -1,6 +1,7 @@
 param(
     [switch]$Clean,
-    [System.IO.FileStream]$BuildLease = $null
+    [System.IO.FileStream]$BuildLease = $null,
+    [string]$OutputDirectory = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,7 +13,7 @@ $Bootstrap = Join-Path $Root ".build-bootstrap"
 $Stage = Join-Path $Bootstrap "project"
 $Zip = Join-Path $Bootstrap "obs-plugintemplate.zip"
 $Extract = Join-Path $Bootstrap "template"
-$Dist = Join-Path $Root "dist"
+$Dist = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $Root "dist" }
 
 function Fail($Message) {
     Write-Host "ERRO: $Message" -ForegroundColor Red

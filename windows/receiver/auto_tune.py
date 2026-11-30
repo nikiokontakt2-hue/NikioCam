@@ -2,7 +2,7 @@
 import math
 
 # v0.6.50 and v0.6.51 change APK metadata only; v0.6.49 has the same USB controls.
-COMPATIBLE_PHONE_VERSIONS = frozenset(("0.6.49-nikio", "0.6.50-nikio", "0.6.51-nikio", "0.6.52-nikio", "0.6.53-nikio", "0.6.54-nikio", "0.6.55-nikio", "0.6.56-nikio", "0.6.57-nikio", "0.6.58-nikio", "0.6.59-nikio", "0.6.60-nikio", "0.6.61-nikio", "0.6.62-nikio", "0.6.63-nikio", "0.6.64-nikio", "0.6.65-nikio", "0.6.66-nikio", "0.6.67-nikio", "0.6.68-nikio", "0.6.69-nikio", "0.6.70-nikio", "0.6.71-nikio", "0.6.72-nikio", "0.6.73-nikio", "0.6.74-nikio", "0.6.75-nikio", "0.6.76-nikio", "0.6.77-nikio", "0.6.78-nikio", "0.6.79-nikio", "0.6.80-nikio", "0.6.81-nikio", "0.6.82-nikio", "0.6.83-nikio", "0.6.84-nikio", "0.6.85-nikio"))
+COMPATIBLE_PHONE_VERSIONS = frozenset(("0.6.49-nikio", "0.6.50-nikio", "0.6.51-nikio", "0.6.52-nikio", "0.6.53-nikio", "0.6.54-nikio", "0.6.55-nikio", "0.6.56-nikio", "0.6.57-nikio", "0.6.58-nikio", "0.6.59-nikio", "0.6.60-nikio", "0.6.61-nikio", "0.6.62-nikio", "0.6.63-nikio", "0.6.64-nikio", "0.6.65-nikio", "0.6.66-nikio", "0.6.67-nikio", "0.6.68-nikio", "0.6.69-nikio", "0.6.70-nikio", "0.6.71-nikio", "0.6.72-nikio", "0.6.73-nikio", "0.6.74-nikio", "0.6.75-nikio", "0.6.76-nikio", "0.6.77-nikio", "0.6.78-nikio", "0.6.79-nikio", "0.6.80-nikio", "0.6.81-nikio", "0.6.82-nikio", "0.6.83-nikio", "0.6.84-nikio", "0.6.85-nikio", "0.6.86-nikio"))
 
 
 def number(value):

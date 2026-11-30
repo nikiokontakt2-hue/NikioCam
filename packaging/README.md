@@ -30,3 +30,6 @@ Odczyt origin/main ma 40-sekundowy budzet oczekiwania, takze dla przekierowanego
 
 ### Raportowanie v0.6.84
 Raporty lokalne: release/report-DEV.json, report-RELEASE.json, last-success-DEV.json, LAST-ERROR*.txt i kolejki report-queue-DEV/RELEASE (128 wpisow na tryb, po przepelnieniu najnowszy stan zachowany). Po potwierdzeniu wysylki wpis usuwany. Wysylka tylko po zgodzie do prywatnego NikioCam. Skrypt build_all_packages.ps1 przygotowuje czesciowy RELEASE, nie gotowa podpisana paczke. Nie wlaczac raportowania dla publicznego repo. Weryfikacja Windows pozostaje otwarta.
+
+## Lokalny kandydat RELEASE (v0.6.86)
+Najpierw poprawny DEV bieżącego SHA z dev-integrity.json. W GUI wybierz Kandydat RELEASE; skrypt weryfikuje pliki, buduje OBS do osobnego katalogu i pakuje instalator oraz APK debug. Wynik lokalny: release/candidates/candidate-*/NikioCam-CANDIDATE.zip i SHA256.txt. Raport RELEASE pozostaje incomplete. Nie instaluj automatycznie; nie publikuj jako finalny release. Podpis produkcyjny Androida, weryfikacja podpisu Windows i fizyczne testy są odrębnymi zadaniami. Starsze buildy DEV wymagają ponownego zbudowania dla pełnej inwentaryzacji. Nie używaj GitHub Actions.

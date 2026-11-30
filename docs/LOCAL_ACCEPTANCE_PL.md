@@ -226,3 +226,6 @@ Run local Windows builder and syntax preflight; verify repaired RELEASE wrapper 
 
 ## v0.6.85
 Run local GUI builder. Exercise passing and failing Python suites, subtests, setup error and skipped/expected failures. Confirm raw logs stay local and report-DEV.json contains optional tests by suite, only executed counts, bounded identifiers and no parameters. Exercise Java policy failure and successful test loop, preflight failure, evidence-directory creation failure, stale evidence prevention and cleanup. Verify unchanged build exit code and old standalone invocation. Do not send to public repo; no physical or Windows tests performed here. RELEASE remains incomplete.
+
+## v0.6.86
+Build current DEV first, verify release/dev-integrity.json, then click Kandydat RELEASE. Verify no DEV state/EXE/APK changes, fresh OBS DLL in temporary stage, Inno path overrides, independent incomplete RELEASE status, candidates/<unique>/NikioCam-CANDIDATE.zip and SHA256.txt. Test stale SHA, modified runtime/APK, failure/defer while active DEV, disk error, old candidate preservation, GUI pause/close, legacy installer compatibility. APK is debug, Windows signature unverified; no distribution approval. Actual Windows build/installer/OBS and physical tests pending.

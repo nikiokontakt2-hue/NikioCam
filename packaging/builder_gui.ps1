@@ -25,6 +25,7 @@ try {
 $script:Clock = [Diagnostics.Stopwatch]::StartNew()
 $script:Deadline = 0.0
 $script:Worker = $null
+$script:WorkerMode = "DEV"
 $script:Enabled = $true
 $script:RetryNext = [bool]$Retry
 $script:Closing = $false
@@ -162,8 +163,41 @@ function Refresh-BuildState {
         "NONE" { Set-Label $BuildValue "Brak historii" $muted }
         default { Set-Label $BuildValue "Nieznany stan" $warn }
     }
+    $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending)
     $RetryButton.Enabled = (-not $script:Worker -and -not $script:Closing -and $kind -in @("FAILED","ATTEMPTED"))
     $OpenButton.Enabled = (-not $script:Worker -and -not $script:Closing -and (Test-Path -LiteralPath $Exe))
+}
+function Refresh-ReleaseState {
+    try {
+        $report = Get-Content -Raw -LiteralPath (Join-Path $Release "report-RELEASE.json") -ErrorAction Stop | ConvertFrom-Json
+        switch ($report.result) {
+            "failed" { Set-Label $ReleaseValue "Blad" $bad }
+            "incomplete" { Set-Label $ReleaseValue "Niepelny" $warn }
+            "success" { Set-Label $ReleaseValue "OK (raport)" $good }
+            default { Set-Label $ReleaseValue "-" $muted }
+        }
+    } catch { Set-Label $ReleaseValue "-" $muted }
+}
+function Start-ReleaseCandidate {
+    if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
+    $path = Join-Path $PSScriptRoot "build_release_candidate.ps1"
+    if ([Windows.Forms.MessageBox]::Show("Przygotowac lokalny ZIP kandydata z aktualnego DEV? Bez publikacji, APK debug.", "NikioCam RELEASE", "YesNo") -ne "Yes") { return }
+    $script:History = Limit-NikioLog ($Log.Text + "`r`n--- RELEASE CANDIDATE ---`r`n")
+    $script:LastOutputKey = ""
+    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '"'
+    try {
+        $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
+        $script:WorkerMode = "RELEASE"
+        Set-Label $RunValue "RELEASE" $accent
+        Set-Label $ReleaseValue "Budowanie" $accent
+        Set-Label $TimeValue "W toku..." $muted
+        $ReleaseButton.Enabled = $false
+        $RetryButton.Enabled = $false
+        $OpenButton.Enabled = $false
+    } catch {
+        $script:Worker = $null
+        Set-Label $ReleaseValue "Blad startu" $bad
+    }
 }
 function Start-Cycle {
     if ($script:Worker -or -not $script:Enabled -or $script:Closing) { return }
@@ -178,6 +212,8 @@ function Start-Cycle {
     if ($script:RetryNext) { $arg += " -Retry" }
     try {
         $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
+        $script:WorkerMode = "DEV"
+        $ReleaseButton.Enabled = $false
         Set-Label $RunValue "Praca w tle" $accent
         Set-Label $TimeValue "W toku..." $muted
         $RetryButton.Enabled = $false
@@ -198,7 +234,14 @@ function Complete-Cycle {
     $Log.Text = $script:History
     $script:Worker.Dispose()
     $script:Worker = $null
-    if ($code -ne 75) { $script:RetryNext = $false }
+    if ($script:WorkerMode -eq "DEV" -and $code -ne 75) { $script:RetryNext = $false }
+    if ($script:WorkerMode -eq "RELEASE") {
+        switch ($code) {
+            0 { Set-Label $ReleaseValue "Kandydat ZIP" $warn }
+            75 { Set-Label $ReleaseValue "Odroczony" $warn }
+            default { Set-Label $ReleaseValue "Blad" $bad }
+        }
+    }
     switch (Get-NikioCycleStatus $code) {
         "OK" { Set-Label $RunValue "Oczekiwanie" $good }
         "DEFERRED" { Set-Label $RunValue "Odroczono" $warn }
@@ -247,12 +290,13 @@ try {
     $root.Controls.Add($header,0,0)
 
     $cards = New-Object Windows.Forms.TableLayoutPanel
-    $cards.Dock = "Fill"; $cards.ColumnCount = 4; $cards.RowCount = 1
-    foreach ($i in 1..4) { [void]$cards.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new("Percent",25)) }
+    $cards.Dock = "Fill"; $cards.ColumnCount = 5; $cards.RowCount = 1
+    foreach ($i in 1..5) { [void]$cards.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new("Percent",20)) }
     $RunValue = Add-Card $cards 0 "STATUS BUILDERA"
     $TimeValue = Add-Card $cards 1 "NASTEPNE SPRAWDZENIE"
     $BuildValue = Add-Card $cards 2 "OSTATNI BUILD"
     $ReportValue = Add-Card $cards 3 "RAPORTY GITHUB"
+    $ReleaseValue = Add-Card $cards 4 "RELEASE"
     $root.Controls.Add($cards,0,1)
 
     $actions = New-Object Windows.Forms.FlowLayoutPanel
@@ -264,7 +308,8 @@ try {
     $OpenButton = New-Button "Otworz NikioCam" 155
     $FolderButton = New-Button "Logi / release" 135
     $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
-    foreach ($b in @($Toggle,$Check,$RetryButton,$OpenButton,$FolderButton,$ReportButton)) { $actions.Controls.Add($b) }
+    $ReleaseButton = New-Button "Kandydat RELEASE" 175
+    foreach ($b in @($Toggle,$Check,$RetryButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 
     $Log = New-Object Windows.Forms.TextBox
@@ -286,6 +331,7 @@ try {
     $footer.Controls[$footer.Controls.Count-1].AutoSize = $true
     $root.Controls.Add($footer,0,4)
 
+    $ReleaseButton.Add_Click({ Start-ReleaseCandidate })
     $ReportButton.Add_Click({
         $consent = Join-Path $Release "reporting.enabled"
         if (Test-Path -LiteralPath $consent) { Remove-Item -LiteralPath $consent -Force }
@@ -340,13 +386,13 @@ try {
             $Log.Text = $script:History
         }
     })
-    $Form.Add_Shown({ Refresh-BuildState; Start-Cycle; $Timer.Start() })
+    $Form.Add_Shown({ Refresh-BuildState; Refresh-ReleaseState; Start-Cycle; $Timer.Start() })
     $Form.Add_FormClosing({
         param($sender,$event)
         if ($script:Worker) {
             $event.Cancel = $true
             $script:Closing = $true; $script:Enabled = $false
-            $Toggle.Enabled = $false; $Check.Enabled = $false; $RetryButton.Enabled = $false
+            $Toggle.Enabled = $false; $Check.Enabled = $false; $RetryButton.Enabled = $false; $ReleaseButton.Enabled = $false
             Set-Label $RunValue "Zamkniecie po cyklu" $warn
         } else { $Timer.Stop() }
     })
