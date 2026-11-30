@@ -1,10 +1,10 @@
 """Private-repository-only builder status reports; never send raw logs."""
 import hashlib
+from itertools import islice
 import json
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 from urllib import request, error
 
@@ -13,6 +13,8 @@ BASE = 'https://api.github.com/repos/' + REPO
 MODES = ('DEV', 'RELEASE')
 STAGES = ('preflight', 'android', 'setup', 'windows', 'manifest', 'installer', 'distribution')
 RESULTS = ('success', 'failed', 'incomplete')
+QUEUE_LIMIT = 128
+BATCH_LIMIT = 4
 
 
 def safe_report(data, mode):
@@ -30,7 +32,11 @@ def safe_report(data, mode):
         raise ValueError('status')
     if result == 'success' and (code != 0 or stage != ('manifest' if mode == 'DEV' else 'distribution')):
         raise ValueError('success')
-    return dict(mode=mode, sha=sha, version=version, utc=utc, stage=stage, result=result, code=code)
+    report = dict(mode=mode, sha=sha, version=version, utc=utc, stage=stage, result=result, code=code)
+    dev_sha = data.get('last_dev_sha')
+    if mode == 'RELEASE' and isinstance(dev_sha, str) and re.fullmatch('[0-9a-f]{40}', dev_sha):
+        report['last_dev_sha'] = dev_sha
+    return report
 
 
 def read_json(path):
@@ -43,7 +49,7 @@ def read_json(path):
 
 def body(report):
     return 'NikioCam | ' + report['mode'] + '\n' + '\n'.join(
-        f'{k}: {report[k]}' for k in ('sha', 'version', 'utc', 'stage', 'result', 'code')) + '\n\nAutomated status only. No physical device test claimed.\n'
+        f'{k}: {report[k]}' for k in ('sha', 'version', 'utc', 'stage', 'result', 'code', 'last_dev_sha') if k in report) + '\n\nAutomated status only. No physical device test claimed.\n'
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -120,6 +126,9 @@ def deliver(report, call, enabled):
                 return 'invalid_issue'
             if not enabled():
                 return 'disabled'
+            repo = call('GET', '', None)
+            if repo.get('private') is not True or repo.get('full_name') != REPO:
+                return 'private_required'
             call('PATCH', '/issues/' + str(number), {'state': state})
     return 'sent'
 
@@ -130,29 +139,69 @@ def atomic_text(path, value):
     os.replace(tmp, path)
 
 
+def pending(directory, mode):
+    """Read latest before scanning queue; producer publishes latest before enqueue."""
+    latest = directory / ('report-' + mode + '.json')
+    latest_error = False
+    try:
+        latest_report = read_json(latest) if latest.is_file() else None
+    except (OSError, ValueError):
+        latest_report, latest_error = None, True
+    spool = directory / ('report-queue-' + mode)
+    paths = sorted(islice(spool.glob('*.json'), QUEUE_LIMIT + 1)) if spool.is_dir() else []
+    if len(paths) > QUEUE_LIMIT:
+        raise ValueError('queue limit')
+    if paths:
+        return [(p, None) for p in paths[:BATCH_LIMIT]]
+    if latest_error:
+        raise ValueError('latest report')
+    # Legacy file and fallback for newest report when the bounded queue was full.
+    return [(None, latest_report)] if latest_report is not None else []
+
+
 def flush(directory, get_token=credential, make_call=api):
     enabled = lambda: (directory / 'reporting.enabled').is_file()
     if not enabled():
         return 'disabled'
     token = None
+    statuses = []
     for mode in MODES:
-        path = directory / ('report-' + mode + '.json')
-        if not path.is_file():
+        try:
+            entries = pending(directory, mode)
+        except (OSError, ValueError):
+            statuses.append('report_error')
             continue
-        report = safe_report(read_json(path), mode)
-        digest = hashlib.sha256(body(report).encode()).hexdigest()
-        receipt = directory / ('sent-' + mode + '.txt')
-        if receipt.is_file() and receipt.read_text(encoding='utf-8') == digest:
-            continue
-        if token is None:
-            token = get_token()
-        if not token:
-            return 'auth_required'
-        result = deliver(report, lambda method, suffix, data: make_call(token, method, suffix, data), enabled)
-        if result != 'sent':
-            return result
-        atomic_text(receipt, digest)
-    return 'up_to_date'
+        for path, latest_report in entries:
+            queued = path is not None
+            if not enabled():
+                return 'disabled'
+            try:
+                report = safe_report(read_json(path) if queued else latest_report, mode)
+            except (OSError, ValueError, TypeError, AttributeError):
+                statuses.append('report_error')
+                break
+            digest = hashlib.sha256(body(report).encode()).hexdigest()
+            receipt = directory / ('sent-' + mode + '.txt')
+            if receipt.is_file() and receipt.read_text(encoding='utf-8') == digest:
+                if queued:
+                    path.unlink(missing_ok=True)
+                continue
+            if token is None:
+                token = get_token()
+            if not token:
+                return 'auth_required'
+            result = deliver(report, lambda method, suffix, data: make_call(token, method, suffix, data), enabled)
+            if result in ('disabled', 'private_required'):
+                return result
+            if result != 'sent':
+                statuses.append(result)
+                break
+            atomic_text(receipt, digest)
+            if queued:
+                path.unlink(missing_ok=True)
+        if entries and entries[-1][0] is not None:
+            statuses.append('pending')
+    return next((s for s in statuses if s != 'pending'), 'pending' if statuses else 'up_to_date')
 
 
 def main():
@@ -173,7 +222,7 @@ def main():
                 status = flush(directory)
             except error.HTTPError as exc:
                 status = 'auth_required' if exc.code in (401, 403) else 'network_error'
-            except (OSError, ValueError, TypeError, KeyError):
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 status = 'report_error'
             atomic_text(directory / 'report-status.txt', status)
         finally:

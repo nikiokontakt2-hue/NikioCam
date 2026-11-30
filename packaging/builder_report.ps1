@@ -1,19 +1,54 @@
 # Local fixed-field reports. Reporting failures must never change a build result.
+# Callers hold the common build lease while writing reports.
+function Write-NikioReportFile([string]$Path, [string]$Json) {
+    $temp = "$Path.tmp"
+    $Json | Set-Content -Encoding UTF8 -LiteralPath $temp
+    if (Test-Path -LiteralPath $Path) { [IO.File]::Replace($temp,$Path,$null) }
+    else { [IO.File]::Move($temp,$Path) }
+}
 function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$Mode,
     [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code) {
     try {
         if ($Sha -cnotmatch '^[0-9a-f]{40}$' -or $Version -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}(-nikio)?$') { return }
         if ($Stage -notin @("preflight","android","setup","windows","manifest","installer","distribution") -or
             $Result -notin @("success","failed","incomplete")) { return }
+        $current = & git -C $Root rev-parse HEAD
+        if ($LASTEXITCODE -ne 0 -or $current -cne $Sha) { Write-Warning "SHA zmienil sie; raport pominiety."; return }
+        $dirty = & git -C $Root status --porcelain --untracked-files=no
+        if ($LASTEXITCODE -ne 0 -or $dirty) { Write-Warning "Zmienione zrodla; raport pominiety."; return }
         $dir = Join-Path $Root "release"
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         $target = Join-Path $dir ("report-" + $Mode + ".json")
-        $temp = "$target.tmp"
         $report = [ordered]@{mode=$Mode; sha=$Sha; version=$Version; stage=$Stage; result=$Result;
             code=$Code; utc=[DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")}
-        $report | ConvertTo-Json -Compress | Set-Content -Encoding UTF8 -LiteralPath $temp
-        if (Test-Path -LiteralPath $target) { [IO.File]::Replace($temp,$target,$null) }
-        else { [IO.File]::Move($temp,$target) }
+        $lastDev = Join-Path $dir "last-success-DEV.json"
+        if ($Mode -eq "RELEASE") {
+            try {
+                if (Test-Path -LiteralPath $lastDev) {
+                    $dev = Get-Content -Raw -LiteralPath $lastDev | ConvertFrom-Json
+                    if ($dev.mode -eq "DEV" -and $dev.stage -eq "manifest" -and $dev.result -eq "success" -and $dev.code -eq 0 -and $dev.sha -cmatch '^[0-9a-f]{40}$') { $report["last_dev_sha"] = $dev.sha }
+                }
+            } catch {}
+        }
+        $json = $report | ConvertTo-Json -Compress
+        # Publish latest first, then immutable FIFO entry. If full, latest is fallback.
+        Write-NikioReportFile $target $json
+        if ($Mode -eq "DEV" -and $Result -eq "success" -and $Stage -eq "manifest" -and $Code -eq 0) {
+            Write-NikioReportFile $lastDev $json
+        }
+        $spool = Join-Path $dir ("report-queue-" + $Mode)
+        New-Item -ItemType Directory -Force -Path $spool | Out-Null
+        $entries = @(Get-ChildItem -LiteralPath $spool -Filter "*.json" -File | Select-Object -First 128)
+        if ($entries.Count -ge 128) {
+            Write-Warning "Kolejka raportow $Mode pelna; zachowano najnowszy stan."
+        } else {
+            [long]$next = [DateTime]::UtcNow.Ticks
+            foreach ($entry in $entries) {
+                [long]$number = 0
+                if ([long]::TryParse($entry.BaseName,[ref]$number) -and $number -ge $next) { $next = $number + 1 }
+            }
+            Write-NikioReportFile (Join-Path $spool ($next.ToString("D20") + ".json")) $json
+        }
         if ($Result -eq "failed") {
             $name = if ($Mode -eq "DEV") { "LAST-ERROR.txt" } else { "LAST-ERROR-RELEASE.txt" }
             ($report | ConvertTo-Json) | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir $name)

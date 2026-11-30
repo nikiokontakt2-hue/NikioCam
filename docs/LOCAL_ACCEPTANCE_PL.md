@@ -220,3 +220,6 @@ Run local graphical builder and full regression suite. Test ordinary STOP/reconn
 
 ## v0.6.83
 Run local graphical builder. Confirm local report-DEV.json and LAST-ERROR.txt after failure, verified SHA, status and manifest after success. Test report-RELEASE.json through existing installer path; incomplete is not distribution success. Verify GUI consent, offline retries and disabled reporting, no credentials or raw logs in remote payload. Repository is public at checkpoint; do not enable transmission until owner makes it private and explicitly consents. Validate real Windows worker and GitHub issue delivery separately. First build from older checkout may need one explicit retry because already-running old script cannot report its own build.
+
+## v0.6.84
+Run local Windows builder and syntax preflight; verify repaired RELEASE wrapper and common lock, defer during active DEV, report incomplete only, HEAD recheck, stage codes, last-success DEV SHA. Verify queue order, 128-entry cap and overflow warning, restart/retry, receipt before deletion, malformed entry isolation, old latest-only files, disabled reporting and public repository rejection. Verify real private issue delivery only after owner approval and privacy change. No physical test performed here.

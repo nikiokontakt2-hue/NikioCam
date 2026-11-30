@@ -15,7 +15,7 @@ try {
 }
 try {
 Start-Transcript -Path $Log
-$ReportSha = ""; $ReportVersion = ""; $ReportStage = "preflight"
+$ReportSha = ""; $ReportVersion = ""; $ReportStage = "preflight"; $ReportCode = 1
 Push-Location $Repo
 try {
     if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
@@ -54,15 +54,15 @@ try {
     & (Join-Path $PSScriptRoot "test_build_scripts.ps1")
     $ReportStage = "android"
     & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream
-    if ($LASTEXITCODE -ne 0) { throw "Build Android nieudany." }
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Android nieudany." }
     $ReportStage = "setup"
     if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
         & (Join-Path $Repo "windows\receiver\setup_windows.ps1") -BuildLease $Lease.Stream
-        if ($LASTEXITCODE -ne 0) { throw "Setup Windows nieudany." }
+        if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Setup Windows nieudany." }
     }
     $ReportStage = "windows"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream
-    if ($LASTEXITCODE -ne 0) { throw "Build Windows nieudany." }
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
     $ReportStage = "manifest"
     $FinalHead = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $FinalHead -ne $Head) { throw "HEAD changed during build; no manifest published." }
@@ -90,7 +90,7 @@ try {
     Write-Host $_.Exception.Message -ForegroundColor Yellow
     exit 75
 } catch {
-    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" 1 }
+    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" $ReportCode }
     throw
 } finally {
     Pop-Location

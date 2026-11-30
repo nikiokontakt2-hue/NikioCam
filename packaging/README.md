@@ -27,3 +27,6 @@ Zamknij stary watcher. W katalogu repo wykonaj `git pull --ff-only` i uruchom `B
 
 ## v0.6.65
 Odczyt origin/main ma 40-sekundowy budzet oczekiwania, takze dla przekierowanego wyjscia. Nie dotyczy fetch, kompilacji ani calego drzewa procesow. Po bledzie GUI wraca do odliczania po zakonczeniu workera. Lokalny preflight zawiera 6 nowych przypadkow parsera SHA; test PowerShell i GUI oczekuje.
+
+### Raportowanie v0.6.84
+Raporty lokalne: release/report-DEV.json, report-RELEASE.json, last-success-DEV.json, LAST-ERROR*.txt i kolejki report-queue-DEV/RELEASE (128 wpisow na tryb, po przepelnieniu najnowszy stan zachowany). Po potwierdzeniu wysylki wpis usuwany. Wysylka tylko po zgodzie do prywatnego NikioCam. Skrypt build_all_packages.ps1 przygotowuje czesciowy RELEASE, nie gotowa podpisana paczke. Nie wlaczac raportowania dla publicznego repo. Weryfikacja Windows pozostaje otwarta.
