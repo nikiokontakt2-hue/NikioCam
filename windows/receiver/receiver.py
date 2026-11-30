@@ -55,6 +55,7 @@ import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from decoder_policy import DecoderTrial
 from stream_health import VideoWatchdog, frame_state
+from receiver_cleanup import release_session
 from runtime_policy import RetryBackoff, save_json_atomic, diagnostic_json
 from preview_policy import DecodeWindow
 from preview_work import PreviewWork
@@ -70,7 +71,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.77"
+APP_VERSION = "0.6.78"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -123,6 +124,9 @@ class RuntimeStats:
     decoder_backend: str = "—"
     latency_recoveries: int = 0
     stall_recoveries: int = 0
+    video_watchdog: Optional[dict] = None
+    last_stall_reason: str = "—"
+    cleanup_failures: tuple = ()
     input_video_mbps: float = 0.0
     decode_ms_per_frame: float = 0.0
     decode_busy_percent: float = 0.0
@@ -206,7 +210,7 @@ class DecoderSwitchReconnect(Exception):
 
 
 class VideoStallReconnect(Exception):
-    """No fresh decoded video despite incoming packets."""
+    """No fresh decoded video; transport and decoder evidence are distinct."""
 
 
 class ReceiverWorker(threading.Thread):
@@ -273,9 +277,9 @@ class ReceiverWorker(threading.Thread):
                 if self.standby_event.is_set():
                     continue
                 self._receive_once()
-                if self.refresh_event.is_set() and not self.stop_event.is_set():
-                    raise ManualRefreshReconnect()
-                if not self.stop_event.is_set():
+                if not self.stop_event.is_set() and not self.standby_event.is_set():
+                    if self.refresh_event.is_set():
+                        raise ManualRefreshReconnect()
                     raise RuntimeError("Strumień zakończony")
             except DecoderSwitchReconnect:
                 self.stats.reconnects += 1
@@ -285,13 +289,15 @@ class ReceiverWorker(threading.Thread):
                 self.stats.last_reconnect_reason = "manual_refresh"
                 self.stats.reconnects += 1
                 self.emit("status", "Ręczne odświeżenie dekodera…")
-            except VideoStallReconnect:
+            except VideoStallReconnect as exc:
                 if self.stop_event.is_set():
                     break
                 self.stats.reconnects += 1
                 self.stats.stall_recoveries += 1
+                self.stats.last_stall_reason = str(exc)
                 self.stats.last_reconnect_reason = "video_stall"
-                if self.decoder_trial.failure() == "cpu":
+                # Sustained input without decoded output is evidence, not proof of GPU failure.
+                if self.decoder_trial.failure(decoder_related=str(exc) == "video_packets_no_frames") == "cpu":
                     self.try_gpu = False
                     self.gpu_fallback = True
                     self.stats.gpu_fallbacks += 1
@@ -327,16 +333,15 @@ class ReceiverWorker(threading.Thread):
                 message = str(exc) if isinstance(exc, UsbSetupError) else transport_error(exc, self.failure_stage)
                 self.emit("status", message)
             finally:
-                # Drop retained decoded surfaces before destroying the hardware decoder.
-                self.slot.clear()
-                self.audio_router.reset()
-                self.video_bridge.reset()
+                # Detach the container and attempt every owner-thread release independently.
                 container, self.container = self.container, None
-                if container is not None:
-                    try:
-                        container.close()
-                    except Exception:
-                        pass
+                failures = release_session(self.slot, self.audio_router, self.video_bridge, container)
+                container = None
+                if failures:
+                    self.stats.cleanup_failures = tuple(failures)
+                    self.stop_event.set()
+                    self.emit("stats", RuntimeStats(**vars(self.stats)))
+                    self.emit("fatal", "Błąd zamykania odbiornika. Rozłączono.")
             if not self.stop_event.is_set():
                 self.emit("audio_track", False)
                 self.emit("reset_preview", None)
@@ -353,13 +358,14 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_video_fps = 0.0
                 self.stats.relative_delay_ms = None
                 self.stats.delay_quality = None
+                self.stats.video_watchdog = None
                 self.stats.av_timing = None
                 self.stats.decoder_backend = "—"
                 self.stats.decoder_trial = self.decoder_trial.state if self.config.auto_decoder else 'manual'
                 self.stats.decoder_trials = self.decoder_trial.attempts
                 healthy = 0.0 if self.healthy_since is None else max(0.0, time.monotonic() - self.healthy_since)
-                delay_s = self.retry_backoff.next_delay(healthy)
-                self.stats.retry_delay_s = 0.0 if self.refresh_event.is_set() else (max(1.0, delay_s) if self.config.auto_usb else delay_s)
+                delay_s = 0.0 if self.standby_event.is_set() else self.retry_backoff.next_delay(healthy)
+                self.stats.retry_delay_s = 0.0 if self.refresh_event.is_set() or self.standby_event.is_set() else (max(1.0, delay_s) if self.config.auto_usb else delay_s)
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
                 deadline = time.monotonic() + self.stats.retry_delay_s
                 while not self.refresh_event.is_set() and not self.stop_event.is_set() and not self.standby_event.is_set():
@@ -367,7 +373,8 @@ class ReceiverWorker(threading.Thread):
                     if remaining <= 0:
                         break
                     self.stop_event.wait(min(.1, remaining))
-        self.emit("status", "Odbiornik zatrzymany")
+        if not self.stats.cleanup_failures:
+            self.emit("status", "Odbiornik zatrzymany")
 
     def _receive_once(self) -> None:
         connection_started = time.monotonic()
@@ -403,6 +410,7 @@ class ReceiverWorker(threading.Thread):
             self.latency_recovery.new_connection()
         self.stats.relative_delay_ms = None
         self.stats.delay_quality = None
+        self.stats.video_watchdog = None
         self.stats.codec = video_stream.codec_context.name or "H.264"
         if audio_stream is not None:
             self.stats.audio_codec = audio_stream.codec_context.name or "AAC"
@@ -429,19 +437,21 @@ class ReceiverWorker(threading.Thread):
         streams = [video_stream] + ([audio_stream] if audio_stream is not None else [])
 
         for packet in self.container.demux(streams):
-            if self.stop_event.is_set() or self.refresh_event.is_set():
+            if self.stop_event.is_set() or self.refresh_event.is_set() or self.standby_event.is_set():
                 break
             if packet.stream.type == "video":
+                size = int(packet.size or 0)
+                watchdog.packet(time.monotonic(), size)
                 self.video_bridge.note_video_packet()
                 decode_started = time.perf_counter()
                 self.failure_stage = "decode"
                 frames = packet.decode()
                 self.failure_stage = "transport"
-                decode_window.packet(int(packet.size or 0), time.perf_counter() - decode_started, len(frames))
+                decode_window.packet(size, time.perf_counter() - decode_started, len(frames))
                 if frames and self.try_gpu:
                     self.stats.decoder_backend = active_decoder(video_stream.codec_context, True)
                 for frame in frames:
-                    if self.stop_event.is_set() or self.refresh_event.is_set():
+                    if self.stop_event.is_set() or self.refresh_event.is_set() or self.standby_event.is_set():
                         break
                     self.slot.publish(frame)
                     self.video_bridge.submit_frame(frame)
@@ -459,24 +469,34 @@ class ReceiverWorker(threading.Thread):
                     if self.latency_recovery is not None:
                         self.latency_recovery.observe(self.stats.relative_delay_ms, delay.generation)
                     count_window += 1
+                # The mailbox/preview retain only what they actually need.
+                frames = ()
+                frame = None
             elif packet.stream.type == "audio" and self.audio_router.enabled:
                 try:
                     for frame in packet.decode():
-                        if self.stop_event.is_set() or self.refresh_event.is_set():
+                        if self.stop_event.is_set() or self.refresh_event.is_set() or self.standby_event.is_set():
                             break
                         self.audio_router.submit(frame)
                         av_timing.observe('audio', frame_seconds(frame), time.monotonic())
                 except Exception as exc:
                     self.audio_router.last_error = type(exc).__name__
+                finally:
+                    frame = None
 
+            if self.stop_event.is_set() or self.refresh_event.is_set() or self.standby_event.is_set():
+                break
             now = time.monotonic()
-            if not self.stop_event.is_set() and watchdog.stalled(now):
-                raise VideoStallReconnect()
+            reason = watchdog.reason(now)
+            if reason is not None:
+                self.stats.video_watchdog = watchdog.snapshot(now)
+                raise VideoStallReconnect(reason)
             elapsed = now - window_started
             if elapsed >= 1.0:
                 self.stats.decode_fps = count_window / elapsed
                 self.stats.relative_delay_ms = delay.current(now)
                 self.stats.delay_quality = delay.snapshot(now)
+                self.stats.video_watchdog = watchdog.snapshot(now)
                 self.stats.av_timing = av_timing.snapshot(now)
                 (self.stats.input_video_mbps, self.stats.decode_ms_per_frame,
                  self.stats.decode_busy_percent) = decode_window.metrics(elapsed)
@@ -492,7 +512,7 @@ class ReceiverWorker(threading.Thread):
                 self.stats.obs_video_frames = video_stats.frames_published
                 self.stats.obs_video_drops = video_stats.frames_dropped
                 self.stats.obs_video_fps = video_stats.publish_fps
-                if not self.stop_event.is_set() and not self.refresh_event.is_set():
+                if not self.stop_event.is_set() and not self.refresh_event.is_set() and not self.standby_event.is_set():
                     switch = self.decoder_trial.sample(now, self.stats.decode_fps,
                         self.stats.decode_busy_percent, self.stats.relative_delay_ms,
                         self.stats.decoder_backend, (self.stats.codec, self.stats.width, self.stats.height))
@@ -501,7 +521,7 @@ class ReceiverWorker(threading.Thread):
                 self.stats.decoder_trial = self.decoder_trial.state if self.config.auto_decoder else 'manual'
                 self.stats.decoder_trials = self.decoder_trial.attempts
                 self.emit("stats", RuntimeStats(**vars(self.stats)))
-                if switch and not self.stop_event.is_set():
+                if switch and not self.stop_event.is_set() and not self.refresh_event.is_set() and not self.standby_event.is_set():
                     self.try_gpu = switch == "gpu"
                     self.gpu_fallback = switch == "cpu"
                     if switch == "cpu":
@@ -1079,17 +1099,21 @@ class UnifiedReceiverWindow:
             return
         if self.stopping_worker:
             if self.worker is None or not self.worker.is_alive():
+                failures = self.worker.stats.cleanup_failures if self.worker is not None else self.last_stats.cleanup_failures
                 self.worker = None
                 self.stopping_worker = False
-                self.status_text = "Rozłączono"
+                self.status_text = "Błąd zamykania odbiornika. Rozłączono." if failures else "Rozłączono"
                 self.active_usb = False
                 self._clear_preview()
                 self.has_audio_track = False
-                self.last_stats = RuntimeStats()
+                self.last_stats = RuntimeStats(cleanup_failures=failures)
                 self._ui_dirty = True
             # Ignore any queued events from the retiring connection.
         else:
             self._poll_events()
+            # A saturated event queue must not hide a terminal cleanup failure.
+            if self.worker is not None and not self.worker.is_alive() and self.worker.stats.cleanup_failures:
+                self.stop_receiver()
         now = time.monotonic()
         if self.worker is not None and self.worker.is_alive() and not self.stopping_worker and self.session_audit.due(now):
             self.session_audit.receiver(now, vars(self.last_stats), standby=bool(self.standby.state))
@@ -2701,6 +2725,7 @@ class UnifiedReceiverWindow:
         self.pending_camera_request = None
         self.phone_connect_after_start = False
         worker = self.worker
+        failures = worker.stats.cleanup_failures if worker and not worker.is_alive() else self.last_stats.cleanup_failures
         if worker and worker.is_alive():
             worker.stop()
             self.stopping_worker = True
@@ -2709,11 +2734,11 @@ class UnifiedReceiverWindow:
             self.worker = None
             self.stopping_worker = False
             self.active_usb = False
-            self.status_text = "Rozłączono"
+            self.status_text = "Błąd zamykania odbiornika. Rozłączono." if failures else "Rozłączono"
         self.slot.set_enabled(False)
         self._clear_preview()
         self.has_audio_track = False
-        self.last_stats = RuntimeStats()
+        self.last_stats = RuntimeStats(cleanup_failures=failures)
         self._ui_dirty = True
 
     def on_close(self):
