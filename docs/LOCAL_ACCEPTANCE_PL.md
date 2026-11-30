@@ -223,3 +223,6 @@ Run local graphical builder. Confirm local report-DEV.json and LAST-ERROR.txt af
 
 ## v0.6.84
 Run local Windows builder and syntax preflight; verify repaired RELEASE wrapper and common lock, defer during active DEV, report incomplete only, HEAD recheck, stage codes, last-success DEV SHA. Verify queue order, 128-entry cap and overflow warning, restart/retry, receipt before deletion, malformed entry isolation, old latest-only files, disabled reporting and public repository rejection. Verify real private issue delivery only after owner approval and privacy change. No physical test performed here.
+
+## v0.6.85
+Run local GUI builder. Exercise passing and failing Python suites, subtests, setup error and skipped/expected failures. Confirm raw logs stay local and report-DEV.json contains optional tests by suite, only executed counts, bounded identifiers and no parameters. Exercise Java policy failure and successful test loop, preflight failure, evidence-directory creation failure, stale evidence prevention and cleanup. Verify unchanged build exit code and old standalone invocation. Do not send to public repo; no physical or Windows tests performed here. RELEASE remains incomplete.

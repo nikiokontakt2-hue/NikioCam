@@ -16,6 +16,7 @@ try {
 try {
 Start-Transcript -Path $Log
 $ReportSha = ""; $ReportVersion = ""; $ReportStage = "preflight"; $ReportCode = 1
+$EvidenceDir = ""
 Push-Location $Repo
 try {
     if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
@@ -50,10 +51,15 @@ try {
     $Dirty = [bool]$Changes
     . (Join-Path $PSScriptRoot "builder_report.ps1")
     if (-not $Dirty) { $ReportSha = $Head; $ReportVersion = $VersionMatch.Groups[1].Value }
+    try {
+        $candidate = Join-Path $Release ("build-tests-" + $Stamp)
+        New-Item -ItemType Directory -Path $candidate -ErrorAction Stop | Out-Null
+        $EvidenceDir = $candidate
+    } catch { Write-Warning "Liczniki testow niedostepne; testy beda wykonane." }
     Write-Host "HEAD: $Head; tracked changes: $Dirty"
     & (Join-Path $PSScriptRoot "test_build_scripts.ps1")
     $ReportStage = "android"
-    & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream
+    & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Android nieudany." }
     $ReportStage = "setup"
     if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
@@ -61,7 +67,7 @@ try {
         if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Setup Windows nieudany." }
     }
     $ReportStage = "windows"
-    & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream
+    & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
     $ReportStage = "manifest"
     $FinalHead = & git rev-parse HEAD
@@ -85,14 +91,15 @@ try {
     $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $TempManifest
     [IO.File]::Move($TempManifest, $Manifest)
     Write-Host "OK: $Manifest" -ForegroundColor Green
-    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 }
+    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 $EvidenceDir }
 } catch [System.OperationCanceledException] {
     Write-Host $_.Exception.Message -ForegroundColor Yellow
     exit 75
 } catch {
-    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" $ReportCode }
+    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" $ReportCode $EvidenceDir }
     throw
 } finally {
+    if ($EvidenceDir) { Remove-Item -LiteralPath $EvidenceDir -Recurse -Force -ErrorAction SilentlyContinue }
     Pop-Location
     Stop-Transcript
 }

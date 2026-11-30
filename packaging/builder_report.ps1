@@ -7,7 +7,7 @@ function Write-NikioReportFile([string]$Path, [string]$Json) {
     else { [IO.File]::Move($temp,$Path) }
 }
 function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$Mode,
-    [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code) {
+    [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code, [string]$EvidenceDir = "") {
     try {
         if ($Sha -cnotmatch '^[0-9a-f]{40}$' -or $Version -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}(-nikio)?$') { return }
         if ($Stage -notin @("preflight","android","setup","windows","manifest","installer","distribution") -or
@@ -30,7 +30,20 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
                 }
             } catch {}
         }
-        $json = $report | ConvertTo-Json -Compress
+        if ($EvidenceDir) {
+            $evidence = [ordered]@{}
+            foreach ($suite in @("reporter","receiver","android")) {
+                try {
+                    $file = Join-Path $EvidenceDir ($suite + ".json")
+                    $item = Get-Item -LiteralPath $file -ErrorAction Stop
+                    if ($item.Length -le 8192) {
+                        $evidence[$suite] = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+                    }
+                } catch {}
+            }
+            if ($evidence.Count) { $report["tests"] = $evidence }
+        }
+        $json = $report | ConvertTo-Json -Compress -Depth 6
         # Publish latest first, then immutable FIFO entry. If full, latest is fallback.
         Write-NikioReportFile $target $json
         if ($Mode -eq "DEV" -and $Result -eq "success" -and $Stage -eq "manifest" -and $Code -eq 0) {
@@ -51,7 +64,7 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
         }
         if ($Result -eq "failed") {
             $name = if ($Mode -eq "DEV") { "LAST-ERROR.txt" } else { "LAST-ERROR-RELEASE.txt" }
-            ($report | ConvertTo-Json) | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir $name)
+            ($report | ConvertTo-Json -Depth 6) | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir $name)
         }
     } catch { Write-Warning "Nie zapisano raportu lokalnego." }
 }

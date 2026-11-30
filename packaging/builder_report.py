@@ -7,6 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 from urllib import request, error
+from builder_test_evidence import normalize_evidence, COUNTS
 
 REPO = 'nikiokontakt2-hue/NikioCam'
 BASE = 'https://api.github.com/repos/' + REPO
@@ -36,6 +37,9 @@ def safe_report(data, mode):
     dev_sha = data.get('last_dev_sha')
     if mode == 'RELEASE' and isinstance(dev_sha, str) and re.fullmatch('[0-9a-f]{40}', dev_sha):
         report['last_dev_sha'] = dev_sha
+    evidence = normalize_evidence(data.get('tests'))
+    if evidence:
+        report['tests'] = evidence
     return report
 
 
@@ -48,8 +52,14 @@ def read_json(path):
 
 
 def body(report):
-    return 'NikioCam | ' + report['mode'] + '\n' + '\n'.join(
-        f'{k}: {report[k]}' for k in ('sha', 'version', 'utc', 'stage', 'result', 'code', 'last_dev_sha') if k in report) + '\n\nAutomated status only. No physical device test claimed.\n'
+    text = 'NikioCam | ' + report['mode'] + '\n' + '\n'.join(
+        f'{k}: {report[k]}' for k in ('sha', 'version', 'utc', 'stage', 'result', 'code', 'last_dev_sha') if k in report)
+    for suite, record in normalize_evidence(report.get('tests')).items():
+        text += '\n' + suite + ': ' + ', '.join(f'{k}={record[k]}' for k in COUNTS)
+        text += ', successful=' + str(record['successful'])
+        if record['failed_tests']:
+            text += '\nFailed identifiers (bounded): ' + ', '.join(record['failed_tests'])
+    return text + '\n\nAutomated status only. No physical device test claimed.\n'
 
 
 class NoRedirect(request.HTTPRedirectHandler):

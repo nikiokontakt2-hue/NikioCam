@@ -1,6 +1,7 @@
 param(
     [switch]$Clean,
-    [System.IO.FileStream]$BuildLease = $null
+    [System.IO.FileStream]$BuildLease = $null,
+    [string]$EvidenceDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -95,15 +96,33 @@ $SourceFiles += (Join-Path $PolicyTests "EnergyContinuityTest.java")
 $SourceFiles += (Join-Path $PolicyTests "CongestionContinuityTest.java")
 & $Javac -encoding UTF-8 -d $PolicyOutput @SourceFiles
 if ($LASTEXITCODE -ne 0) { throw "Kompilacja testow polityk Android nie powiodla sie." }
-foreach ($Class in $Classes) {
-    & $Java -cp $PolicyOutput ("com.wificamobs.app." + $Class + "Test")
-    if ($LASTEXITCODE -ne 0) { throw "Nieudany test: $Class" }
+$Run = 0; $Failed = @(); $TestErrors = 0
+try {
+    foreach ($Class in ($Classes + @("EnergyContinuity", "CongestionContinuity"))) {
+        $Run++
+        try {
+            & $Java -cp $PolicyOutput ("com.wificamobs.app." + $Class + "Test")
+        } catch {
+            $TestErrors++
+            throw
+        }
+        if ($LASTEXITCODE -ne 0) {
+            $Failed += ($Class + "Test")
+            throw "Nieudany test: $Class"
+        }
+    }
+} finally {
+    if ($EvidenceDir) {
+        try {
+            $testEvidence = [ordered]@{run=$Run; failures=$Failed.Count; errors=$TestErrors; skipped=0;
+                expected_failures=0; unexpected_successes=0; successful=($Failed.Count -eq 0 -and $TestErrors -eq 0);
+                failed_tests=@($Failed)}
+            $file = Join-Path $EvidenceDir "android.json"
+            $testEvidence | ConvertTo-Json -Compress | Set-Content -Encoding UTF8 -LiteralPath "$file.tmp"
+            [IO.File]::Move("$file.tmp",$file)
+        } catch { Write-Warning "Nie zapisano licznikow Android." }
+    }
 }
-
-& $Java -cp $PolicyOutput "com.wificamobs.app.EnergyContinuityTest"
-if ($LASTEXITCODE -ne 0) { throw "Nieudany test: EnergyContinuity" }
-& $Java -cp $PolicyOutput "com.wificamobs.app.CongestionContinuityTest"
-if ($LASTEXITCODE -ne 0) { throw "Nieudany test: CongestionContinuity" }
 
 # Repos limpos normalmente nao carregam local.properties. Se o Android Studio
 # ainda nao criou o arquivo, tente o SDK padrao do usuario atual.
