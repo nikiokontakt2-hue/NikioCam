@@ -105,7 +105,7 @@ class ObsVideoBridge(BridgeLifecycle):
     def snapshot_stats(self) -> VideoBridgeStats:
         with self._lock:
             snapshot = VideoBridgeStats(**vars(self.stats))
-            if self._last_publish_at <= 0 or time.monotonic() - self._last_publish_at >= 2.0:
+            if self._closed or self._last_publish_at <= 0 or time.monotonic() - self._last_publish_at >= 2.0:
                 snapshot.publish_fps = 0.0
             return snapshot
 

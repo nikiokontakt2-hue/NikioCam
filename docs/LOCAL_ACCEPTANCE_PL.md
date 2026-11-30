@@ -208,3 +208,6 @@ Run full local builder/tests. Verify no video packets (audio-only traffic), none
 
 ## v0.6.79
 Run full local graphical builder and Python tests including existing test_video_bridge/test_virtual_camera, new lifecycle and canvas tests. Verify concurrent start/submit/close and reset, timed close keeps mapping until worker exits, no output restart after terminal close, driver release on reset, rotation and portrait/landscape profiles, malformed planes, missing driver. Verify real PyAV/OBS and Windows shared memory; no physical performance claim. Audit blocked native driver reset separately; do not force termination or start another writer while old worker owns mapping. No auto camera START.
+
+## v0.6.80
+Run graphical local builder and all Python tests. Simulate blocked output publication/driver close; reset must fail after bounded lock wait rather than launch a second writer. Check STOP, explicit retry while old worker alive, retry after old worker exits, shutdown and F8 video_output.lifecycle + receiver.cleanup_failures. Verify pending frame is discarded and latest shared-memory slot invalidated on terminal owner exit. A native call may never return; do not forcibly terminate it. Check actual PyAV hardware surface lifetime if container closes while output still owns an in-flight frame. Physical Windows/OBS, virtual driver, APK/EXE and phone tests pending.

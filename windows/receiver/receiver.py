@@ -71,7 +71,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.79"
+APP_VERSION = "0.6.80"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -2555,7 +2555,8 @@ class UnifiedReceiverWindow:
             "version": APP_VERSION,
             "video_output": {"mode": self.video_output, "profile": list(PROFILES[self.virtual_profile]),
                              "published": output_stats.frames_published, "skipped": output_stats.frames_dropped,
-                             "fps": output_stats.publish_fps, "error": bool(output_stats.last_error)},
+                             "fps": output_stats.publish_fps, "error": bool(output_stats.last_error),
+                             "lifecycle": self.obs_video_bridge.lifecycle_snapshot()},
             "utc": datetime.now(timezone.utc).isoformat(),
             "receiver": stats,
             "audio_monitor": self.audio_monitor.snapshot(),
@@ -2657,6 +2658,19 @@ class UnifiedReceiverWindow:
         except ValueError as exc:
             self.status_text = str(exc)
             return
+        # Keep the previous session diagnostics until the old output is safe to reuse.
+        if self.obs_video_bridge._closed:
+            if not self.obs_video_bridge.close(wait=0.0):
+                self.status_text = "Poprzednie wyjście jeszcze się zamyka. Spróbuj ponownie."
+                self._ui_dirty = True
+                return
+            self.obs_video_bridge = self._new_video_output()
+        try:
+            self.obs_video_bridge.reset()
+        except TimeoutError:
+            self.status_text = "Wyjście obrazu nie odpowiada. Spróbuj ponownie po jego zamknięciu."
+            self._ui_dirty = True
+            return
         self._save_settings()
         self.slot = LatestFrameSlot(enabled=self.preview_enabled and not self.window_hidden)
         self.events = queue.Queue(maxsize=100)
@@ -2668,12 +2682,6 @@ class UnifiedReceiverWindow:
         self._fps_started = time.perf_counter()
         self.last_stats = RuntimeStats()
         self.audio_router.reset()
-        if self.obs_video_bridge._closed:
-            if not self.obs_video_bridge.close(wait=0.0):
-                self.status_text = "Poprzednie wyjście jeszcze się zamyka. Spróbuj ponownie."
-                return
-            self.obs_video_bridge = self._new_video_output()
-        self.obs_video_bridge.reset()
         self.active_usb = use_usb
         self.camera_report = None
         self.camera_read_at = 0.0

@@ -17,10 +17,20 @@ class BridgeLifecycle:
             return True
         self._prepare_start()
         self._stop.clear()
-        worker = threading.Thread(target=self._run, name=self._thread_name, daemon=True)
+        worker = threading.Thread(target=self._run_owned, name=self._thread_name, daemon=True)
         worker.start()
         self._thread = worker
         return True
+
+    def _run_owned(self):
+        try:
+            self._run()
+        finally:
+            # A timed-out reset can leave an in-flight publication alive. Once
+            # it finishes, invalidate the last slot even before the next close.
+            with self._lifecycle_lock:
+                if self._closed and self._shm is not None:
+                    self._invalidate_latest()
 
     def start(self):
         with self._lifecycle_lock:
@@ -57,9 +67,25 @@ class BridgeLifecycle:
                         pass
             return True
 
-    def reset(self):
-        # Ordering: publication -> lifecycle -> stats. Close never joins under locks.
-        with self._publish_lock:
+    def lifecycle_snapshot(self):
+        with self._lifecycle_lock:
+            return {"closed": self._closed,
+                    "worker_alive": bool(self._thread and self._thread.is_alive()),
+                    "reset_timeouts": getattr(self, "_reset_timeouts", 0)}
+
+    def reset(self, wait=0.5):
+        # Ordering: publication -> lifecycle -> stats. Never force native calls to exit.
+        if not self._publish_lock.acquire(timeout=wait):
+            with self._lifecycle_lock:
+                self._reset_timeouts = getattr(self, "_reset_timeouts", 0) + 1
+                self._closed = True
+                self._stop.set()
+                self._mailbox.close()
+                with self._lock:
+                    self.stats.publish_fps = 0.0
+                    self.stats.last_error = "Video output reset timeout"
+            raise TimeoutError("Video output reset timeout")
+        try:
             with self._lifecycle_lock:
                 if self._closed:
                     return
@@ -75,6 +101,8 @@ class BridgeLifecycle:
                     self._last_publish_at = 0.0
                     self.stats.publish_fps = 0.0
                     self.stats.last_error = ""
+        finally:
+            self._publish_lock.release()
 
     def note_video_packet(self):
         with self._lifecycle_lock:
