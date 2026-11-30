@@ -23,6 +23,8 @@ public:
     std::uint64_t fallback_anchors = 0;
     std::uint64_t media_resumes = 0;
 
+    void reset_continuity() { have_ = next_valid_ = false; remainder_ = 0; }
+
     std::uint64_t next(bool media, std::uint64_t stamp, std::uint32_t frames,
                        std::uint32_t rate, std::uint32_t sequence, std::uint64_t now)
     {

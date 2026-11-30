@@ -70,7 +70,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.75"
+APP_VERSION = "0.6.76"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -154,6 +154,7 @@ class AudioPcmRouter:
     def reset(self) -> None:
         self._resampler = None
         self.monitor._clear_queue()
+        self.obs_bridge.reset_epoch()
         self.last_error = ""
 
     _timestamp_ns = staticmethod(audio_timestamp)

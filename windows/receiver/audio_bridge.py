@@ -5,6 +5,7 @@ import struct
 import threading
 from dataclasses import dataclass
 from typing import Optional, Tuple
+from audio_epoch import AudioEpoch, FLAG_AUDIO_EPOCH
 
 MAGIC = b"WCA1"
 VERSION = 1
@@ -31,6 +32,7 @@ class AudioBridgePacket:
     frame_count: int
     payload: bytes
     media_timestamp: bool = False
+    epoch: bool = False
 
     @property
     def payload_bytes(self) -> int:
@@ -59,6 +61,8 @@ def encode_packet(packet: AudioBridgePacket) -> bytes:
             f"PCM payload size mismatch: expected {expected}, got {len(packet.payload)}"
         )
     flags = FLAG_MEDIA_TIMESTAMP if packet.media_timestamp else 0
+    if packet.epoch:
+        flags |= FLAG_AUDIO_EPOCH
     header = HEADER.pack(
         MAGIC,
         VERSION,
@@ -95,6 +99,7 @@ def decode_packet(datagram: bytes) -> AudioBridgePacket:
         frame_count=frame_count,
         payload=payload,
         media_timestamp=bool(flags & FLAG_MEDIA_TIMESTAMP),
+        epoch=bool(flags & FLAG_AUDIO_EPOCH),
     )
 
 
@@ -112,7 +117,7 @@ class ObsAudioBridge:
         self.enabled = False
         self.stats = AudioBridgeStats()
         self._socket: Optional[socket.socket] = None
-        self._sequence = 0
+        self._epoch = AudioEpoch()
         self._lock = threading.Lock()
 
     @property
@@ -121,11 +126,17 @@ class ObsAudioBridge:
 
     def set_enabled(self, enabled: bool) -> None:
         with self._lock:
+            if enabled and not self.enabled:
+                self._epoch.reset()
             self.enabled = bool(enabled)
             if self.enabled:
                 self._ensure_socket_locked()
             else:
                 self._close_socket_locked()
+
+    def reset_epoch(self) -> None:
+        with self._lock:
+            self._epoch.reset()
 
     def close(self) -> None:
         with self._lock:
@@ -148,21 +159,23 @@ class ObsAudioBridge:
             if not self.enabled:
                 return False
             try:
-                sock = self._ensure_socket_locked()
                 packet = AudioBridgePacket(
-                    sequence=self._sequence,
+                    sequence=self._epoch.sequence,
                     timestamp_ns=int(timestamp_ns),
                     sample_rate=int(sample_rate),
                     channels=int(channels),
                     frame_count=int(frame_count),
                     payload=pcm,
                     media_timestamp=bool(media_timestamp),
+                    epoch=self._epoch.pending,
                 )
                 datagram = encode_packet(packet)
+                self._epoch.reserve()
+                sock = self._ensure_socket_locked()
                 sent = sock.sendto(datagram, (self.host, self.port))
                 if sent != len(datagram):
                     raise OSError(f"partial UDP send {sent}/{len(datagram)}")
-                self._sequence = (self._sequence + 1) & 0xFFFFFFFF
+                self._epoch.sent()
                 self.stats.packets_sent += 1
                 self.stats.bytes_sent += len(pcm)
                 self.stats.frames_sent += frame_count

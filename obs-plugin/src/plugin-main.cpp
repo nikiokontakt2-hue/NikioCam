@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 #include "bridge_clock.hpp"
+#include "bridge_health.hpp"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -55,6 +56,7 @@ constexpr const char *SOURCE_NAME = "NikioCam";
 constexpr uint16_t AUDIO_BRIDGE_PORT = 44560;
 constexpr uint8_t AUDIO_BRIDGE_VERSION = 1;
 constexpr uint8_t FLAG_MEDIA_TIMESTAMP = 0x01;
+constexpr uint8_t FLAG_AUDIO_EPOCH = 0x02;
 constexpr size_t AUDIO_HEADER_SIZE = 32;
 constexpr size_t MAX_DATAGRAM = 65535;
 constexpr uint64_t NSEC_PER_SEC = 1000000000ULL;
@@ -135,16 +137,14 @@ struct CamDroidSource {
     std::thread audio_worker;
     std::thread video_worker;
 
-    bool have_audio_sequence = false;
-    uint32_t last_audio_sequence = 0;
+    nikio::AudioSequence audio_sequence;
     uint64_t audio_packets = 0;
     uint64_t audio_frames = 0;
-    uint64_t audio_gaps = 0;
     uint64_t audio_invalid = 0;
     uint64_t last_audio_log_ns = 0;
     nikio::AudioClock audio_clock;
 
-    uint64_t last_video_sequence = 0;
+    nikio::VideoIdentity video_identity;
     uint64_t video_frames = 0;
     uint64_t video_torn = 0;
     uint64_t video_invalid = 0;
@@ -229,13 +229,9 @@ void audio_receiver_loop(CamDroidSource *ctx)
             continue;
         }
 
-        if (ctx->have_audio_sequence) {
-            const uint32_t expected = ctx->last_audio_sequence + 1U;
-            if (h.sequence != expected)
-                ++ctx->audio_gaps;
-        }
-        ctx->have_audio_sequence = true;
-        ctx->last_audio_sequence = h.sequence;
+        const uint64_t now = os_gettime_ns();
+        if (ctx->audio_sequence.observe(h.sequence, now, (h.flags & FLAG_AUDIO_EPOCH) != 0))
+            ctx->audio_clock.reset_continuity();
 
         obs_source_audio audio{};
         audio.data[0] = buffer.data() + AUDIO_HEADER_SIZE;
@@ -243,7 +239,6 @@ void audio_receiver_loop(CamDroidSource *ctx)
         audio.speakers = h.channels == 1 ? SPEAKERS_MONO : SPEAKERS_STEREO;
         audio.format = AUDIO_FORMAT_16BIT;
         audio.samples_per_sec = h.sample_rate;
-        const uint64_t now = os_gettime_ns();
         audio.timestamp = ctx->audio_clock.next((h.flags & FLAG_MEDIA_TIMESTAMP) != 0,
                                                 h.timestamp_ns, h.frame_count, h.sample_rate, h.sequence, now);
         obs_source_output_audio(ctx->source, &audio);
@@ -253,10 +248,13 @@ void audio_receiver_loop(CamDroidSource *ctx)
 
         if (now - ctx->last_audio_log_ns >= 5ULL * NSEC_PER_SEC) {
             blog(LOG_INFO,
-                 "[NikioCam] audio OK: packets=%llu frames=%llu gaps=%llu invalid=%llu fallback=%llu anchors=%llu media_resumes=%llu format=%uHz/%uch/s16le",
+                 "[NikioCam] audio OK: packets=%llu frames=%llu gaps=%llu missing_estimate=%llu discontinuities=%llu epochs=%llu invalid=%llu fallback=%llu anchors=%llu media_resumes=%llu format=%uHz/%uch/s16le",
                  static_cast<unsigned long long>(ctx->audio_packets),
                  static_cast<unsigned long long>(ctx->audio_frames),
-                 static_cast<unsigned long long>(ctx->audio_gaps),
+                 static_cast<unsigned long long>(ctx->audio_sequence.gap_events),
+                 static_cast<unsigned long long>(ctx->audio_sequence.missing_estimate),
+                 static_cast<unsigned long long>(ctx->audio_sequence.discontinuities),
+                 static_cast<unsigned long long>(ctx->audio_sequence.epochs),
                  static_cast<unsigned long long>(ctx->audio_invalid),
                  static_cast<unsigned long long>(ctx->audio_clock.fallback_packets),
                  static_cast<unsigned long long>(ctx->audio_clock.fallback_anchors),
@@ -343,9 +341,9 @@ bool copy_latest_video(CamDroidSource *ctx, const VideoMapping &m, std::vector<u
                        VideoSlotHeader &out)
 {
     VideoGlobalHeader g{};
-    if (!valid_video_global(m, g) || g.latest_sequence == 0 || g.latest_slot >= VIDEO_SLOT_COUNT)
+    if (!valid_video_global(m, g) || g.latest_slot >= VIDEO_SLOT_COUNT)
         return false;
-    if (g.latest_sequence == ctx->last_video_sequence)
+    if (ctx->video_identity.seen(g.writer_pid, g.latest_sequence))
         return false;
 
     const size_t off = video_slot_offset(g.latest_slot);
@@ -361,10 +359,15 @@ bool copy_latest_video(CamDroidSource *ctx, const VideoMapping &m, std::vector<u
 
     VideoSlotHeader h{};
     std::memcpy(&h, m.base + off, sizeof(h));
-    if (h.sequence != g.latest_sequence || h.pixel_format != VIDEO_PIXEL_I420 || h.width == 0 || h.height == 0 ||
+    if (h.sequence != g.latest_sequence) {
+        ++ctx->video_torn;
+        return false;
+    }
+    if (h.pixel_format != VIDEO_PIXEL_I420 || h.width == 0 || h.height == 0 ||
+        h.width > 3840U || h.height > 2160U ||
         h.payload_bytes == 0 || h.payload_bytes > VIDEO_MAX_PAYLOAD) {
         ++ctx->video_invalid;
-        ctx->last_video_sequence = g.latest_sequence;
+        ctx->video_identity.consume(g.latest_sequence);
         return false;
     }
 
@@ -373,7 +376,7 @@ bool copy_latest_video(CamDroidSource *ctx, const VideoMapping &m, std::vector<u
     const uint64_t expected = static_cast<uint64_t>(h.width) * h.height + 2ULL * chroma_w * chroma_h;
     if (expected != h.payload_bytes || h.stride_y != h.width || h.stride_u != chroma_w || h.stride_v != chroma_w) {
         ++ctx->video_invalid;
-        ctx->last_video_sequence = g.latest_sequence;
+        ctx->video_identity.consume(g.latest_sequence);
         return false;
     }
 
@@ -397,7 +400,7 @@ bool copy_latest_video(CamDroidSource *ctx, const VideoMapping &m, std::vector<u
     }
 
     out = h;
-    ctx->last_video_sequence = h.sequence;
+    ctx->video_identity.consume(h.sequence);
     return true;
 }
 
@@ -446,7 +449,6 @@ void video_receiver_loop(CamDroidSource *ctx)
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
                 continue;
             }
-            ctx->last_video_sequence = 0;
             last_seen_ns = os_gettime_ns();
             blog(LOG_INFO, "[NikioCam] video shared memory connected");
         }
@@ -466,7 +468,9 @@ void video_receiver_loop(CamDroidSource *ctx)
                 ctx->last_video_log_ns = now;
             }
         } else {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            const uint64_t now = os_gettime_ns();
+            const uint64_t idle = now >= last_seen_ns ? now - last_seen_ns : 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(nikio::video_poll_ms(idle)));
         }
 
         /* On POSIX the receiver can unlink/recreate the shm name while OBS still has
@@ -475,7 +479,6 @@ void video_receiver_loop(CamDroidSource *ctx)
         const uint64_t now = os_gettime_ns();
         if (now - last_seen_ns > 3ULL * NSEC_PER_SEC) {
             close_video_mapping(mapping);
-            ctx->last_video_sequence = 0;
             last_seen_ns = now;
             obs_source_output_video(ctx->source, nullptr);
         }
@@ -508,7 +511,7 @@ void source_destroy(void *data)
          "video frames=%llu torn=%llu invalid=%llu",
          static_cast<unsigned long long>(ctx->audio_packets),
          static_cast<unsigned long long>(ctx->audio_frames),
-         static_cast<unsigned long long>(ctx->audio_gaps),
+         static_cast<unsigned long long>(ctx->audio_sequence.gap_events),
          static_cast<unsigned long long>(ctx->audio_invalid),
          static_cast<unsigned long long>(ctx->video_frames),
          static_cast<unsigned long long>(ctx->video_torn),

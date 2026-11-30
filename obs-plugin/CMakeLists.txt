@@ -24,3 +24,7 @@ enable_testing()
 add_executable(nikio-clock-test src/bridge_clock_test.cpp)
 target_compile_features(nikio-clock-test PRIVATE cxx_std_17)
 add_test(NAME nikio-clock-test COMMAND nikio-clock-test)
+
+add_executable(nikio-health-test src/bridge_health_test.cpp)
+target_compile_features(nikio-health-test PRIVATE cxx_std_17)
+add_test(NAME nikio-health-test COMMAND nikio-health-test)
