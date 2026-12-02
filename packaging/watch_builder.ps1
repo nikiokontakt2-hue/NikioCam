@@ -112,6 +112,24 @@ try {
                 $LastNotice = $Notice
             }
         }
+        # Separate Android deployment result; never overwrite DEV build state.
+        try {
+            $consent = Join-Path $Release "android-auto.enabled"
+            $attempt = Join-Path $Release "android-auto-sha.txt"
+            if ($CycleCode -eq 0 -and (Test-Path -LiteralPath $consent) -and
+                (Test-Path -LiteralPath (Join-Path $Release "android-pair.json"))) {
+                $current = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json
+                $previous = if (Test-Path -LiteralPath $attempt) { (Get-Content -Raw -LiteralPath $attempt).Trim() } else { "" }
+                if ($current.status -eq "success" -and $current.sha -eq $Sha -and $previous -ne $Sha) {
+                    & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "deploy_android.ps1") -Automatic
+                    $androidCode = $LASTEXITCODE
+                    if ($androidCode -ne 75) {
+                        $Sha | Set-Content -Encoding ASCII -LiteralPath $attempt
+                    }
+                    Write-Host "Android deployment exit: $androidCode"
+                }
+            }
+        } catch { Write-Warning "Android deployment unavailable; DEV preserved." }
         # Reload reporting helper after a source update; never wait for network delivery.
         try {
             $reportHelper = Join-Path $PSScriptRoot "builder_report.ps1"

@@ -86,7 +86,7 @@ $PolicyOutput = Join-Path $Repo "build\nikio-policy-tests"
 New-Item -ItemType Directory -Force -Path $PolicyOutput | Out-Null
 $PolicySource = Join-Path $Repo "app\src\main\java\com\wificamobs\app"
 $PolicyTests = Join-Path $Repo "tests\java\com\wificamobs\app"
-$Classes = @("AdaptiveExposure", "ThermalPolicy", "CongestionPolicy", "SelectionPolicy", "PowerPolicy", "FpsWindow", "SensorSample", "BitrateUiGate")
+$Classes = @("AdaptiveExposure", "ThermalPolicy", "CongestionPolicy", "SelectionPolicy", "PowerPolicy", "FpsWindow", "SensorSample", "BitrateUiGate", "UpdateReservation")
 $SourceFiles = @()
 foreach ($Class in $Classes) {
     $SourceFiles += (Join-Path $PolicySource ($Class + ".java"))

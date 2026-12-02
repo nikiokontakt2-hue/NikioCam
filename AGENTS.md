@@ -29,3 +29,5 @@ Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
 
 - Unified local GUI builder: reuse installed JDK/SDK without opening Android Studio; Android deployment requires explicit consent, verified matching signature, idle phone, pinned USB and no uninstall. Automatic deployment requires phone-side update reservation; never interrupt capture.
 - NIKIO STANDARD 2.8 lightweight response: maximum about 250 words including continuation prompt (max 70 words), version, builder, HEAD, global progress, main changes, tests and blockers. No cards/widgets/charts/WritingBlock; full detail in repo.
+
+- Mandatory: every continuation prompt is a fenced plain-text code block with copy control, max 70 words. Never use WritingBlock. Keep lightweight response.

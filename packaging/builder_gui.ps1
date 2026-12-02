@@ -334,7 +334,8 @@ try {
     $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
     $ReleaseButton = New-Button "Kandydat RELEASE" 175
     $AndroidButton = New-Button "Aktualizuj Android USB" 185
-    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
+    $AutoAndroidButton = New-Button "Auto Android: wlacz/wylacz" 205
+    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 
     $Log = New-Object Windows.Forms.TextBox
@@ -357,6 +358,19 @@ try {
     $root.Controls.Add($footer,0,4)
 
     $AndroidButton.Add_Click({ Start-AndroidUpdate })
+    $AutoAndroidButton.Add_Click({
+        if ($script:Worker -or $script:Closing) { return }
+        $consent = Join-Path $Release "android-auto.enabled"
+        if (Test-Path -LiteralPath $consent) {
+            Remove-Item -LiteralPath $consent -Force
+            [void][Windows.Forms.MessageBox]::Show("Automatyczne aktualizacje Android wylaczone.","NikioCam")
+        } elseif (-not (Test-Path -LiteralPath (Join-Path $Release "android-pair.json"))) {
+            [void][Windows.Forms.MessageBox]::Show("Najpierw wykonaj reczna aktualizacje USB, aby przypisac telefon.","NikioCam")
+        } elseif ([Windows.Forms.MessageBox]::Show("Zezwolic na automatyczna instalacje tylko przypisanego telefonu z rezerwacja START? Pierwsza aktualizacja do 0.6.88 musi byc reczna.", "NikioCam", "YesNo") -eq "Yes") {
+            New-Item -ItemType File -Path $consent -Force | Out-Null
+            Remove-Item -LiteralPath (Join-Path $Release "android-auto-sha.txt") -ErrorAction SilentlyContinue
+        }
+    })
     $ReleaseButton.Add_Click({ Start-ReleaseCandidate })
     $ReportButton.Add_Click({
         $consent = Join-Path $Release "reporting.enabled"

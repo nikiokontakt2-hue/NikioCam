@@ -6,6 +6,11 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from update_guard import pair, reservation, MIN_GUARD_VERSION
+
+
+class Deferred(RuntimeError):
+    pass
 
 PACKAGE = 'com.wificamobs.app'
 
@@ -40,7 +45,7 @@ def command(*args, timeout=30):
     return result.stdout.strip()
 
 
-def deploy(root, sha, version, code, java, jar):
+def deploy(root, sha, version, code, java, jar, automatic=False, release=False):
     from release_integrity import read_json, digest, sources
     sys.path.insert(0, str(root / 'windows/receiver'))
     from usb_transport import find_adb, _run
@@ -55,11 +60,23 @@ def deploy(root, sha, version, code, java, jar):
     _, apk = sources(root, version)
     adb = find_adb()
     run = lambda *args: _run(adb, *args)
-    serial = run('-d', 'get-serialno').strip()
+    try:
+        serial = run('-d', 'get-serialno').strip()
+    except RuntimeError as exc:
+        raise Deferred('USB phone unavailable') from exc
     if not serial or serial == 'unknown':
-        raise ValueError('USB phone unavailable')
+        raise Deferred('USB phone unavailable')
+    binding = root / 'release/android-pair.json'
+    if release:
+        value = pair(binding, serial)
+        if not reservation(run, value, 'RELEASE'):
+            raise ValueError('Reservation release not confirmed')
+        print('Android reservation released; camera not started.')
+        return
     target = ('-s', serial, 'shell')
     old = installed_version(run(*target, 'dumpsys', 'package', PACKAGE))
+    if automatic and old < MIN_GUARD_VERSION:
+        raise Deferred('Manual bootstrap to guarded APK required')
     if old > code:
         raise ValueError('Downgrade refused')
     with tempfile.TemporaryDirectory(prefix='nikio-apk-') as tmp:
@@ -74,6 +91,7 @@ def deploy(root, sha, version, code, java, jar):
             return signer(command(java, '-jar', jar, 'verify', '--print-certs', path, timeout=120))
         if verify(candidate) != verify(current):
             raise ValueError('APK signing certificate differs; existing app preserved')
+        value = pair(binding, serial, explicit=not automatic)
         if old == code:
             if digest(candidate) != digest(current):
                 raise ValueError('Same version but different APK; refusing replacement')
@@ -81,6 +99,16 @@ def deploy(root, sha, version, code, java, jar):
             return
         if installed_version(run(*target, 'dumpsys', 'package', PACKAGE)) != old:
             raise ValueError('Installed version changed during verification')
+        if old >= MIN_GUARD_VERSION:
+            if not reservation(run, value, 'RESERVE'):
+                raise Deferred('Idle update reservation not granted')
+        else:
+            # One explicit bootstrap from the legacy APK; no unattended installation.
+            status = run(*target, 'am', 'broadcast', '--receiver-foreground',
+                         '-a', PACKAGE + '.USB_STATUS', '-p', PACKAGE)
+            if not re.search(r'\bresult=18\b', status):
+                raise Deferred('Legacy camera not confirmed idle')
+        # Never release the reservation on an ambiguous install outcome.
         install_update(adb, run, candidate, serial)
         if installed_version(run(*target, 'dumpsys', 'package', PACKAGE)) != code:
             raise ValueError('Installation outcome not confirmed; inspect phone')
@@ -95,9 +123,14 @@ def main():
     p.add_argument('code', type=int)
     p.add_argument('java', type=Path)
     p.add_argument('jar', type=Path)
+    p.add_argument('--automatic', action='store_true')
+    p.add_argument('--release', action='store_true')
     args = p.parse_args()
     try:
         deploy(**vars(args))
+    except Deferred as exc:
+        print('Android deferred: ' + str(exc))
+        return 75
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         # Never publish raw ADB output, paths, or phone serials.
         print('Android update blocked or unconfirmed: ' + type(exc).__name__)

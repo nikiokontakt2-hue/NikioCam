@@ -1,3 +1,4 @@
+param([switch]$Automatic, [switch]$ReleaseReservation)
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
@@ -34,6 +35,9 @@ try {
     if (-not $Jar) { throw "Android SDK apksigner.jar not found." }
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $Python)) { throw "Build DEV first." }
-    & $Python (Join-Path $PSScriptRoot "builder_android.py") $Repo $Head $Version.Groups[1].Value $Code.Groups[1].Value $Java $Jar
+    $Extra = @()
+    if ($Automatic) { $Extra += "--automatic" }
+    if ($ReleaseReservation) { $Extra += "--release" }
+    & $Python (Join-Path $PSScriptRoot "builder_android.py") $Repo $Head $Version.Groups[1].Value $Code.Groups[1].Value $Java $Jar @Extra
     exit $LASTEXITCODE
 } finally { Exit-NikioBuildLock $Lease }

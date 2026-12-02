@@ -107,6 +107,15 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private Switch backgroundModeSwitch;
     private Switch usbControlSwitch;
     private boolean usbControlRegistered;
+    private static final String USB_UPDATE_RESERVE = "com.wificamobs.app.USB_UPDATE_RESERVE";
+    private static final String USB_UPDATE_RELEASE = "com.wificamobs.app.USB_UPDATE_RELEASE";
+    private static final String UPDATE_KEY = "reservation";
+    private android.content.SharedPreferences updatePrefs() {
+        return getSharedPreferences("nikio_update_guard", MODE_PRIVATE);
+    }
+    private boolean updateReserved() {
+        return UpdateReservation.active(BuildConfig.VERSION_CODE, updatePrefs().getString(UPDATE_KEY, null));
+    }
     private static final String USB_START = "com.wificamobs.app.USB_START";
     private static final String USB_STOP = "com.wificamobs.app.USB_STOP";
     private static final String USB_STATUS = "com.wificamobs.app.USB_STATUS";
@@ -123,6 +132,29 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 setResultCode(12); return;
             }
             String action = intent.getAction();
+            if (USB_UPDATE_RESERVE.equals(action) || USB_UPDATE_RELEASE.equals(action)) {
+                String token = intent.getStringExtra("token");
+                String stored = updatePrefs().getString(UPDATE_KEY, null);
+                boolean reserve = USB_UPDATE_RESERVE.equals(action);
+                boolean busy = isStreamingNow() || foregroundPending || highSpeedProbeRunning
+                        || highSpeedStream != null || foregroundToken != null || remoteConfigApplying;
+                if (reserve) {
+                    if (!UpdateReservation.canReserve(BuildConfig.VERSION_CODE, stored, token, busy)
+                            || !updatePrefs().edit().putString(UPDATE_KEY, UpdateReservation.value(BuildConfig.VERSION_CODE, token)).commit()) {
+                        setResultCode(42); return;
+                    }
+                    status("Aktualizacja USB: START zablokowany.");
+                } else {
+                    if (!UpdateReservation.canRelease(BuildConfig.VERSION_CODE, stored, token)
+                            || !updatePrefs().edit().remove(UPDATE_KEY).commit()) {
+                        setResultCode(42); return;
+                    }
+                    status("Rezerwacja aktualizacji zwolniona. START pozostaje reczny.");
+                }
+                setResultData("NIKIO_UPDATE:" + token);
+                setResultCode(reserve ? 40 : 41);
+                return;
+            }
             if (USB_BLACK_ON.equals(action) || USB_BLACK_OFF.equals(action) || USB_BLACK_AUTO.equals(action)) {
                 if (!activityResumed || foregroundPending || highSpeedProbeRunning) { setResultCode(14); return; }
                 if (USB_BLACK_ON.equals(action) || USB_BLACK_AUTO.equals(action)) {
@@ -463,6 +495,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         foregroundReceiverRegistered = true;
         // Only ADB shell / privileged senders holding DUMP may issue these commands.
         IntentFilter usbFilter = new IntentFilter(USB_START);
+        usbFilter.addAction(USB_UPDATE_RESERVE);
+        usbFilter.addAction(USB_UPDATE_RELEASE);
         usbFilter.addAction(USB_STOP);
         usbFilter.addAction(USB_STATUS);
         usbFilter.addAction(USB_READ);
@@ -757,6 +791,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     // Only the existing opt-in, DUMP-protected receiver may reach this method.
     // The payload contains changed keys and their expected values, not arbitrary preferences.
     private int applyRemoteConfig(String encoded) throws Exception {
+        if (updateReserved()) return 42;
         if (encoded == null || encoded.length() > 8192) return 23;
         if (!activityResumed || !cameraReady || foregroundPending || highSpeedProbeRunning) return 14;
         android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
@@ -2101,6 +2136,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void runHighSpeedProbe() {
+        if (updateReserved()) { status("Aktualizacja USB: START zablokowany."); return; }
         if (activityDestroyed || !activityResumed || foregroundPending || highSpeedProbeRunning || rtspCamera == null) return;
         if (isStreamingNow()) {
             status("Zatrzymaj kamerę/RTSP przed testem high-speed.");
@@ -2278,6 +2314,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startStreaming() {
+        if (updateReserved()) { status("Aktualizacja USB: START zablokowany."); return; }
         if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || foregroundPending || highSpeedProbeRunning || isStreamingNow()) return;
         if (thermalStopped || (thermalProtectionSwitch.isChecked() && readThermalLevel() >= 4)) {
             if (readThermalLevel() >= 3) {
@@ -2344,6 +2381,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startStreamingInternal() {
+        if (updateReserved()) { status("Aktualizacja USB: START zablokowany."); return; }
         if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || highSpeedProbeRunning || isStreamingNow()) return;
 
         ResolutionOption resolution = selectedResolutionOrNull();
