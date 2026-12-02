@@ -163,6 +163,7 @@ function Refresh-BuildState {
         "NONE" { Set-Label $BuildValue "Brak historii" $muted }
         default { Set-Label $BuildValue "Nieznany stan" $warn }
     }
+    $AndroidButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
     $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending)
     $RetryButton.Enabled = (-not $script:Worker -and -not $script:Closing -and $kind -in @("FAILED","ATTEMPTED"))
     $OpenButton.Enabled = (-not $script:Worker -and -not $script:Closing -and (Test-Path -LiteralPath $Exe))
@@ -191,12 +192,34 @@ function Start-ReleaseCandidate {
         Set-Label $RunValue "RELEASE" $accent
         Set-Label $ReleaseValue "Budowanie" $accent
         Set-Label $TimeValue "W toku..." $muted
+        $AndroidButton.Enabled = $false
         $ReleaseButton.Enabled = $false
         $RetryButton.Enabled = $false
         $OpenButton.Enabled = $false
     } catch {
         $script:Worker = $null
         Set-Label $ReleaseValue "Blad startu" $bad
+    }
+}
+function Start-AndroidUpdate {
+    if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
+    $path = Join-Path $PSScriptRoot "deploy_android.ps1"
+    if ([Windows.Forms.MessageBox]::Show("Zatrzymaj kamere na telefonie i zamknij odbiornik. Zainstalowac zweryfikowany APK DEV przez USB? Nie uruchamiaj kamery do konca operacji.", "NikioCam Android", "YesNo") -ne "Yes") { return }
+    $script:History = Limit-NikioLog ($Log.Text + "`r`n--- ANDROID UPDATE ---`r`n")
+    $script:LastOutputKey = ""
+    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '"'
+    try {
+        $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
+        $script:WorkerMode = "ANDROID"
+        Set-Label $RunValue "Android USB" $accent
+        Set-Label $TimeValue "W toku..." $muted
+        $AndroidButton.Enabled = $false
+        $ReleaseButton.Enabled = $false
+        $RetryButton.Enabled = $false
+        $OpenButton.Enabled = $false
+    } catch {
+        $script:Worker = $null
+        Set-Label $RunValue "Blad startu Android" $bad
     }
 }
 function Start-Cycle {
@@ -213,6 +236,7 @@ function Start-Cycle {
     try {
         $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
         $script:WorkerMode = "DEV"
+        $AndroidButton.Enabled = $false
         $ReleaseButton.Enabled = $false
         Set-Label $RunValue "Praca w tle" $accent
         Set-Label $TimeValue "W toku..." $muted
@@ -309,7 +333,8 @@ try {
     $FolderButton = New-Button "Logi / release" 135
     $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
     $ReleaseButton = New-Button "Kandydat RELEASE" 175
-    foreach ($b in @($Toggle,$Check,$RetryButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
+    $AndroidButton = New-Button "Aktualizuj Android USB" 185
+    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 
     $Log = New-Object Windows.Forms.TextBox
@@ -331,6 +356,7 @@ try {
     $footer.Controls[$footer.Controls.Count-1].AutoSize = $true
     $root.Controls.Add($footer,0,4)
 
+    $AndroidButton.Add_Click({ Start-AndroidUpdate })
     $ReleaseButton.Add_Click({ Start-ReleaseCandidate })
     $ReportButton.Add_Click({
         $consent = Join-Path $Release "reporting.enabled"
@@ -392,7 +418,7 @@ try {
         if ($script:Worker) {
             $event.Cancel = $true
             $script:Closing = $true; $script:Enabled = $false
-            $Toggle.Enabled = $false; $Check.Enabled = $false; $RetryButton.Enabled = $false; $ReleaseButton.Enabled = $false
+            $Toggle.Enabled = $false; $Check.Enabled = $false; $RetryButton.Enabled = $false; $ReleaseButton.Enabled = $false; $AndroidButton.Enabled = $false
             Set-Label $RunValue "Zamkniecie po cyklu" $warn
         } else { $Timer.Stop() }
     })

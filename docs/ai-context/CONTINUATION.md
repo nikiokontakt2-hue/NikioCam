@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.86. Następna: v0.6.87.
+Wersja funkcjonalna: v0.6.87. Następna: v0.6.88.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
 - v0.6.40: fizyczny raport S22 Ultra: w ciemności matryca ok. 30 FPS / 30.3 ms / ISO 3200; przy lepszym świetle ok. 59.7 FPS / 16.7 ms. H.265 CPU powodował narastanie opóźnienia; termiczny stop level 4. Nie traktować jako aktualny benchmark v0.6.56.
@@ -48,3 +48,9 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 4. Zweryfikować nowy graficzny builder v0.6.64 na Windows (VBS, GUI, odliczanie, błędy, restart po zmianie GUI, logi, skróty, blokady i zachowanie działającej instalacji). Android języki, kreator pierwszego uruchomienia, czytelna diagnostyka; zweryfikować parę JSON/HTML F8 i obsługę błędu zapisu HTML. Nie zmieniać natywnej matrycy bez fizycznego dowodu. Zasilanie/termika pozostają otwarte.
 ## Prompt przenośny
 Kontynuuj wyłącznie NikioCam w nikiokontakt2-hue/NikioCam, main. Pobierz świeży HEAD, przeczytaj AGENTS.md, docs/ai-context/PROJECT_RULES.md, docs/ai-context/CONTINUATION.md, docs/NIKIOCAM_ROADMAP.md, docs/LOCAL_ACCEPTANCE_PL.md, docs/USB_STATYW_PL.md i docs/CAMERA_60FPS_SAMSUNG.md. Kontynuuj konkretny duży pakiet stabilności i bezobsługowego statywu, zgodnie z otwartymi priorytetami. Nie wymuszaj 60 FPS w ciemności, nie zmieniaj automatycznie wybranych FPS/rozdzielczości/ekspozycji, nie omijaj STOP/termiki/zgód. Lokalny builder, bez Actions. Wykonuj rzeczywiste testy, commituj, aktualizuj wersję i checkpoint. Na końcu każdej odpowiedzi daj aktualny prompt kontynuacji z HEAD i realnym zakresem testów.
+
+
+## v0.6.87 — unified builder, Android first stage
+Local GUI button Aktualizuj Android USB uses the same worker lifecycle and checkout lock as DEV/RELEASE. Requires current clean DEV receipt, copied APK digest, one USB target, installed single base APK, matching verified signer via SDK apksigner, no downgrade, fresh explicit idle report via existing install_update, adb install -r, post-install version check. No uninstall, no START. Close receiver and stop camera first; do not start camera during deployment. A concurrent phone START can race the idle check; no unattended auto-install until a phone-side reservation exists. No fresh APK/OBS installation automation yet. Six isolated Python parser tests and compileall of two files passed locally; full deployment, GUI, ADB, signatures, Android/Windows/OBS build and hardware untested. No GitHub Actions. Repo public, no Issues; no report transmission. Global weighted progress unknown.
+
+Next: integration tests of deployment, phone-side idle reservation, opt-in automatic USB deployment with persistent device identity, independent OBS installation, SDK discovery and signing. Keep DEV and RELEASE isolated.

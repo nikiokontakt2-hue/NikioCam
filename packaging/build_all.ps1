@@ -69,6 +69,8 @@ try {
     $ReportStage = "windows"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s (Join-Path $PSScriptRoot ".") -p test_builder_android.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Android deployment policy tests failed." }
     $ReportStage = "manifest"
     $FinalHead = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $FinalHead -ne $Head) { throw "HEAD changed during build; no manifest published." }

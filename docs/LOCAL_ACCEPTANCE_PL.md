@@ -229,3 +229,9 @@ Run local GUI builder. Exercise passing and failing Python suites, subtests, set
 
 ## v0.6.86
 Build current DEV first, verify release/dev-integrity.json, then click Kandydat RELEASE. Verify no DEV state/EXE/APK changes, fresh OBS DLL in temporary stage, Inno path overrides, independent incomplete RELEASE status, candidates/<unique>/NikioCam-CANDIDATE.zip and SHA256.txt. Test stale SHA, modified runtime/APK, failure/defer while active DEV, disk error, old candidate preservation, GUI pause/close, legacy installer compatibility. APK is debug, Windows signature unverified; no distribution approval. Actual Windows build/installer/OBS and physical tests pending.
+
+
+## v0.6.87 — unified builder, Android first stage
+Local GUI button Aktualizuj Android USB uses the same worker lifecycle and checkout lock as DEV/RELEASE. Requires current clean DEV receipt, copied APK digest, one USB target, installed single base APK, matching verified signer via SDK apksigner, no downgrade, fresh explicit idle report via existing install_update, adb install -r, post-install version check. No uninstall, no START. Close receiver and stop camera first; do not start camera during deployment. A concurrent phone START can race the idle check; no unattended auto-install until a phone-side reservation exists. No fresh APK/OBS installation automation yet. Six isolated Python parser tests and compileall of two files passed locally; full deployment, GUI, ADB, signatures, Android/Windows/OBS build and hardware untested. No GitHub Actions. Repo public, no Issues; no report transmission. Global weighted progress unknown.
+
+Test physical USB: stopped/streaming, absent phone, multiple devices, mismatched signer, missing SDK, stale receipt, downgrade, reconnect, same-version different APK, unchanged preferences, close/pause during worker, no automatic START. No production signing claim.
