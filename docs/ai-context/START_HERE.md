@@ -24,3 +24,6 @@ Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady
 NikioCam
 Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź rzeczywisty tytuł rozmowy na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Kontynuuj rollback OBS, podpisy produkcyjne, stabilizację USB i testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
 ```
+
+## Zamknięcie v1.0 i mierzalny postęp
+Obowiązkowo czytaj docs/ai-context/RELEASE_READINESS.md. Stały zakres i 100 punktów, pierwsza ocena 63/100 v0.6.91. Raportuj poprzedni/aktualny wynik, przyrost p.p. i pozostałe punkty, bez sztucznego przyrostu. Zmieniaj punkty wyłącznie przy konkretnym dowodzie. Priorytet: ukończenie istniejących kryteriów, usuwanie regresji i aktualny odbiór sprzętowy, a nie rozszerzanie zakresu. Brak dowodu sprzętowego oznacza niezaliczone kryterium. Nie dodawaj nowych funkcji poza zakresem bez zgody.

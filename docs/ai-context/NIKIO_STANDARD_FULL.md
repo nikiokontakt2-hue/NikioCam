@@ -23,3 +23,6 @@ Nie usuwaj ani nie osłabiaj dotychczasowych wymagań. Żadnych GitHub Actions. 
 8. Niedostępność funkcji zmiany lub weryfikacji tytułu nie blokuje rozwoju aplikacji. Nie zmieniaj innych projektów ani rozmów.
 
 Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady projektu, lokalny builder i zakaz GitHub Actions. Zmiana wyłącznie instrukcji nie podnosi wersji aplikacji, buildera ani globalnego postępu funkcjonalnego.
+
+## Zamknięcie v1.0 i mierzalny postęp
+Obowiązkowo czytaj docs/ai-context/RELEASE_READINESS.md. Stały zakres i 100 punktów, pierwsza ocena 63/100 v0.6.91. Raportuj poprzedni/aktualny wynik, przyrost p.p. i pozostałe punkty, bez sztucznego przyrostu. Zmieniaj punkty wyłącznie przy konkretnym dowodzie. Priorytet: ukończenie istniejących kryteriów, usuwanie regresji i aktualny odbiór sprzętowy, a nie rozszerzanie zakresu. Brak dowodu sprzętowego oznacza niezaliczone kryterium. Nie dodawaj nowych funkcji poza zakresem bez zgody.

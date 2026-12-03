@@ -1,6 +1,7 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.90. Następna: v0.6.91.
+Wersja funkcjonalna: v0.6.91. Następna: v0.6.92.
+Globalny postęp: 63/100 (63%). Pozostało 37%. Pierwszy audyt; brak poprzedniego porównywalnego wyniku. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
 - v0.6.40: fizyczny raport S22 Ultra: w ciemności matryca ok. 30 FPS / 30.3 ms / ISO 3200; przy lepszym świetle ok. 59.7 FPS / 16.7 ms. H.265 CPU powodował narastanie opóźnienia; termiczny stop level 4. Nie traktować jako aktualny benchmark v0.6.56.
@@ -49,7 +50,7 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 ## Prompt przenośny
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Priorytety: podpisany RELEASE, rollback i migracja OBS, regresje USB, optymalizacja oraz testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zamykaj kryteria v1.0, aktualny DEV/RELEASE, USB/OBS, rollback, podpisy i testy. Raportuj ważony postęp. Dokumentuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.87 — unified builder, Android first stage
@@ -88,7 +89,7 @@ Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Priorytety: podpisany RELEASE, rollback i migracja OBS, regresje USB, optymalizacja oraz testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zamykaj kryteria v1.0, aktualny DEV/RELEASE, USB/OBS, rollback, podpisy i testy. Raportuj ważony postęp. Dokumentuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.90 — resumable explicit OBS rollback and signing preparation
@@ -99,5 +100,14 @@ Next: verify physical Windows rollback and normal install failure states, migrat
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Priorytety: podpisany RELEASE, rollback i migracja OBS, regresje USB, optymalizacja oraz testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zamykaj kryteria v1.0, aktualny DEV/RELEASE, USB/OBS, rollback, podpisy i testy. Raportuj ważony postęp. Dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.91 — frozen v1.0 readiness scope and production APK gate
+First auditable weighted baseline 63/100, remaining 37, no prior comparable score. See RELEASE_READINESS.md (12 weighted criteria, source/previous evidence vs open acceptance, frozen scope). Production APK verification helper requires independent SHA256 certificate pin, successful apksigner exit and exactly one matching signer, verifies unchanged source/copy and refuses overwriting an existing artifact. Explicit local build_signed_apk.ps1 uses existing Gradle release signing, clean HEAD, shared build lock, unique staging and local receipt; no device installation or full RELEASE claim. Actual local Linux unittest 7/7 PASS with mocked apksigner, real file copies; Python py_compile 2/2; exact tested blobs release_signing.py d480ae7118d7978671b4dc62403016e2c32f3de5, test_release_signing.py a01fa118705fd334a5ea20960785a7e2a6848cf3. Gradle/PowerShell, real signer and full Windows/OBS/Android build untested. The signing helper's unsuccessful destination may be partial; wrapper discards stage and only publishes on success. Legacy standalone OBS install entry now delegates to guarded current-DEV installer, refuses old unknown plugin directory rather than deleting it; legacy migration and uninstaller remain outstanding. No new camera features, no performance claim, no Actions. No Issues found; no title access. Next: current local DEV and acceptance evidence, fix blockers, complete signed RELEASE and physical testing; no expansion of scope.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zamykaj kryteria v1.0, aktualny DEV/RELEASE, USB/OBS, rollback, podpisy i testy. Raportuj ważony postęp. Dokumentuj, commituj. Bez GitHub Actions.
 ```

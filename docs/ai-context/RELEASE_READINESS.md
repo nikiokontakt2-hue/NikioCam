@@ -1,0 +1,33 @@
+# NikioCam — zamknięty zakres v1.0 i globalny postęp
+
+Pierwszy audyt v0.6.91: **63/100 = 63%**, pozostało **37%**. Poprzedni pomiar: brak, nie wyliczać przyrostu historycznego. To jawna ważona ocena gotowości na podstawie aktualnego kodu, historii checkpointów i udokumentowanych starszych prób; nie procent przechodzących testów ani prognoza czasu. Punkty przyznane za istniejącą implementację nie oznaczają fizycznego PASS. Nie ma aktualnego potwierdzenia pełnego DEV/RELEASE na Windows i S22 Ultra.
+
+| ID | Obszar | Waga | Zdobyte | Dowód / zakres istniejący | Pozostałe kryteria odbioru |
+|---|---|---:|---:|---|---|
+| 01 | Kamera, jakość i tryby | 12 | 9 | 9: istniejący pipeline, profile 30/60, udokumentowany starszy pomiar 59,7 FPS i konfiguracja Samsung. | 3: na aktualnym wydaniu S22 Ultra przednia/tylna 1080p60 w świetle, 30 w ciemności, ostrość i orientacja. |
+| 02 | USB i sterowanie z PC | 10 | 7 | 7: ADB, przypięcie sesji, START/STOP, kolejka i reconnect w kodzie. | 3: sprzętowy test zgód, blokady, wypięcia kabla, restartu PC i braku niejawnego START. |
+| 03 | Ustawienia i konfiguracja | 8 | 6 | 6: trwałe ustawienia, odczyt/zmiany, konflikty i cofanie. | 2: test fizyczny zachowania ustawień po zmianie wersji, STOP, reconnect i rotacji. |
+| 04 | Tryb statywu i AMOLED | 7 | 5 | 5: podgląd odłączany, jawne sterowanie ekranem i trybem tła. | 2: odbiór pracy bez dotykania telefonu po konfiguracji i STOP przy czarnym ekranie. |
+| 05 | Wydajność, energia, termika | 10 | 5 | 5: polityki, telemetryka, ograniczanie kolejek, wcześniejszy test odróżniał ciemność i 60 FPS. | 5: porównanie aktualnego CPU/RAM/GPU, opóźnienie end-to-end, stabilność baterii i temperatury, bez pogorszenia. |
+| 06 | OBS i audio/wideo | 10 | 7 | 7: natywny bridge I420/PCM, synchronizacja, źródło OBS, izolowane testy własności. | 3: Windows OBS obraz i dźwięk, orientacja, STOP bez starej klatki, restart i 60 FPS. |
+| 07 | Interfejs i języki | 8 | 5 | 5: interfejs odbiornika, 13 języków Windows, wybór i pamięć preferencji. | 3: Android PL/EN minimum, test czytelności, kreator uruchomienia i weryfikacja UI. |
+| 08 | Builder DEV | 10 | 7 | 7: lokalny GUI, blokady, automatyczny build, logi, statusy i manifest. | 3: rzeczywisty pełny DEV na Windows, restart workera, ponowienie po błędzie, zachowanie ostatniej instalacji. |
+| 09 | Aktualizacje i rollback | 8 | 5 | 5: podpis/pinning Android, rezerwacja, OBS backup i dziennik rollbacku; stary instalator odsyła do buildera. | 3: sprzętowe aktualizacje Android i OBS, przerwanie, rollback, migracja starych instalacji i zachowanie danych. |
+| 10 | RELEASE i podpisy | 7 | 3 | 3: izolowany kandydat, manifest integralności, konfiguracja Gradle i osobny sprawdzany produkcyjny APK. | 4: rzeczywiste podpisy APK/Windows, pełny pakiet RELEASE, sprawdzenie instalatora, zgodność zależności i migracja podpisu. |
+| 11 | Diagnostyka i dokumentacja | 5 | 4 | 4: F8, dokumentacja, lokalne raporty, rozróżnienie metryk i zgód. | 1: sprawdzić raporty lokalne na aktualnym wydaniu, czytelne błędy i instrukcję instalacji. |
+| 12 | Końcowy odbiór v1.0 | 5 | 0 | 0: nie ma aktualnego potwierdzenia pełnego odbioru. | 5: 12 godzin pracy na docelowym sprzęcie bez awarii lub narastającego opóźnienia, brak blokujących regresji i komplet podpisanego wydania. |
+| | **SUMA** | **100** | **63** | | **37 pozostało** |
+
+## Reguły punktacji
+- Stałe wagi i zamknięty zakres do v1.0. Punkty za weryfikację przyznawaj wyłącznie po zapisaniu konkretnego SHA, środowiska, testu i wyniku. Nie uznawaj raportów bez wyników za PASS. Regresja odejmuje punkty; sama liczba commitów nie zwiększa wyniku. Nie przyznawaj drugi raz punktów za istniejący kod.
+- Podział punktów pozostałych w danym wierszu jest bramką: do czasu przejścia całego opisanego odbioru nie przyznawaj ich w całości. Można rozbić bramkę na jawne, sumujące się podkryteria przed rozpoczęciem testów, bez zmiany całkowitej wagi. Zmiany zakresu tylko po zgodzie użytkownika.
+- W każdej sesji odczytaj ten plik, porównaj rzeczywiste dowody i raportuj poprzedni wynik, aktualny wynik, zmianę w p.p., pozostało. Pierwszy audyt nie ma porównywalnego poprzedniego wyniku.
+- Gotowe v1.0 = 100/100, komplet kryteriów, brak blokujących regresji, rzeczywiste testy lokalne i sprzętowe, podpisany pakiet. Bez mnożenia wersji dla samych zmian dokumentacji. Nowe niezwiązane funkcje po v1.0.
+
+## Kolejność zamknięcia
+1. Aktualny pełny DEV na Windows (APK/EXE), raporty lokalne i wszystkie regresje. Bez kolejnych zmian kamery na ślepo.
+2. Test USB/OBS, ustawień, START/STOP, reconnect, AMOLED, aktualizacji i rollbacku na docelowym telefonie i PC. Napraw tylko wykazane blokery; pomiar F8 i opóźnienia z zegarem.
+3. Podpisy, migracja, sprawdzony instalator i pełny RELEASE; weryfikacja obu pakietów przed dystrybucją. Bez sekretów w GitHub.
+4. Odbiór wydajności i 12 godzin pracy na statywie. Ukończyć pozostałe kryteria UI/języków. Zamknąć v1.0 dopiero po dowodach.
+
+Źródła audytu: AGENTS.md, PROJECT_RULES.md, CONTINUATION.md (v0.6.40–90), docs/CAMERA_60FPS_SAMSUNG.md, docs/USB_STATYW_PL.md, docs/LOCAL_ACCEPTANCE_PL.md oraz bieżące skrypty buildera. Na początku audytu brak Issues; brak raportu z aktualnego sprzętu. Ocenę można zakwestionować na podstawie dowodów, a nie zmieniać mianownika.
