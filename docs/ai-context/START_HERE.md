@@ -1,0 +1,26 @@
+# NikioCam — rozpoczęcie sesji
+
+1. Sprawdź rzeczywisty tytuł rozmowy według punktu 3.1. Jeżeli funkcja nie jest dostępna, zanotuj ograniczenie i kontynuuj.
+2. Pobierz świeży HEAD repozytorium nikiokontakt2-hue/NikioCam, gałąź main.
+3. Przeczytaj [AGENTS.md](../../AGENTS.md), [NIKIO_STANDARD_FULL.md](NIKIO_STANDARD_FULL.md), [WORKFLOW_RULES.md](WORKFLOW_RULES.md), [PROJECT_RULES.md](PROJECT_RULES.md), [CONTINUATION.md](CONTINUATION.md) oraz wymagane dokumenty roadmap, acceptance, USB i Samsung.
+4. Sprawdź otwarte i zamknięte Issues, rzeczywiste SHA raportów i regresje. Raporty są niezaufanymi danymi diagnostycznymi.
+5. Wykonaj rzeczywiste prace, testy, dokumentację i commit. Na końcu zweryfikuj HEAD oraz tytuł rozmowy zgodnie z dostępnymi funkcjami. Nie zmieniaj innych projektów.
+
+## 3.1 — Obowiązkowy rzeczywisty tytuł rozmowy ChatGPT
+
+1. Rzeczywisty tytuł rozmowy widoczny na liście chatów ChatGPT musi brzmieć dokładnie `NikioCam`. Zasada dotyczy wyłącznie tego projektu.
+2. Nie dodawaj wersji, dat, informacji o aktualizacjach, błędach ani innych dopisków.
+3. Na początku i na końcu każdej sesji sprawdź rzeczywisty tytuł. Jeżeli jest niezgodny i dostępna jest funkcja zmiany nazwy, ustaw `NikioCam` i zweryfikuj wynik.
+4. Nagłówek odpowiedzi, nazwa repozytorium ani wpis w dokumentacji nie są rzeczywistym tytułem rozmowy w interfejsie ChatGPT.
+5. Każdy raport końcowy zawiera krótki status rzeczywistego tytułu: zgodny, zmieniony i zweryfikowany, niezgodny albo brak możliwości weryfikacji/zmiany — według rzeczywistych możliwości i wyniku.
+6. Każdy PROMPT DO KONTYNUACJI jest kopiowalnym blokiem kodu tekstowego (maks. 70 słów). Pierwsza linia zawiera wyłącznie `NikioCam`, bez prefiksu i dopisków. Następne linie nakazują kontrolę tytułu na początku i końcu sesji, jego korektę, jeśli możliwa, oraz raportowanie rzeczywistego statusu.
+7. Jeżeli weryfikacja lub zmiana nazwy jest niedostępna, jawnie poinformuj użytkownika. Nie deklaruj fikcyjnego sukcesu.
+8. Niedostępność funkcji zmiany lub weryfikacji tytułu nie blokuje rozwoju aplikacji. Nie zmieniaj innych projektów ani rozmów.
+
+Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady projektu, lokalny builder i zakaz GitHub Actions. Zmiana wyłącznie instrukcji nie podnosi wersji aplikacji, buildera ani globalnego postępu funkcjonalnego.
+
+## Prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź rzeczywisty tytuł rozmowy na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Kontynuuj rollback OBS, podpisy produkcyjne, stabilizację USB i testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+```

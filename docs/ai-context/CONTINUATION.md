@@ -47,8 +47,10 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 3. Optymalizacja bez restartów, stabilny tryb statywu, USB recovery po zmianach stanu, dalszy audyt regresji; weryfikacja pamięci ostatniego sprawdzonego trybu z v0.6.62 na fizycznym telefonie; nie utożsamiać z globalnie optymalną konfiguracją.
 4. Zweryfikować nowy graficzny builder v0.6.64 na Windows (VBS, GUI, odliczanie, błędy, restart po zmianie GUI, logi, skróty, blokady i zachowanie działającej instalacji). Android języki, kreator pierwszego uruchomienia, czytelna diagnostyka; zweryfikować parę JSON/HTML F8 i obsługę błędu zapisu HTML. Nie zmieniać natywnej matrycy bez fizycznego dowodu. Zasilanie/termika pozostają otwarte.
 ## Prompt przenośny
-Kontynuuj wyłącznie NikioCam w nikiokontakt2-hue/NikioCam, main. Pobierz świeży HEAD, przeczytaj AGENTS.md, docs/ai-context/PROJECT_RULES.md, docs/ai-context/CONTINUATION.md, docs/NIKIOCAM_ROADMAP.md, docs/LOCAL_ACCEPTANCE_PL.md, docs/USB_STATYW_PL.md i docs/CAMERA_60FPS_SAMSUNG.md. Kontynuuj konkretny duży pakiet stabilności i bezobsługowego statywu, zgodnie z otwartymi priorytetami. Nie wymuszaj 60 FPS w ciemności, nie zmieniaj automatycznie wybranych FPS/rozdzielczości/ekspozycji, nie omijaj STOP/termiki/zgód. Lokalny builder, bez Actions. Wykonuj rzeczywiste testy, commituj, aktualizuj wersję i checkpoint. Na końcu każdej odpowiedzi daj aktualny prompt kontynuacji z HEAD i realnym zakresem testów.
-
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź rzeczywisty tytuł rozmowy na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Kontynuuj rollback OBS, podpisy produkcyjne, stabilizację USB i testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+```
 
 ## v0.6.87 — unified builder, Android first stage
 Local GUI button Aktualizuj Android USB uses the same worker lifecycle and checkout lock as DEV/RELEASE. Requires current clean DEV receipt, copied APK digest, one USB target, installed single base APK, matching verified signer via SDK apksigner, no downgrade, fresh explicit idle report via existing install_update, adb install -r, post-install version check. No uninstall, no START. Close receiver and stop camera first; do not start camera during deployment. A concurrent phone START can race the idle check; no unattended auto-install until a phone-side reservation exists. No fresh APK/OBS installation automation yet. Six isolated Python parser tests and compileall of two files passed locally; full deployment, GUI, ADB, signatures, Android/Windows/OBS build and hardware untested. No GitHub Actions. Repo public, no Issues; no report transmission. Global weighted progress unknown.
@@ -66,3 +68,25 @@ Next: regression tests and full integration of guarded deployment, recovery GUI,
 New opt-in OBS deployment in GUI/watch worker, current clean successful DEV required, fresh isolated DLL build and locale staging, no process termination/elevation, checks OBS and receiver idle. Python transaction verifies both known files, refuses links, unknown files, legacy directory and interrupted staging; stages outside plugin discovery, moves current plugin to one previous backup, restores it when publication fails with missing target. Explicit recovery can restore missing target from backup when no staging directory remains. If target exists after error, rollback fails, or interruption leaves stage, manual repair required; no deletion of uncertain target. Concurrent OBS launch cannot be atomically excluded and Windows process/ACL behavior untested. Legacy standalone installer still unchanged; no production signing, dependency pinning or actual DLL build here. Separate local deploy-android.json and deploy-obs.json records (SHA, status, code), automatic hard result deduplication, explicit retries/recovery; no remote upload. Android recovery no longer needs DEV receipt or SDK signing tools, requires paired phone and explicit confirmation; mismatched device defers before APK transfer. Auto modes experimental and disabled by default (existing consent retained), no camera change. Actual Linux Python unittest 9/9 PASS (fake files, real directory renames and injected failures), compileall 2/2; tested blobs obs_deploy.py a2a494c109d4da502dc00c12d88dee35842f0cea, test_obs_deploy.py c26070806502defacf0881ca57170703f4c8ce34. PowerShell/WinForms, Android integration, OBS runtime, real signature and device tests not executed. No measured performance changes, no Actions. Global weighted progress unknown. No Issues found; no reporting mutation.
 
 Next: Windows acceptance, crash journal and explicit full rollback, legacy OBS installer migration, cross-checkout deployment exclusion, stable signed production APK/EXE, pinned OBS template, Android end-to-end recovery tests and independent status evidence. Copyable fenced prompt, max 70 words.
+
+## Aktualizacja instrukcji (bez zmiany wersji)
+Dodano punkt 3.1 o rzeczywistym tytule rozmowy i pliki wejściowe standardu. Wersja funkcjonalna pozostaje v0.6.89; kolejna funkcjonalna v0.6.90. Nie zmieniono kodu ani postępu funkcjonalnego. W tej sesji brak funkcji odczytu lub zmiany tytułu rozmowy; nie potwierdzono nazwy w interfejsie.
+
+## 3.1 — Obowiązkowy rzeczywisty tytuł rozmowy ChatGPT
+
+1. Rzeczywisty tytuł rozmowy widoczny na liście chatów ChatGPT musi brzmieć dokładnie `NikioCam`. Zasada dotyczy wyłącznie tego projektu.
+2. Nie dodawaj wersji, dat, informacji o aktualizacjach, błędach ani innych dopisków.
+3. Na początku i na końcu każdej sesji sprawdź rzeczywisty tytuł. Jeżeli jest niezgodny i dostępna jest funkcja zmiany nazwy, ustaw `NikioCam` i zweryfikuj wynik.
+4. Nagłówek odpowiedzi, nazwa repozytorium ani wpis w dokumentacji nie są rzeczywistym tytułem rozmowy w interfejsie ChatGPT.
+5. Każdy raport końcowy zawiera krótki status rzeczywistego tytułu: zgodny, zmieniony i zweryfikowany, niezgodny albo brak możliwości weryfikacji/zmiany — według rzeczywistych możliwości i wyniku.
+6. Każdy PROMPT DO KONTYNUACJI jest kopiowalnym blokiem kodu tekstowego (maks. 70 słów). Pierwsza linia zawiera wyłącznie `NikioCam`, bez prefiksu i dopisków. Następne linie nakazują kontrolę tytułu na początku i końcu sesji, jego korektę, jeśli możliwa, oraz raportowanie rzeczywistego statusu.
+7. Jeżeli weryfikacja lub zmiana nazwy jest niedostępna, jawnie poinformuj użytkownika. Nie deklaruj fikcyjnego sukcesu.
+8. Niedostępność funkcji zmiany lub weryfikacji tytułu nie blokuje rozwoju aplikacji. Nie zmieniaj innych projektów ani rozmów.
+
+Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady projektu, lokalny builder i zakaz GitHub Actions. Zmiana wyłącznie instrukcji nie podnosi wersji aplikacji, buildera ani globalnego postępu funkcjonalnego.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź rzeczywisty tytuł rozmowy na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Kontynuuj rollback OBS, podpisy produkcyjne, stabilizację USB i testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+```

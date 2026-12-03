@@ -225,3 +225,8 @@ See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for project notices.
 ## License
 
 NikioCam is released under the MIT License. See [`LICENSE`](LICENSE).
+
+
+## Development instructions
+
+For continuation of NikioCam development, see [START_HERE](docs/ai-context/START_HERE.md), [NIKIO STANDARD 2.8](docs/ai-context/NIKIO_STANDARD_FULL.md), [workflow](docs/ai-context/WORKFLOW_RULES.md), [AGENTS.md](AGENTS.md), and the [current checkpoint](docs/ai-context/CONTINUATION.md). These instructions apply only to NikioCam. The required actual ChatGPT conversation title is `NikioCam`; verify it at the start and end when possible and report honestly if unavailable. Documentation-only changes do not increment the application version.

@@ -18,7 +18,7 @@ Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
 - User explicitly prioritizes unattended tripod operation and stability over forcing 60 FPS in darkness. Preserve chosen resolution/FPS/exposure; AUTO must not enable adaptive exposure or fixed60. Advise additional light instead. No automatic camera START after STOP, thermal stop, crash or lock; keep manual START/STOP and security protections. Reconnect the receiver to an already active stream only.
 
 ## Continuation contract (mandatory)
-- Read docs/ai-context/CONTINUATION.md and docs/ai-context/PROJECT_RULES.md at the beginning of every new session, plus the roadmap and local acceptance instructions. Fetch fresh main before changes.
+- Read docs/ai-context/START_HERE.md, docs/ai-context/NIKIO_STANDARD_FULL.md, docs/ai-context/WORKFLOW_RULES.md, docs/ai-context/CONTINUATION.md and docs/ai-context/PROJECT_RULES.md at the beginning of every new session, plus the roadmap and local acceptance instructions. Fetch fresh main before changes.
 - At the end of every response about NikioCam, including errors, questions and partial releases, give a ready-to-copy continuation prompt with the repo, fresh version/HEAD if known, instructions, completed and unverified work, and next concrete priorities. Never invent a HEAD, progress number or test result.
 - Update CONTINUATION.md in each functional release; carry forward open problems and the actual verification scope. Prefer substantive coherent batches, but do not stack unverified risky camera changes.
 - Builder requirements: local builds only, continuous mode checks remote commits every 30 seconds, serial builds, no retry of the same failed commit unless manually requested, preserve last working installation on failure, keep errors visible and return to waiting. Maintain desktop shortcuts for builder/program. No in-app internet updater. Explicit local APK install from PC is a user-directed deployment of builder output, not an internet updater. Implement and verify missing builder features rather than assume they already exist.
@@ -33,3 +33,16 @@ Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
 - Mandatory: every continuation prompt is a fenced plain-text code block with copy control, max 70 words. Never use WritingBlock. Keep lightweight response.
 
 - Separate local Android/OBS deployment results from DEV build. OBS automatic mode opt-in; never stop OBS, elevate automatically, delete unknown installations or assert runtime compatibility from file-copy tests.
+
+## 3.1 — Obowiązkowy rzeczywisty tytuł rozmowy ChatGPT
+
+1. Rzeczywisty tytuł rozmowy widoczny na liście chatów ChatGPT musi brzmieć dokładnie `NikioCam`. Zasada dotyczy wyłącznie tego projektu.
+2. Nie dodawaj wersji, dat, informacji o aktualizacjach, błędach ani innych dopisków.
+3. Na początku i na końcu każdej sesji sprawdź rzeczywisty tytuł. Jeżeli jest niezgodny i dostępna jest funkcja zmiany nazwy, ustaw `NikioCam` i zweryfikuj wynik.
+4. Nagłówek odpowiedzi, nazwa repozytorium ani wpis w dokumentacji nie są rzeczywistym tytułem rozmowy w interfejsie ChatGPT.
+5. Każdy raport końcowy zawiera krótki status rzeczywistego tytułu: zgodny, zmieniony i zweryfikowany, niezgodny albo brak możliwości weryfikacji/zmiany — według rzeczywistych możliwości i wyniku.
+6. Każdy PROMPT DO KONTYNUACJI jest kopiowalnym blokiem kodu tekstowego (maks. 70 słów). Pierwsza linia zawiera wyłącznie `NikioCam`, bez prefiksu i dopisków. Następne linie nakazują kontrolę tytułu na początku i końcu sesji, jego korektę, jeśli możliwa, oraz raportowanie rzeczywistego statusu.
+7. Jeżeli weryfikacja lub zmiana nazwy jest niedostępna, jawnie poinformuj użytkownika. Nie deklaruj fikcyjnego sukcesu.
+8. Niedostępność funkcji zmiany lub weryfikacji tytułu nie blokuje rozwoju aplikacji. Nie zmieniaj innych projektów ani rozmów.
+
+Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady projektu, lokalny builder i zakaz GitHub Actions. Zmiana wyłącznie instrukcji nie podnosi wersji aplikacji, buildera ani globalnego postępu funkcjonalnego.
