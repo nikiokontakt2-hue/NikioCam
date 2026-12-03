@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from datetime import datetime, timezone
 from urllib import request, error
 from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
@@ -249,6 +250,43 @@ def flush(directory, get_token=credential, make_call=api):
     return next((s for s in statuses if s != 'pending'), 'pending' if statuses else ('up_to_date' if had_entries else 'no_reports'))
 
 
+def heartbeat(directory, call, enabled, status):
+    """Report transport activity separately from build success; at most hourly."""
+    if not enabled():
+        return 'disabled'
+    if status not in ('no_reports', 'pending', 'up_to_date', 'report_error'):
+        return status
+    destination = destination_status(call('GET', '', None))
+    if destination != 'ready':
+        return destination
+    hour = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:00:00Z')
+    marker = hour + ' ' + status
+    receipt = directory / 'heartbeat-diagnostics.txt'
+    if receipt.is_file() and receipt.read_text(encoding='utf-8') == marker:
+        return 'sent'
+    issues = call('GET', '/issues?state=all&per_page=100', None)
+    if not isinstance(issues, list) or len(issues) >= 100:
+        return 'issue_lookup_limit'
+    matches = [i for i in issues if i.get('title') == 'NikioCam | REPORTER' and 'pull_request' not in i]
+    if len(matches) != 1:
+        return 'reporter_issue_missing'
+    number = matches[0].get('number')
+    if type(number) is not int or number <= 0:
+        return 'invalid_issue'
+    if not enabled():
+        return 'disabled'
+    destination = destination_status(call('GET', '', None))
+    if destination != 'ready':
+        return destination
+    payload = {'body': 'Local reporting worker heartbeat (UTC hour): ' + hour +
+               '\nTransport status: ' + status +
+               '\nThis is not a build, deployment or device-test result.'}
+    if matches[0].get('body') != payload['body']:
+        call('PATCH', '/issues/' + str(number), payload)
+    atomic_text(receipt, marker)
+    return 'sent'
+
+
 def main():
     # Windows-only detached worker; exclusive lock survives process failure.
     import msvcrt
@@ -265,6 +303,14 @@ def main():
         try:
             try:
                 status = flush(directory)
+                if status in ('no_reports', 'pending', 'up_to_date', 'report_error'):
+                    token = credential()
+                    if token:
+                        signal = heartbeat(directory, lambda method, suffix, data: api(token, method, suffix, data), lambda: (directory / 'reporting.enabled').is_file(), status)
+                        if signal != 'sent':
+                            status = signal
+                    else:
+                        status = 'auth_required'
             except error.HTTPError as exc:
                 status = ('auth_required' if exc.code in (401, 403) else
                           'destination_unavailable' if exc.code == 404 else 'network_error')

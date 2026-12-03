@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from builder_report import REPO, BASE, destination_status, safe_report, body, deliver, flush
+from builder_report import REPO, BASE, destination_status, safe_report, body, deliver, flush, heartbeat
 
 
 def sample(mode='DEV', **kw):
@@ -81,6 +81,26 @@ class Tests(unittest.TestCase):
             safe_report(sample('OBS'), 'OBS')
         with self.assertRaises(ValueError):
             safe_report(sample(stage='deployment', result='failed', code=1), 'DEV')
+
+    def test_heartbeat_no_build_claim_and_dedup(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            api = FakeAPI(issues=[dict(title='NikioCam | REPORTER', number=5)])
+            self.assertEqual(heartbeat(directory, api, lambda: True, 'no_reports'), 'sent')
+            self.assertEqual(len(api.writes), 1)
+            self.assertIn('Transport status: no_reports', api.writes[0][2]['body'])
+            self.assertNotIn('success', api.writes[0][2]['body'])
+            self.assertEqual(heartbeat(directory, api, lambda: True, 'no_reports'), 'sent')
+            self.assertEqual(len(api.writes), 1)
+
+    def test_heartbeat_private_gate_and_opt_out(self):
+        with tempfile.TemporaryDirectory() as root:
+            for api, enabled, expected in ((FakeAPI(False), True, 'private_required'),
+                                           (FakeAPI(), False, 'disabled'),
+                                           (FakeAPI(has_issues=False), True, 'issues_required'),
+                                           (FakeAPI(), True, 'reporter_issue_missing')):
+                self.assertEqual(heartbeat(Path(root), api, lambda: enabled, 'no_reports'), expected)
+                self.assertEqual(api.writes, [])
 
     def test_opt_out(self):
         api = FakeAPI()

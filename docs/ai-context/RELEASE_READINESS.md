@@ -61,3 +61,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.00
 63/100 → 63/100 (+0 p.p.), pozostało 37. Prywatne Issues #1–#4 faktycznie utworzone; raporty wdrożeń i preflight rozszerzone, 16/16 izolowanych testów PASS. Brak dowodu dostarczenia lokalnego raportu i odbioru sprzętowego, bez dodatkowych punktów.
+
+## Aktualizacja v0.7.01
+63/100 → 63/100 (+0 p.p.). Dodano niezależny heartbeat raportera. Brak faktycznego raportu lokalnego, testy runtime i RELEASE nadal niepotwierdzone.

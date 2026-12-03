@@ -90,10 +90,19 @@ function Start-NikioReportWorker([string]$Root) {
         $args = '"' + $scriptPath + '"'
         if (-not (Test-Path -LiteralPath $python)) {
             $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
-            if (-not $launcher) { return }
-            $python = $launcher.Source
-            $args = '-3 ' + $args
+            if (-not $launcher) {
+                $launcher = Get-Command python.exe -ErrorAction SilentlyContinue
+                if (-not $launcher) { "python_missing" | Set-Content -Encoding ASCII -LiteralPath (Join-Path $dir "report-status.txt"); return }
+                $python = $launcher.Source
+            } else {
+                $python = $launcher.Source
+                $args = '-3 ' + $args
+            }
+        } else {
+            # Existing virtual environment needs no launcher arguments.
         }
+        # Worker launch is independent of the build result.
+        
         Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $Root -WindowStyle Hidden | Out-Null
     } catch { Write-Warning "Nie uruchomiono workera raportowania." }
 }

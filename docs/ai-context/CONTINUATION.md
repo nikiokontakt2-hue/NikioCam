@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.00. Następna: v0.7.01 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.7.01. Następna: v0.7.02 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -201,4 +201,13 @@ Verified source main 15ac483cf185a82f9f970f0d26623ce69bf48454. Private nikiokont
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#4 i komentarze, zweryfikuj dostarczenie v0.7.00, automatycznie uzupełniaj diagnostykę, naprawiaj regresje, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.01 — independent reporter heartbeat
+All four private Issues #1–#4 and comments checked; initialization only, zero actual reports. Added separate REPORTER heartbeat (UTC hour and transport status, no build claim), consent and exact private destination checks, deduplication per hour/status, Python fallback and visible missing Python status, immediate worker launch on reporting toggle. Added two unittest methods; not executed in this session. Source inspection only, Windows and actual local delivery remain unverified. Heartbeat requires #5 REPORTER and working local credentials/consent. Global 63/100, unchanged; no Actions. Title inaccessible.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat i raporty v0.7.01, rozszerzaj diagnostykę, naprawiaj regresje, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

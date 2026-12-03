@@ -134,6 +134,7 @@ function Refresh-ReportState {
     switch ($status) {
         "up_to_date" { Set-Label $ReportValue "Aktualne" $good }
         "no_reports" { Set-Label $ReportValue "Brak raportow" $warn }
+        "reporter_issue_missing" { Set-Label $ReportValue "Brak Issue REPORTER" $warn }
         "pending" { Set-Label $ReportValue "Kolejka raportow" $warn }
         "issue_lookup_limit" { Set-Label $ReportValue "Limit Issues" $warn }
         "private_required" { Set-Label $ReportValue "Wymagane private" $warn }
@@ -142,6 +143,7 @@ function Refresh-ReportState {
         "auth_required" { Set-Label $ReportValue "Brak uprawnien" $warn }
         "network_error" { Set-Label $ReportValue "Offline" $warn }
         "report_error" { Set-Label $ReportValue "Blad raportu" $bad }
+        "python_missing" { Set-Label $ReportValue "Brak Python" $warn }
         "duplicate_issue" { Set-Label $ReportValue "Duplikat Issues" $warn }
         default { Set-Label $ReportValue "Oczekiwanie" $muted }
     }
@@ -420,6 +422,7 @@ try {
         elseif ([Windows.Forms.MessageBox]::Show("Zezwolic na automatyczna wysylke bezpiecznych raportow technicznych do prywatnego NikioCam-Diagnostics? Wymagane wlaczone Issues. Bez surowych logow i sekretow.", "NikioCam", "YesNo") -eq "Yes") {
             New-Item -ItemType File -Path $consent -Force | Out-Null
         }
+        try { . (Join-Path $PSScriptRoot "builder_report.ps1"); Start-NikioReportWorker $Repo } catch {}
         Refresh-ReportState
     })
     $Toggle.Add_Click({
