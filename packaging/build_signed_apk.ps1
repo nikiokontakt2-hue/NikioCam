@@ -35,6 +35,14 @@ try {
     $Stage = Join-Path $Parent (".stage-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $Stage | Out-Null
     $Source = Join-Path $Repo "app\build\outputs\apk\release\app-release.apk"
+    # A previous Gradle output must not be accepted as evidence of this build.
+    if (Test-Path -LiteralPath $Source) {
+        $Old = Get-Item -LiteralPath $Source -Force
+        if ($Old.PSIsContainer -or ($Old.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unexpected previous APK output."
+        }
+        Remove-Item -LiteralPath $Source -Force
+    }
     Push-Location $Repo
     try {
         # No raw Gradle output in normal builder reports. No persistent daemon.

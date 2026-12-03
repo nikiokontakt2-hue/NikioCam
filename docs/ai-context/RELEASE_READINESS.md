@@ -31,3 +31,6 @@ Pierwszy audyt v0.6.91: **63/100 = 63%**, pozostało **37%**. Poprzedni pomiar: 
 4. Odbiór wydajności i 12 godzin pracy na statywie. Ukończyć pozostałe kryteria UI/języków. Zamknąć v1.0 dopiero po dowodach.
 
 Źródła audytu: AGENTS.md, PROJECT_RULES.md, CONTINUATION.md (v0.6.40–90), docs/CAMERA_60FPS_SAMSUNG.md, docs/USB_STATYW_PL.md, docs/LOCAL_ACCEPTANCE_PL.md oraz bieżące skrypty buildera. Na początku audytu brak Issues; brak raportu z aktualnego sprzętu. Ocenę można zakwestionować na podstawie dowodów, a nie zmieniać mianownika.
+
+## Aktualizacja v0.6.92
+63/100 → 63/100 (+0 p.p.), pozostało 37. Testy izolowane podpisu 10/10 PASS, bez dowodu rzeczywistego DEV/RELEASE ani sprzętu. Żadna pozostała bramka niezaliczona. Priorytet: uruchomić graficzny builder na Windows i odczytać lokalny raport DEV oraz F8 z telefonu; dopiero na tej podstawie kolejne poprawki. Nie podnosić wyniku od samej liczby commitów.

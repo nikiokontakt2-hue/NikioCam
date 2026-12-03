@@ -15,3 +15,6 @@ Windows: use a locally available trusted signing certificate and Windows SDK sig
 
 ## v0.6.91
 Optional explicit `packaging/build_signed_apk.ps1 -Java <absolute java.exe> -ApksignerJar <absolute apksigner.jar>` uses existing local signing variables plus `NIKIO_RELEASE_CERT_SHA256` (64 hex digits, independently obtained from intended certificate). Run from clean checkout with receiver closed. Never share passwords. Output is a unique `release/production/apk-*` directory with APK and receipt; not a full RELEASE, not auto-installed. On failure staging is discarded; inspect local build output only under controlled local debugging. Existing candidates/DEV are unchanged. Real signature verification and Windows signing still required.
+
+## v0.6.92
+Verification publishes via exclusive same-volume hard link from a flushed temporary APK. Unsupported filesystems fail closed; use local NTFS and verify. Old generated Gradle release output is removed before the explicit build, not previous published production packages. Windows signing and full RELEASE remain incomplete.

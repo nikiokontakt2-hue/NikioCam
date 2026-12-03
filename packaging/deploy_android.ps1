@@ -1,4 +1,4 @@
-param([switch]$Automatic, [switch]$ReleaseReservation)
+param([switch]$Automatic, [switch]$ReleaseReservation, [string]$ExpectedHead = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
@@ -7,6 +7,7 @@ try {
     if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { Write-Host "Close receiver first."; exit 75 }
     $Head = & git -C $Repo rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $Head -notmatch '^[0-9a-f]{40}$') { throw "Invalid HEAD." }
+    if ($ExpectedHead -and $Head -cne $ExpectedHead) { exit 75 }
     $Dirty = & git -C $Repo status --porcelain --untracked-files=no
     if ($LASTEXITCODE -ne 0 -or $Dirty) { throw "Clean checkout required." }
     $Gradle = Get-Content -Raw (Join-Path $Repo "app\build.gradle")

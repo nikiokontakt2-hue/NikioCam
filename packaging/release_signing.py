@@ -46,16 +46,14 @@ def stage_apk(source, dest, java, jar, expected, execute=subprocess.run):
         verify_signer(result.stdout, expected)
         if hash_file(candidate) != before or hash_file(source) != before:
             raise ValueError('APK changed during verification')
-        # Exclusive destination; never overwrite a prior verified artifact.
+        # Flush verified bytes before atomic, exclusive publication on the same volume.
+        # On filesystems without hard-link support fail closed; never copy to final name.
+        with candidate.open('r+b') as stream:
+            os.fsync(stream.fileno())
         try:
-            with dest.open('xb') as stream, candidate.open('rb') as src:
-                shutil.copyfileobj(src, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
+            os.link(candidate, dest)
         except FileExistsError:
             raise ValueError('Destination already exists') from None
-        if hash_file(dest) != before:
-            raise ValueError('Staged APK hash mismatch')
         return before
 
 

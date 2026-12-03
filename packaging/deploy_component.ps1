@@ -6,6 +6,11 @@ param(
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
+New-Item -ItemType Directory -Force -Path $Release | Out-Null
+try {
+    $StatusLease = [IO.File]::Open((Join-Path $Release ("deploy-" + $Component + ".lock")), "OpenOrCreate", "ReadWrite", "None")
+} catch [System.IO.IOException] { exit 75 }
+try {
 $Head = & git -C $Repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $Head -notmatch '^[0-9a-f]{40}$') { exit 1 }
 $StatePath = Join-Path $Release ("deploy-" + $Component + ".json")
@@ -34,7 +39,7 @@ Save-ComponentState "attempting" -1
 $Code = 1
 try {
     $Child = Join-Path $PSScriptRoot ("deploy_" + $Component + ".ps1")
-    $Args = @()
+    $Args = @("-ExpectedHead", $Head)
     if ($Component -eq "android" -and $Automatic) { $Args += "-Automatic" }
     if ($Recover) {
         if ($Component -eq "android") { $Args += "-ReleaseReservation" }
@@ -47,3 +52,4 @@ try {
     Save-ComponentState $Status $Code
 }
 exit $Code
+} finally { $StatusLease.Dispose() }

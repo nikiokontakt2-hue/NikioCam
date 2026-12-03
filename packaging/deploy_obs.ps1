@@ -1,4 +1,4 @@
-param([switch]$Recover)
+param([switch]$Recover, [string]$ExpectedHead = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
@@ -9,6 +9,10 @@ try {
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $Python)) { throw "Build DEV first." }
     $Target = Join-Path $env:ProgramData "obs-studio"
+    if ($ExpectedHead) {
+        $Current = & git -C $Repo rev-parse HEAD
+        if ($LASTEXITCODE -ne 0 -or $Current -cne $ExpectedHead) { exit 75 }
+    }
     if ($Recover) {
         & $Python (Join-Path $PSScriptRoot "obs_deploy.py") $Target $Target --recover
         exit $LASTEXITCODE
