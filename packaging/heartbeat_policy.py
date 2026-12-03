@@ -1,0 +1,78 @@
+"""Final allowlist for reporter heartbeat and stable payload identity."""
+import hashlib
+import re
+
+MODES = ('dev', 'release', 'android', 'obs')
+STATUSES = ('no_reports', 'pending', 'up_to_date', 'report_error')
+
+
+def normalize_metadata(value):
+    if not isinstance(value, dict):
+        return {}
+    fields = {}
+    sha = value.get('checkout_sha')
+    if isinstance(sha, str) and re.fullmatch('[0-9a-f]{40}', sha):
+        fields['checkout_sha'] = sha
+    version = value.get('checkout_version')
+    if isinstance(version, str) and re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}-nikio', version):
+        fields['checkout_version'] = version
+    for mode in MODES:
+        key = mode + '_snapshot_present'
+        if type(value.get(key)) is bool:
+            fields[key] = value[key]
+    for mode in ('dev', 'release'):
+        key = mode + '_queued'
+        count = value.get(key)
+        if type(count) is int and 0 <= count <= 129:
+            fields[key] = count
+    return fields
+
+
+def heartbeat_payload(hour, status, metadata):
+    if not isinstance(hour, str) or not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:00:00Z', hour):
+        raise ValueError('hour')
+    if status not in STATUSES:
+        raise ValueError('status')
+    fields = normalize_metadata(metadata)
+    lines = ['Local reporting worker heartbeat (UTC hour): ' + hour,
+             'Transport status: ' + status]
+    lines.extend(f'{key}: {value}' for key, value in fields.items())
+    lines.append('This is not a build, deployment or device-test result.')
+    text = '\n'.join(lines)
+    return {'body': text}, hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def send_heartbeat(directory, call, enabled, check_destination, write_receipt, hour, status, metadata=None):
+    if not enabled():
+        return 'disabled'
+    if status not in STATUSES:
+        return status
+    payload, marker = heartbeat_payload(hour, status, metadata)
+    destination = check_destination(call('GET', '', None))
+    if destination != 'ready':
+        return destination
+    receipt = directory / 'heartbeat-diagnostics.txt'
+    if receipt.is_file():
+        with receipt.open('r', encoding='utf-8') as stream:
+            if stream.read(65) == marker:
+                return 'sent'
+    issues = call('GET', '/issues?state=all&per_page=100', None)
+    if not isinstance(issues, list) or len(issues) >= 100:
+        return 'issue_lookup_limit'
+    matches = [i for i in issues if isinstance(i, dict) and i.get('title') == 'NikioCam | REPORTER' and 'pull_request' not in i]
+    if len(matches) != 1:
+        return 'reporter_issue_missing'
+    number = matches[0].get('number')
+    if type(number) is not int or number <= 0:
+        return 'invalid_issue'
+    if not enabled():
+        return 'disabled'
+    destination = check_destination(call('GET', '', None))
+    if destination != 'ready':
+        return destination
+    if not enabled():
+        return 'disabled'
+    if matches[0].get('body') != payload['body']:
+        call('PATCH', '/issues/' + str(number), payload)
+    write_receipt(receipt, marker)
+    return 'sent'

@@ -43,3 +43,6 @@ Kod: nikiokontakt2-hue/NikioCam, main, bez zmian widoczności. Jedyny docelowy k
 
 ## Kanał aktywny po stronie GitHub
 NikioCam-Diagnostics: #1 DEV, #2 RELEASE, #3 ANDROID, #4 OBS. Odczytuj wszystkie cztery oraz komentarze, rozróżniaj tekst inicjalizacyjny od faktycznego raportu. Sprawdź faktyczne dostarczenie przez lokalnego workera. Brak raportów nie oznacza sukcesu. Kolejka DEV/RELEASE zachowana, komponenty na razie są najnowszymi snapshotami. Kontynuuj automatyzację diagnostyki bez rozszerzania funkcji kamery.
+
+## Heartbeat i blokada braku raportów
+Czytaj także #5 REPORTER. Heartbeat v0.7.04 deduplikuje cały znormalizowany komunikat, nie samą wersję/SHA. Brak heartbeat nie dowodzi konkretnej przyczyny. Gdy wszystkie Issues nadal są inicjalizacyjne, a nie ma kolejnego potwierdzonego defektu, nie mnożyć wersji. Jednorazowo poproś o stan pola RAPORTY GITHUB, bez kopiowania surowych logów; sprawdzenie lokalne nie jest automatycznie dostępne przez API GitHub.

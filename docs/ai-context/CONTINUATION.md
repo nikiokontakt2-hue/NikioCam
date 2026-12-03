@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.03. Następna: v0.7.04 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.7.04. Następna: v0.7.05 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -228,4 +228,13 @@ Fresh HEAD 41ed3f5899edb6269971ef234b3d525c60f1b313. Verified private Issues #1�
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat v0.7.03 oraz historię błędów. Naprawiaj potwierdzone regresje, uzupełniaj diagnostykę, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.04 — bezpieczny heartbeat i aktualna kolejka
+Fresh main 6613cd0bed7bf314296ec94fd00d76d1419dd7a3. Verified private Issues #1–#5 and comments: initialization only. No local heartbeat. Source defects: v0.7.03 heartbeat deduplicated only hour/status/SHA/version, hiding queue and snapshot changes within the hour; arbitrary metadata passed directly into outbound body. New heartbeat_policy.py validates all outbound fields, bounds queue counts, deduplicates normalized full body by SHA256, rechecks local consent immediately before mutation, preserves receipt on failed network write. Integrated tested send_heartbeat function via existing builder_report. Existing local lock, private destination check and consent preserved. Actual Linux unittest 14/14 PASS (9 payload/allowlist, 5 fake API and real temporary receipt tests), py_compile 2/2; exact tested blobs heartbeat_policy.py 90b76b3c64ac2c931868b9cf98e054f0cb368449 and test_heartbeat_policy.py 634b6a6803786f38959214ea0608b58fb011767f. Full builder integration, actual Windows local credential/transport, hardware, DEV/RELEASE and production signatures remain unverified. No Actions. No camera changes. Global 63/100, previous 63, +0, remaining 37. Title inaccessible. No further speculative changes merely due to empty Issues. Need local builder running and reporting enabled with private Issues write access; if no heartbeat, report visible RAPORTY GITHUB tile once, not log files. Missing report cannot distinguish disabled/closed builder, stale checkout, credentials, or runtime error. Do not assert root cause. The new heartbeat may update on changed sanitized metadata within an hour; it still runs at the existing polling cadence, not per frame.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat v0.7.04 oraz historię błędów. Naprawiaj potwierdzone regresje, uzupełniaj diagnostykę, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

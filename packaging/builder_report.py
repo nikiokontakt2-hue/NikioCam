@@ -12,6 +12,7 @@ from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
 from reporter_context import context as reporter_context
 from report_history import archive_failure
+from heartbeat_policy import send_heartbeat
 from component_diagnostic import component_report, MODES as COMPONENT_MODES
 
 REPO = 'nikiokontakt2-hue/NikioCam-Diagnostics'
@@ -277,42 +278,10 @@ def checkout_head(root):
 
 
 def heartbeat(directory, call, enabled, status, metadata=None):
-    """Report transport activity separately from build success; at most hourly."""
-    if not enabled():
-        return 'disabled'
-    if status not in ('no_reports', 'pending', 'up_to_date', 'report_error'):
-        return status
-    destination = destination_status(call('GET', '', None))
-    if destination != 'ready':
-        return destination
+    """Report transport activity separately from builds; deduplicate exact payloads."""
     hour = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:00:00Z')
-    fields = metadata or {}
-    marker = hour + ' ' + status + ' ' + fields.get('checkout_sha', '') + ' ' + fields.get('checkout_version', '')
-    receipt = directory / 'heartbeat-diagnostics.txt'
-    if receipt.is_file() and receipt.read_text(encoding='utf-8') == marker:
-        return 'sent'
-    issues = call('GET', '/issues?state=all&per_page=100', None)
-    if not isinstance(issues, list) or len(issues) >= 100:
-        return 'issue_lookup_limit'
-    matches = [i for i in issues if i.get('title') == 'NikioCam | REPORTER' and 'pull_request' not in i]
-    if len(matches) != 1:
-        return 'reporter_issue_missing'
-    number = matches[0].get('number')
-    if type(number) is not int or number <= 0:
-        return 'invalid_issue'
-    if not enabled():
-        return 'disabled'
-    destination = destination_status(call('GET', '', None))
-    if destination != 'ready':
-        return destination
-    payload = {'body': 'Local reporting worker heartbeat (UTC hour): ' + hour +
-               '\nTransport status: ' + status +
-               '\n' + '\n'.join(f'{key}: {value}' for key, value in fields.items()) +
-               '\nThis is not a build, deployment or device-test result.'}
-    if matches[0].get('body') != payload['body']:
-        call('PATCH', '/issues/' + str(number), payload)
-    atomic_text(receipt, marker)
-    return 'sent'
+    return send_heartbeat(directory, call, enabled, destination_status,
+                          atomic_text, hour, status, metadata)
 
 
 def main():
