@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from builder_report import REPO, safe_report, body, deliver, flush
+from builder_report import REPO, BASE, destination_status, safe_report, body, deliver, flush
 
 
 def sample(mode='DEV', **kw):
@@ -11,13 +11,13 @@ def sample(mode='DEV', **kw):
 
 
 class FakeAPI:
-    def __init__(self, private=True, name=REPO, issues=None):
-        self.private, self.name = private, name
+    def __init__(self, private=True, name=REPO, issues=None, has_issues=True):
+        self.private, self.name, self.has_issues = private, name, has_issues
         self.issues = [] if issues is None else issues
         self.writes = []
     def __call__(self, method, suffix, data):
         if method == 'GET':
-            return self.issues if suffix else dict(private=self.private, full_name=self.name)
+            return self.issues if suffix else dict(private=self.private, full_name=self.name, has_issues=self.has_issues)
         self.writes.append((method, suffix, data))
         return {'number': 1}
 
@@ -52,6 +52,26 @@ class Tests(unittest.TestCase):
         for api in (FakeAPI(False), FakeAPI(name='other/repo')):
             self.assertEqual(deliver(sample(), api, lambda: True), 'private_required')
             self.assertEqual(api.writes, [])
+    def test_destination_identity_and_issues(self):
+        self.assertEqual(REPO, 'nikiokontakt2-hue/NikioCam-Diagnostics')
+        self.assertEqual(BASE, 'https://api.github.com/repos/' + REPO)
+        api = FakeAPI(has_issues=False)
+        self.assertEqual(deliver(sample(), api, lambda: True), 'issues_required')
+        self.assertEqual(api.writes, [])
+        self.assertEqual(destination_status(None), 'private_required')
+        self.assertEqual(destination_status(dict(private=True, full_name=REPO)), 'issues_required')
+        self.assertEqual(deliver(sample(), FakeAPI(name='nikiokontakt2-hue/NikioCam'), lambda: True), 'private_required')
+
+    def test_issues_disabled_after_lookup(self):
+        api = FakeAPI()
+        def call(method, suffix, data):
+            result = api(method, suffix, data)
+            if suffix.startswith('/issues?'):
+                api.has_issues = False
+            return result
+        self.assertEqual(deliver(sample(), call, lambda: True), 'issues_required')
+        self.assertEqual(api.writes, [])
+
     def test_opt_out(self):
         api = FakeAPI()
         self.assertEqual(deliver(sample(), api, lambda: False), 'disabled')
@@ -91,7 +111,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(flush(p, lambda: None), 'auth_required')
             def fail(*args): raise OSError('private detail')
             with self.assertRaises(OSError): flush(p, lambda:'token', fail)
-            self.assertFalse((p/'sent-DEV.txt').exists())
+            self.assertFalse((p/'sent-diagnostics-DEV.txt').exists())
             api = FakeAPI()
             self.assertEqual(flush(p, lambda:'token', lambda t,*args: api(*args)), 'up_to_date')
             count = len(api.writes)

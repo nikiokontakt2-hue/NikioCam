@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -79,6 +80,22 @@ class QueueTests(unittest.TestCase):
         data['last_dev_sha'] = 'private path'
         self.assertNotIn('last_dev_sha', safe_report(data, 'RELEASE'))
         self.assertNotIn('last_dev_sha', safe_report(sample(last_dev_sha='b'*40), 'DEV'))
+
+    def test_old_destination_receipt_not_reused(self):
+        path = self.put(1)
+        old = self.root / 'sent-DEV.txt'
+        old.write_text(hashlib.sha256(body(sample(sha=f'{1:040x}')).encode()).hexdigest())
+        self.assertEqual(self.flush(), 'pending')
+        self.assertFalse(path.exists())
+        self.assertTrue((self.root / 'sent-diagnostics-DEV.txt').exists())
+        self.assertTrue(self.api.writes)
+
+    def test_disabled_issues_preserve_queue(self):
+        path = self.put(1)
+        self.api.has_issues = False
+        self.assertEqual(self.flush(), 'issues_required')
+        self.assertTrue(path.exists())
+        self.assertEqual(self.api.writes, [])
 
     def test_public_gate_preserves_queue(self):
         path = self.put(1)

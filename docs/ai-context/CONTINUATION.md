@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.98. Następna: v0.6.99 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.6.99. Następna: v0.7.00 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -183,4 +183,13 @@ Implemented first concrete batch: allowlisted step identifiers per stage, elapse
 ```text
 NikioCam
 Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Rozwijaj brakującą automatyczną diagnostykę według nowej zasady, uruchom prywatny kanał Issues po zgodzie, analizuj raporty v0.6.98, naprawiaj regresje, domknij RELEASE. Postęp względem 63%. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.99 — approved separate private diagnostics destination
+User approved NikioCam-Diagnostics. GitHub connector cannot create repositories; target lookup returned 404 (missing or inaccessible). No repository creation, issue creation or report delivery claimed. Source repo remains public fork. Reporter now targets only nikiokontakt2-hue/NikioCam-Diagnostics; exact private name and has_issues=true required before writes/rechecked before subsequent writes. New destination-specific sent receipts avoid skipping reports acknowledged at the old destination. Existing local consent marker preserved; GUI opt-in text and disabled-Issues/404 statuses updated. Existing queued reports retained. Added four Python regression methods; not executed here. Eight JS static checks PASS on proposed code. Windows PowerShell, actual authenticated API, runtime/DEV/RELEASE not verified. One-time provisioning: create private repo via https://github.com/new, owner nikiokontakt2-hue, name NikioCam-Diagnostics, enable Issues, ensure ChatGPT GitHub connection can read it and builder local credentials have Issues write permission, enable local reporting if off. No need to send secrets or manually copy logs after delivery is verified. Full runtime diagnostics/history and early failure coverage remain outstanding. Global 63/100, previous 63, +0 p.p., remaining 37. No Actions. Title inaccessible.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj prywatne NikioCam-Diagnostics, Issues i raporty v0.6.99, automatycznie uzupełniaj diagnostykę, naprawiaj potwierdzone regresje, domknij RELEASE. Postęp względem 63%. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

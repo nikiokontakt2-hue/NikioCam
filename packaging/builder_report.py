@@ -10,7 +10,7 @@ from urllib import request, error
 from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
 
-REPO = 'nikiokontakt2-hue/NikioCam'
+REPO = 'nikiokontakt2-hue/NikioCam-Diagnostics'
 BASE = 'https://api.github.com/repos/' + REPO
 MODES = ('DEV', 'RELEASE')
 STAGES = ('preflight', 'android', 'setup', 'deployment-tests', 'windows', 'manifest', 'installer', 'distribution')
@@ -104,12 +104,21 @@ def credential():
     return None
 
 
+def destination_status(repo):
+    if not isinstance(repo, dict) or repo.get('private') is not True or repo.get('full_name') != REPO:
+        return 'private_required'
+    if repo.get('has_issues') is not True:
+        return 'issues_required'
+    return 'ready'
+
+
 def deliver(report, call, enabled):
     if not enabled():
         return 'disabled'
     repo = call('GET', '', None)
-    if repo.get('private') is not True or repo.get('full_name') != REPO:
-        return 'private_required'
+    status = destination_status(repo)
+    if status != 'ready':
+        return status
     title = 'NikioCam | ' + report['mode']
     # Only update an exactly named status issue. Include closed issues.
     issues = call('GET', '/issues?state=all&per_page=100', None)
@@ -124,8 +133,9 @@ def deliver(report, call, enabled):
         return 'disabled'
     # Recheck visibility immediately before mutation; no raw data is transmitted.
     repo = call('GET', '', None)
-    if repo.get('private') is not True or repo.get('full_name') != REPO:
-        return 'private_required'
+    status = destination_status(repo)
+    if status != 'ready':
+        return status
     if matches:
         issue = matches[0]
         if issue.get('body') == payload['body'] and issue.get('state') == state:
@@ -143,8 +153,9 @@ def deliver(report, call, enabled):
             if not enabled():
                 return 'disabled'
             repo = call('GET', '', None)
-            if repo.get('private') is not True or repo.get('full_name') != REPO:
-                return 'private_required'
+            status = destination_status(repo)
+            if status != 'ready':
+                return status
             call('PATCH', '/issues/' + str(number), {'state': state})
     return 'sent'
 
@@ -197,7 +208,7 @@ def flush(directory, get_token=credential, make_call=api):
                 statuses.append('report_error')
                 break
             digest = hashlib.sha256(body(report).encode()).hexdigest()
-            receipt = directory / ('sent-' + mode + '.txt')
+            receipt = directory / ('sent-diagnostics-' + mode + '.txt')
             if receipt.is_file() and receipt.read_text(encoding='utf-8') == digest:
                 if queued:
                     path.unlink(missing_ok=True)
@@ -207,7 +218,7 @@ def flush(directory, get_token=credential, make_call=api):
             if not token:
                 return 'auth_required'
             result = deliver(report, lambda method, suffix, data: make_call(token, method, suffix, data), enabled)
-            if result in ('disabled', 'private_required'):
+            if result in ('disabled', 'private_required', 'issues_required'):
                 return result
             if result != 'sent':
                 statuses.append(result)
@@ -237,7 +248,8 @@ def main():
             try:
                 status = flush(directory)
             except error.HTTPError as exc:
-                status = 'auth_required' if exc.code in (401, 403) else 'network_error'
+                status = ('auth_required' if exc.code in (401, 403) else
+                          'destination_unavailable' if exc.code == 404 else 'network_error')
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 status = 'report_error'
             atomic_text(directory / 'report-status.txt', status)

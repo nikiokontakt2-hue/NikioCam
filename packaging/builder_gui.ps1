@@ -136,6 +136,8 @@ function Refresh-ReportState {
         "pending" { Set-Label $ReportValue "Kolejka raportow" $warn }
         "issue_lookup_limit" { Set-Label $ReportValue "Limit Issues" $warn }
         "private_required" { Set-Label $ReportValue "Wymagane private" $warn }
+        "issues_required" { Set-Label $ReportValue "Wlacz Issues" $warn }
+        "destination_unavailable" { Set-Label $ReportValue "Brak repo / dostepu" $warn }
         "auth_required" { Set-Label $ReportValue "Brak uprawnien" $warn }
         "network_error" { Set-Label $ReportValue "Offline" $warn }
         "report_error" { Set-Label $ReportValue "Blad raportu" $bad }
@@ -414,7 +416,7 @@ try {
     $ReportButton.Add_Click({
         $consent = Join-Path $Release "reporting.enabled"
         if (Test-Path -LiteralPath $consent) { Remove-Item -LiteralPath $consent -Force }
-        elseif ([Windows.Forms.MessageBox]::Show("Zezwolic na wysylke ograniczonych raportow do prywatnego repozytorium NikioCam? Publiczne repozytorium blokuje wysylke.", "NikioCam", "YesNo") -eq "Yes") {
+        elseif ([Windows.Forms.MessageBox]::Show("Zezwolic na automatyczna wysylke bezpiecznych raportow technicznych do prywatnego NikioCam-Diagnostics? Wymagane wlaczone Issues. Bez surowych logow i sekretow.", "NikioCam", "YesNo") -eq "Yes") {
             New-Item -ItemType File -Path $consent -Force | Out-Null
         }
         Refresh-ReportState
