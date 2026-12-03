@@ -52,3 +52,16 @@ foreach ($Name in @("build_all.ps1","build_release_candidate.ps1")) {
 & (Join-Path $PSScriptRoot "test_builder_ui_policy.ps1")
 
 & (Join-Path $PSScriptRoot "test_builder_remote.ps1")
+
+# DEV cannot report success or publish its manifest before its required integrity receipt.
+# This source-policy test complements parser checks; it is not a Windows build.
+$DevSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_all.ps1")
+$GatePattern = '(?m)^        & [^\r\n]*"release_integrity\.py"\) record \$Repo \$ReportSha \$ReportVersion\r?\n        if \(\$LASTEXITCODE -ne 0\) \{ \$ReportCode = \$LASTEXITCODE; throw "[^"\r\n]+" \}'
+$Gate = [regex]::Match($DevSource,$GatePattern)
+$Publish = $DevSource.IndexOf('[IO.File]::Move($TempManifest, $Manifest)')
+$Success = $DevSource.IndexOf('Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success"')
+if (-not $Gate.Success -or $Publish -le $Gate.Index -or $Success -le $Publish -or
+    $DevSource.Contains('catch { Write-Warning "Brak potwierdzenia integralnosci DEV')) {
+    throw "DEV integrity receipt gate missing or bypassed."
+}
+Write-Host "PASS: DEV receipt gate source policy."

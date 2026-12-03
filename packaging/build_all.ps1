@@ -104,21 +104,23 @@ try {
         exe = [ordered]@{ file = "windows/receiver/dist/NikioCam/NikioCam.exe"; sha256 = (Get-FileHash $Exe -Algorithm SHA256).Hash }
         device_test = "pending"
     }
+    # A clean DEV must have an integrity receipt before success or deployment.
+    # This is an artifact gate, not optional network/report delivery.
+    if ($ReportSha) {
+        $current = & git rev-parse HEAD
+        if ($LASTEXITCODE -ne 0 -or $current -cne $ReportSha) { throw "SHA changed" }
+        $dirtyNow = & git status --porcelain --untracked-files=no
+        if ($LASTEXITCODE -ne 0 -or $dirtyNow) { throw "Tracked changes" }
+        & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") (Join-Path $PSScriptRoot "release_integrity.py") record $Repo $ReportSha $ReportVersion
+        if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "DEV integrity receipt failed; APK/EXE retained, RELEASE blocked." }
+    }
     $TempManifest = "$Manifest.tmp"
     $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $TempManifest
     [IO.File]::Move($TempManifest, $Manifest)
-    Write-Host "OK: $Manifest" -ForegroundColor Green
     if ($ReportSha) {
-        try {
-            $current = & git rev-parse HEAD
-            if ($LASTEXITCODE -ne 0 -or $current -cne $ReportSha) { throw "SHA changed" }
-            $dirtyNow = & git status --porcelain --untracked-files=no
-            if ($LASTEXITCODE -ne 0 -or $dirtyNow) { throw "Tracked changes" }
-            & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") (Join-Path $PSScriptRoot "release_integrity.py") record $Repo $ReportSha $ReportVersion
-            if ($LASTEXITCODE -ne 0) { throw "Integrity receipt failed" }
-        } catch { Write-Warning "Brak potwierdzenia integralnosci DEV; RELEASE moze wymagac ponownego DEV." }
         Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 $EvidenceDir
     }
+    Write-Host "OK: $Manifest" -ForegroundColor Green
 } catch [System.OperationCanceledException] {
     Write-Host $_.Exception.Message -ForegroundColor Yellow
     exit 75

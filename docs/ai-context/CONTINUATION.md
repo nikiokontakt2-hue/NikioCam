@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.96. Następna: v0.6.97.
+Wersja funkcjonalna: v0.6.97. Następna: v0.6.98 (wyłącznie przy potwierdzonym problemie lub brakującym kryterium).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -164,4 +164,13 @@ Fresh main 67d962d01302c0256fcb533aabee7ad72e48f6b7; no Issues or current local 
 ```text
 NikioCam
 Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.96, raporty i USB, domknij RELEASE, podpisy i odbiór sprzętowy. Napraw potwierdzone regresje. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.97 — DEV integrity gate before successful build
+Fresh main 21110e523ebefc16ad600b421ee4edfc3fbfe100, no Issues or current Windows report. Confirmed source defect: build_all.ps1 caught failed release_integrity.py record and emitted a warning, then always saved successful DEV. Watcher could advertise success even without required receipt, blocking candidate packaging. Clean DEV now records integrity before publishing manifest and success, propagates nonzero tool exit through existing failure handler and preserves existing APK/EXE (these may already have been replaced by successfully compiled artifacts; no new rollback claim). Existing report transmission remains non-blocking/optional. Dirty manual builds unchanged. Added local PowerShell source-policy preflight; executed equivalent JS checks on exact proposed source, 6/6 PASS (old source rejected, new accepted, three injected source regressions rejected, failure report retained). Actual Linux rerun 7/7 Android outcome + 8/8 OBS process parser = 15/15 PASS, Python syntax 5/5 PASS, tested unchanged GitHub blobs 5/5 verified. No pwsh available, direct git DNS failure; actual PS preflight, full Windows DEV, ADB, Inno, signature and physical acceptance not executed. No new camera features, no Actions. Global 63/100, previous 63, +0 p.p., remaining 37. Title inaccessible. Stop speculative iteration: next meaningful step is user-provided current report-DEV.json or exact build error, then RELEASE and physical acceptance. Do not generate another version merely because the same continuation prompt is pasted without new evidence.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj załączony raport DEV v0.6.97 lub błąd buildera. Napraw potwierdzone regresje, domknij RELEASE, podpisy i sprzęt. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

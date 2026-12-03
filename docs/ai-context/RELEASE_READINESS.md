@@ -49,3 +49,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.6.96
 63/100 → 63/100 (+0 p.p.), pozostało 37. Testy wyniku aktualizacji Android 4 FAIL przed poprawką, 7/7 PASS po poprawce. Odczyt i porównanie hashy APK po instalacji, bez nowego fizycznego dowodu odbioru.
+
+## Aktualizacja v0.6.97
+63/100 → 63/100 (+0 p.p.), pozostało 37. Usunięto fałszywy sukces DEV przy błędzie zapisu obowiązkowego potwierdzenia integralności. 6/6 kontroli statycznych i 15/15 ponownie uruchomionych testów izolowanych USB/OBS, bez dodatkowego odbioru sprzętowego. Następny krok: aktualny raport lokalny, nie kolejny commit bez dowodu.
