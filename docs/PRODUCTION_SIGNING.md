@@ -21,3 +21,18 @@ Verification publishes via exclusive same-volume hard link from a flushed tempor
 
 ## v0.6.93
 Installer source safety policy checked statically only. Production signing still requires the owner's external key/certificate and actual Windows and Android build verification. Do not distribute unsigned/debug candidates as v1.0.
+
+## v0.7.05 — assemble a signed candidate
+
+After the same clean HEAD passes DEV and the separate signed Android build above produces its unique apk directory, use the following explicit local entry point. These are placeholders, not actual keys or paths.
+
+- Set NIKIO_RELEASE_CERT_SHA256 and NIKIO_WINDOWS_CERT_SHA256 to independently obtained certificate SHA256 pins locally. The Windows certificate with private key must be installed in the current user's store, trusted by Windows, and selected via its SHA1 thumbprint (not the same as the SHA256 pin). Supply an explicit HTTPS RFC3161 timestamp service approved for your certificate.
+- Run in Windows PowerShell, with receiver closed:
+
+```powershell
+.\packaging\build_production_release.ps1 -ApkDirectory "<verified apk output directory>" -Java "<java.exe>" -ApksignerJar "<apksigner.jar>" -SignTool "<signtool.exe>" -WindowsThumbprint "<40 hex characters>" -TimestampUrl "<approved HTTPS timestamp URL>"
+```
+
+- The script checks source identity and DEV receipt, verifies/copies the production APK, builds OBS separately, signs isolated host and plugin copies, seals their verified hashes, builds Inno from those inputs, signs and verifies the setup, and publishes only the local signed candidate ZIP with its checksum and manifest under release/production/distribution-*. The debug APK, active host and previous outputs are not replaced. It does not publish to GitHub Releases or install anything.
+- Manifest distinguishes signed own binaries from the unverified generated uninstaller and pending device acceptance. This is not a final v1.0 release. Actual signer trust, timestamping, installer contents, dependency compatibility, upgrade/migration, and hardware acceptance need local evidence. No secrets in reports. Production packaging failures report safe stage/step and exit code; no raw signing logs sent.
+- Isolated Linux tests used fixture binaries and simulated signer output, not genuine Windows or APK signatures. Windows script still requires actual execution. Do not use the script to bypass debug-to-production Android certificate incompatibility.

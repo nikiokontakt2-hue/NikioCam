@@ -46,3 +46,6 @@ NikioCam-Diagnostics: #1 DEV, #2 RELEASE, #3 ANDROID, #4 OBS. Odczytuj wszystkie
 
 ## Heartbeat i blokada braku raportów
 Czytaj także #5 REPORTER. Heartbeat v0.7.04 deduplikuje cały znormalizowany komunikat, nie samą wersję/SHA. Brak heartbeat nie dowodzi konkretnej przyczyny. Gdy wszystkie Issues nadal są inicjalizacyjne, a nie ma kolejnego potwierdzonego defektu, nie mnożyć wersji. Jednorazowo poproś o stan pola RAPORTY GITHUB, bez kopiowania surowych logów; sprawdzenie lokalne nie jest automatycznie dostępne przez API GitHub.
+
+## Priorytet kończenia dużych obszarów (decyzja użytkownika)
+Realizuj maksymalnie duże, spójne paczki domykające obszary RELEASE_READINESS.md: pełny RELEASE i podpisy, instalacja/aktualizacja/rollback, odbiór USB/OBS, interfejs i wydajność. Priorytetem jest kompletność produktu v1.0, nie liczba wersji. Nie przeznaczaj osobnych sesji na kosmetykę, pojedyncze drobne usprawnienia ani powtarzające się poprawki diagnostyki bez dowodu ich wpływu na ukończenie. Drobiazgi grupuj na końcu. Nie pomijaj krytycznych regresji, ochrony danych, rzeczywistych testów i automatycznej diagnostyki niezbędnej do zamknięcia konkretnej bramki. Brak sprzętowego dowodu nie pozwala zwiększać wyniku. Nie rozszerzaj zakresu poza v1.0.

@@ -41,7 +41,7 @@ if (-not $PsAllowed.Success -or -not $PyAllowed.Success) { throw "Report stage a
 $PsStages = @([regex]::Matches($PsAllowed.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
 $PyStages = @([regex]::Matches($PyAllowed.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
 if (Compare-Object $PsStages $PyStages) { throw "Report stage allowlists differ." }
-foreach ($Name in @("build_all.ps1","build_release_candidate.ps1")) {
+foreach ($Name in @("build_all.ps1","build_release_candidate.ps1","build_production_release.ps1")) {
     $Source = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $Name)
     foreach ($Match in [regex]::Matches($Source, '\$ReportStage\s*=\s*"([^"]+)"')) {
         if ($Match.Groups[1].Value -notin $PsStages) { throw "Unreportable stage in $Name." }

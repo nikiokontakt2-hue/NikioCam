@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.04. Następna: v0.7.05 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.7.05. Następna: v0.7.06 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -237,4 +237,13 @@ Fresh main 6613cd0bed7bf314296ec94fd00d76d1419dd7a3. Verified private Issues #1�
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat v0.7.04 oraz historię błędów. Naprawiaj potwierdzone regresje, uzupełniaj diagnostykę, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.05 — spójna ścieżka podpisanego wydania
+User explicitly prioritizes large completion batches over micro-fixes. Recorded durable rule. All five private diagnostics Issues/comments still initialization only, no heartbeat. Implemented separate explicit local build_production_release.ps1, under common build lock, consuming current verified DEV and matching production APK receipt from build_signed_apk.ps1, independently re-verifying Android signer and exact bytes with apksigner. Isolated staging copies; debug APK removed only from staging. Compiles OBS into staging, signs only staged NikioCam.exe and camdroid-audio.dll, requires trusted Authenticode status, certificate SHA256 pin and timestamp; seals byte inventories before building installer, signs installer and rechecks input signatures/hashes, then creates independently verified ZIP and checksum in unique production directory, preserving DEV and previous distribution. RELEASE report stays incomplete; manifest signed_candidate, device_test=pending, uninstaller_signing=unverified. No auto-deployment or publication. Actual Linux unittest 13/13 PASS on four exact source blobs production_release.py 1e190ebce65327ab70cd8a659336ae53b21986eb, test_production_release.py efde00f0035d17345e46eb696ffb6f64aaeed432, release_integrity.py df3e31b2410da8db01ad8b216f4610128b847cea, release_signing.py 6ebda680daa8f12223f8c30ee6f8ff768f0178b4; py_compile 4/4 PASS. Tests use actual temporary files and ZIPs, simulated apksigner response and fixture Windows signature hashes; no actual certificate, SignTool, PowerShell, Inno, OBS, Windows, Android or runtime verification. Explicit manual production invocation (not automatic GUI RELEASE), requires external local keys and timestamp service. Installer uninstaller signature, dependency provenance, existing-install migration and physical acceptance remain open. No Actions. No new camera features. Global 63/100, previous 63, +0, remaining 37. Title inaccessible. Next: major installation/migration batch, physical evidence when available; do not loop heartbeat-only updates.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#5 NikioCam-Diagnostics. Realizuj duże paczki zamykające RELEASE, bezpieczną instalację i migrację oraz odbiór USB/OBS. Drobiazgi na końcu. Zweryfikuj v0.7.05. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

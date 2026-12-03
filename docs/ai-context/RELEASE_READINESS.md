@@ -73,3 +73,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.04
 63/100 → 63/100 (+0 p.p.), pozostało 37. Zabezpieczono końcowy filtr heartbeat i wykrywanie zmian kolejki. 14/14 rzeczywistych testów izolowanych z symulowanym API. Brak lokalnego heartbeat, podpisy i sprzęt niepotwierdzone.
+
+## Aktualizacja v0.7.05
+63/100 → 63/100 (+0 p.p.), pozostało 37. Zintegrowano lokalne składanie podpisanego kandydata produkcyjnego: APK, host, OBS DLL, instalator, manifest, ZIP. 13/13 izolowanych testów, 4/4 zgodność hashy, brak rzeczywistego podpisania i odbioru. Priorytet dużych obszarów, bez sztucznego wzrostu punktacji.
