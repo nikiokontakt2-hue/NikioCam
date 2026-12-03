@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.94. Następna: v0.6.95.
+Wersja funkcjonalna: v0.6.95. Następna: v0.6.96.
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -146,4 +146,13 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 ```text
 NikioCam
 Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw uzyskaj raport DEV v0.6.94 z Windows i F8, następnie usuń potwierdzone regresje, zweryfikuj RELEASE i podpisy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.95 — OBS process inspection regression
+Fresh main 3097d1f4344cba0bb3c01a8bc05ec5de8e52d8b8, no Issues and no current local DEV/RELEASE report. Confirmed by executing previous predicate against mocked tasklist responses: 4/4 cases (INFO, ERROR, unquoted OBS row, receiver process) incorrectly accepted as idle with return code 0. New obs_process_policy.py parses CSV strictly, requires nonempty five-column rows, valid unique PIDs and rejects OBS/receiver process names case-insensitively. Any invalid or empty output defers installation/recovery; existing outer process check remains. No claim of atomic exclusion against external launch, actual tasklist output or Windows execution. Linux unittest 8/8 PASS and py_compile 2/2; exact tested new blobs 4b5429688a3c2a4b04da36e9c648d0723af7eaac and c098d5b46907819cc8dd9fbe85f8f1f892228d7a. Added test to deployment-tests stage. No physical device, real signed package, Inno/PowerShell build or full integration verified; direct git DNS failure and no pwsh. No capture changes, no new features, no Actions. Global 63/100, previous 63, +0 p.p., remaining 37. Title inaccessible. Next: obtain actual local DEV report, then candidate and hardware acceptance; no speculative iteration.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj lokalny DEV v0.6.95 i raporty, napraw potwierdzone regresje, domknij RELEASE, podpisy i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

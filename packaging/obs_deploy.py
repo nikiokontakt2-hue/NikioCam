@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 import obs_recovery
+from obs_process_policy import tasklist_idle
 
 FILES = ('bin/64bit/camdroid-audio.dll', 'data/locale/en-US.ini')
 
@@ -109,9 +110,7 @@ def recover(root, idle, move=os.rename):
 def obs_idle():
     result = subprocess.run(['tasklist.exe', '/FO', 'CSV', '/NH'], capture_output=True,
                             text=True, timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    return result.returncode == 0 and bool(result.stdout.strip()) and not any(
-        line.lower().startswith(('"obs64.exe",', '"obs32.exe",', '"obs.exe",'))
-        for line in result.stdout.splitlines())
+    return result.returncode == 0 and tasklist_idle(result.stdout)
 
 
 def main():

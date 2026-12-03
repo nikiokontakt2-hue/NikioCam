@@ -79,6 +79,8 @@ try {
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Production APK verification tests failed." }
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_installer_policy.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Installer source policy tests failed." }
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_process_policy.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS process inspection tests failed." }
     $ReportStage = "windows"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
