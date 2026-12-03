@@ -10,8 +10,19 @@ $Failed = @()
 foreach ($Script in $Scripts) {
     $Tokens = $null
     $Errors = $null
-    [void][System.Management.Automation.Language.Parser]::ParseFile(
+    $Ast = [System.Management.Automation.Language.Parser]::ParseFile(
         $Script.FullName, [ref]$Tokens, [ref]$Errors)
+    if ($Script.Name -eq "builder_gui.ps1" -and -not $Errors) {
+        $functions = $Ast.FindAll({param($Node) $Node -is [System.Management.Automation.Language.FunctionDefinitionAst]}, $true)
+        $duplicates = @($functions | Group-Object Name | Where-Object Count -gt 1)
+        foreach ($duplicate in $duplicates) { $Failed += "builder_gui.ps1: duplicate function $($duplicate.Name)" }
+        $entryPoints = $Ast.FindAll({param($Node)
+            $Node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+            $Node.Static -and $Node.Expression.Extent.Text -eq '[Windows.Forms.Application]' -and
+            $Node.Member.Extent.Text -eq 'Run'
+        }, $true)
+        if (@($entryPoints).Count -ne 1) { $Failed += "builder_gui.ps1: expected one GUI entry point" }
+    }
     foreach ($Problem in $Errors) {
         $Failed += "$($Script.Name):$($Problem.Extent.StartLineNumber): $($Problem.Message)"
     }
@@ -21,6 +32,21 @@ if ($Failed.Count) {
     throw "PowerShell syntax preflight failed."
 }
 Write-Host "PASS: parsed $($Scripts.Count) PowerShell scripts."
+# All explicit ReportStage assignments must be accepted by both reporters.
+$PsReport = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "builder_report.ps1")
+$PyReport = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "builder_report.py")
+$PsAllowed = [regex]::Match($PsReport, '\$Stage -notin @\(([^)]*)\)')
+$PyAllowed = [regex]::Match($PyReport, '(?m)^STAGES = \(([^)]*)\)')
+if (-not $PsAllowed.Success -or -not $PyAllowed.Success) { throw "Report stage allowlist missing." }
+$PsStages = @([regex]::Matches($PsAllowed.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+$PyStages = @([regex]::Matches($PyAllowed.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+if (Compare-Object $PsStages $PyStages) { throw "Report stage allowlists differ." }
+foreach ($Name in @("build_all.ps1","build_release_candidate.ps1")) {
+    $Source = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $Name)
+    foreach ($Match in [regex]::Matches($Source, '\$ReportStage\s*=\s*"([^"]+)"')) {
+        if ($Match.Groups[1].Value -notin $PsStages) { throw "Unreportable stage in $Name." }
+    }
+}
 & (Join-Path $PSScriptRoot "test_build_lock.ps1")
 
 & (Join-Path $PSScriptRoot "test_builder_ui_policy.ps1")

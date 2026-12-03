@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.93. Następna: v0.6.94.
+Wersja funkcjonalna: v0.6.94. Następna: v0.6.95.
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -50,7 +50,7 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 ## Prompt przenośny
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.94 po ręcznym git pull, napraw potwierdzone błędy, domknij podpisany RELEASE i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.87 — unified builder, Android first stage
@@ -89,7 +89,7 @@ Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.94 po ręcznym git pull, napraw potwierdzone błędy, domknij podpisany RELEASE i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.90 — resumable explicit OBS rollback and signing preparation
@@ -100,7 +100,7 @@ Next: verify physical Windows rollback and normal install failure states, migrat
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.94 po ręcznym git pull, napraw potwierdzone błędy, domknij podpisany RELEASE i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.91 — frozen v1.0 readiness scope and production APK gate
@@ -109,7 +109,7 @@ First auditable weighted baseline 63/100, remaining 37, no prior comparable scor
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.94 po ręcznym git pull, napraw potwierdzone błędy, domknij podpisany RELEASE i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.92 — release/deployment regression fixes, scope unchanged
@@ -118,7 +118,7 @@ Production APK helper now publishes only the already verified, flushed temporary
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.94 po ręcznym git pull, napraw potwierdzone błędy, domknij podpisany RELEASE i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.93 — installer regression mitigation, frozen scope
@@ -127,5 +127,14 @@ Inno candidate changed to fresh-install-only preflight: WMI process check must s
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.94 po ręcznym git pull, napraw potwierdzone błędy, domknij podpisany RELEASE i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.94 — confirmed GUI source corruption and missing DEV failure stage
+Fresh main already contained v0.6.93 (2a944bbcb888820e7354fbf4afc1ec9ba26d8c96). No new Issues or actual local report available. Reproduced by source inspection: builder_gui.ps1 contained a truncated quoted regex, duplicated functions, second GUI entry point and orphaned text after exit. Reconstructed single GUI using existing current component controls and intact release refresh function; no new UI scope. Restored component SHA suffix and refresh RELEASE status after cycles. Both PowerShell/Python reporters now accept the deployment-tests stage emitted by build_all, so failed policy tests can produce normal local error reports. Added AST duplicate/entry point checks and cross-language stage allowlist preflight, plus reporter unit regression. Executed 12/12 JavaScript static checks on exact proposed repository text (including two reproduced pre-fix defects); no PowerShell parser, Python runtime test of changed repo files, Windows GUI, device, signing or full DEV/RELEASE executed. Direct clone failed DNS; no pwsh installed. Previous v0.6.93 installer source policy remains unchanged except fallback version. No new functionality or scope, no Actions. Global 63/100, previous 63, +0 p.p., remaining 37. Title inaccessible. Broken GUI cannot be relied on to fetch its own repair: close old builder and receiver, run git pull --ff-only from checkout, then BUILDER-NikioCam.vbs. Capture current release/report-DEV.json or exact visible error. Do not iterate further without local evidence except for confirmed defects.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.94 po ręcznym git pull, napraw potwierdzone błędy, domknij podpisany RELEASE i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

@@ -32,6 +32,13 @@ class Tests(unittest.TestCase):
         for kw in (dict(sha='secret'), dict(version='path'), dict(utc='secret'),
                    dict(stage='token'), dict(code=True), dict(result='success', stage='windows')):
             with self.assertRaises(ValueError): safe_report(sample(**kw), 'DEV')
+    def test_deployment_test_failure_report(self):
+        report = safe_report(sample(stage='deployment-tests', result='failed', code=1), 'DEV')
+        self.assertIn('stage: deployment-tests', body(report))
+        self.assertEqual(report['code'], 1)
+        with self.assertRaises(ValueError):
+            safe_report(sample(stage='deployment-tests'), 'DEV')
+
     def test_public_and_wrong_repo(self):
         for api in (FakeAPI(False), FakeAPI(name='other/repo')):
             self.assertEqual(deliver(sample(), api, lambda: True), 'private_required')

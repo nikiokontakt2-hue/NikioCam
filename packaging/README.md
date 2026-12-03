@@ -36,3 +36,6 @@ Najpierw poprawny DEV bieżącego SHA z dev-integrity.json. W GUI wybierz Kandyd
 
 ## v0.6.93
 Kandydat Inno jest przeznaczony do świeżej instalacji w nieużywanym katalogu. Opcjonalny plugin OBS tylko jeśli nie ma żadnej z dwóch znanych instalacji; istniejący plugin zachowaj i aktualizuj builderem. Nie uruchamiaj starszych destrukcyjnych instalatorów. Samodzielne budowanie instalatora zapisuje unikatowy katalog release/installer-*; preferuj Kandydat RELEASE w GUI. Inno/Windows nadal wymagają testów. Stare skrypty instalowania/usuwania CamDroid i usuwania OBS są wyłączone; nie usuwają plików. Nie używaj starego zarejestrowanego deinstalatora bez sprawdzenia jego zachowania. Nie jest to finalny podpisany RELEASE.
+
+## v0.6.94 — naprawa uruchamiania buildera
+Zamknij stary builder i odbiornik, wykonaj `git pull --ff-only` w istniejącym checkout, uruchom `BUILDER-NikioCam.vbs`. Nie polegaj na samoczynnej aktualizacji uszkodzonego GUI. Po cyklu przekaż lokalny `release/report-DEV.json` (po kontroli prywatności) lub dokładny widoczny błąd. Weryfikacja Windows nadal wymagana.

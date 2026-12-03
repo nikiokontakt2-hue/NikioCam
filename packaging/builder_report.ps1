@@ -10,7 +10,7 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
     [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code, [string]$EvidenceDir = "") {
     try {
         if ($Sha -cnotmatch '^[0-9a-f]{40}$' -or $Version -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}(-nikio)?$') { return }
-        if ($Stage -notin @("preflight","android","setup","windows","manifest","installer","distribution") -or
+        if ($Stage -notin @("preflight","android","setup","deployment-tests","windows","manifest","installer","distribution") -or
             $Result -notin @("success","failed","incomplete")) { return }
         $current = & git -C $Root rev-parse HEAD
         if ($LASTEXITCODE -ne 0 -or $current -cne $Sha) { Write-Warning "SHA zmienil sie; raport pominiety."; return }

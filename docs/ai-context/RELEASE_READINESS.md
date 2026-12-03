@@ -37,3 +37,6 @@ Pierwszy audyt v0.6.91: **63/100 = 63%**, pozostało **37%**. Poprzedni pomiar: 
 
 ## Aktualizacja v0.6.93
 63/100 → 63/100 (+0 p.p.), pozostało 37. Statyczne kontrole polityki instalatora 6/6 PASS, bez dowodu rzeczywistej kompilacji, podpisu lub sprzętu. Żadna bramka odbioru nie została zaliczona. Priorytet: raport DEV i fizyczny odbiór, test instalatora na czystym Windows. Nie mnożyć aktualizacji bez nowych dowodów.
+
+## Aktualizacja v0.6.94
+63/100 → 63/100 (+0 p.p.), pozostało 37. Naprawiono potwierdzoną korupcję źródła GUI i odrzucanie etapu deployment-tests. 12/12 kontroli statycznych, brak dowodu aktualnego DEV/RELEASE i sprzętu. Żadna dodatkowa bramka niezaliczona. Wymagany ręczny git pull --ff-only przed uruchomieniem GUI, jeśli poprzednie GUI nie startuje.

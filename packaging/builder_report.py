@@ -12,7 +12,7 @@ from builder_test_evidence import normalize_evidence, COUNTS
 REPO = 'nikiokontakt2-hue/NikioCam'
 BASE = 'https://api.github.com/repos/' + REPO
 MODES = ('DEV', 'RELEASE')
-STAGES = ('preflight', 'android', 'setup', 'windows', 'manifest', 'installer', 'distribution')
+STAGES = ('preflight', 'android', 'setup', 'deployment-tests', 'windows', 'manifest', 'installer', 'distribution')
 RESULTS = ('success', 'failed', 'incomplete')
 QUEUE_LIMIT = 128
 BATCH_LIMIT = 4
