@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.97. Następna: v0.6.98 (wyłącznie przy potwierdzonym problemie lub brakującym kryterium).
+Wersja funkcjonalna: v0.6.98. Następna: v0.6.99 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -173,4 +173,14 @@ Fresh main 21110e523ebefc16ad600b421ee4edfc3fbfe100, no Issues or current Window
 ```text
 NikioCam
 Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj załączony raport DEV v0.6.97 lub błąd buildera. Napraw potwierdzone regresje, domknij RELEASE, podpisy i sprzęt. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.98 — diagnostic-first reporting
+User explicitly requests automatic diagnostics with no routine manual report copy. Persisted mandatory self-extending diagnostic policy in five instruction files. Existing repo is a PUBLIC FORK, has_issues=false as verified via GitHub API; existing privacy gate intentionally preserved, no visibility/Issues settings changed and no data transmitted. One-time authorization/provisioning of private reporting destination required (a public fork cannot normally be made private in place). Existing worker requires local consent and suitable credentials.
+Implemented first concrete batch: allowlisted step identifiers per stage, elapsed build ms, nested Android/Windows build markers, individual early deployment test names, OBS/installer separation, integrity/manifest steps; include normalized diagnostics in safe_report/body and UpdateReservation Java test identifier. Nested marker writes are best effort; reports still require valid clean source SHA, so checkout/pre-identity failures can remain local only; automatic component/runtime snapshots, full delivery history, early failure reporting and complete failure test details remain to implement, not claimed complete. Existing consent/private guard preserved. Linux unit tests for exact new diagnostic_policy.py and test_diagnostic_policy.py 7/7 PASS, py_compile 2/2; hashes 5526da75e8856035a075de3e6e5c4e0a99071689, c2fb3ae7793421471fa414ac74895381b64719bd. Static check 43 step assignments recognized. Reporter integration tests added but not executed here, PowerShell/actual delivery/DEV/RELEASE/hardware not verified. No new camera functionality, no Actions. Global 63/100, previous 63, +0 p.p., remaining 37. Title inaccessible.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Rozwijaj brakującą automatyczną diagnostykę według nowej zasady, uruchom prywatny kanał Issues po zgodzie, analizuj raporty v0.6.98, naprawiaj regresje, domknij RELEASE. Postęp względem 63%. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

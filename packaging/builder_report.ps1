@@ -7,7 +7,7 @@ function Write-NikioReportFile([string]$Path, [string]$Json) {
     else { [IO.File]::Move($temp,$Path) }
 }
 function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$Mode,
-    [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code, [string]$EvidenceDir = "") {
+    [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code, [string]$EvidenceDir = "", [string]$Step = "", [long]$ElapsedMs = -1) {
     try {
         if ($Sha -cnotmatch '^[0-9a-f]{40}$' -or $Version -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}(-nikio)?$') { return }
         if ($Stage -notin @("preflight","android","setup","deployment-tests","windows","manifest","installer","distribution") -or
@@ -21,6 +21,16 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
         $target = Join-Path $dir ("report-" + $Mode + ".json")
         $report = [ordered]@{mode=$Mode; sha=$Sha; version=$Version; stage=$Stage; result=$Result;
             code=$Code; utc=[DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")}
+        # Nested build helpers leave only a constant step identifier, not log text.
+        if ($EvidenceDir -and $Stage -in @("android","windows")) {
+            try {
+                $StepFile = Join-Path $EvidenceDir ($Stage + "-step.txt")
+                if ((Get-Item -LiteralPath $StepFile -ErrorAction Stop).Length -le 128) {
+                    $Step = (Get-Content -Raw -LiteralPath $StepFile).Trim()
+                }
+            } catch {}
+        }
+        $report["diagnostic"] = @{step=$Step; elapsed_ms=$ElapsedMs}
         $lastDev = Join-Path $dir "last-success-DEV.json"
         if ($Mode -eq "RELEASE") {
             try {
@@ -85,4 +95,13 @@ function Start-NikioReportWorker([string]$Root) {
         }
         Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $Root -WindowStyle Hidden | Out-Null
     } catch { Write-Warning "Nie uruchomiono workera raportowania." }
+}
+
+# Local-only marker. Diagnostic I/O never changes a build result.
+function Set-NikioDiagnosticStep([string]$EvidenceDir,[ValidateSet("android","windows")][string]$Stage,[string]$Step) {
+    if (-not $EvidenceDir) { return }
+    try {
+        $path = Join-Path $EvidenceDir ($Stage + "-step.txt")
+        $Step | Set-Content -Encoding ASCII -LiteralPath $path
+    } catch {}
 }

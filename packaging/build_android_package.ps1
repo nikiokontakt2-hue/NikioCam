@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "build_lock.ps1")
+. (Join-Path $PSScriptRoot "builder_report.ps1")
 $Lease = Enter-NikioBuildLock (Split-Path -Parent $PSScriptRoot) $BuildLease
 try {
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -76,6 +77,7 @@ Se seu Android Studio estiver em outro local, defina JAVA_HOME antes de executar
 "@
 }
 
+Set-NikioDiagnosticStep $EvidenceDir "android" "jdk"
 Configure-Java
 
 # Run pure Java policy tests before packaging; no emulator or CI needed.
@@ -94,8 +96,10 @@ foreach ($Class in $Classes) {
 }
 $SourceFiles += (Join-Path $PolicyTests "EnergyContinuityTest.java")
 $SourceFiles += (Join-Path $PolicyTests "CongestionContinuityTest.java")
+Set-NikioDiagnosticStep $EvidenceDir "android" "java-compile"
 & $Javac -encoding UTF-8 -d $PolicyOutput @SourceFiles
 if ($LASTEXITCODE -ne 0) { throw "Kompilacja testow polityk Android nie powiodla sie." }
+Set-NikioDiagnosticStep $EvidenceDir "android" "java-tests"
 $Run = 0; $Failed = @(); $TestErrors = 0
 try {
     foreach ($Class in ($Classes + @("EnergyContinuity", "CongestionContinuity"))) {
@@ -126,6 +130,7 @@ try {
 
 # Repos limpos normalmente nao carregam local.properties. Se o Android Studio
 # ainda nao criou o arquivo, tente o SDK padrao do usuario atual.
+Set-NikioDiagnosticStep $EvidenceDir "android" "sdk"
 $LocalProperties = Join-Path $Repo "local.properties"
 if (-not (Test-Path $LocalProperties)) {
     $Sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
@@ -141,17 +146,20 @@ if (-not (Test-Path $LocalProperties)) {
 Push-Location $Repo
 try {
     if ($Clean) {
+        Set-NikioDiagnosticStep $EvidenceDir "android" "gradle-clean"
         & $Gradle clean
         if ($LASTEXITCODE -ne 0) { throw "Blad gradle clean" }
     }
 
     Write-Host "Budowanie APK NikioCam..."
+    Set-NikioDiagnosticStep $EvidenceDir "android" "gradle-debug"
     & $Gradle assembleDebug
     if ($LASTEXITCODE -ne 0) { throw "Blad assembleDebug" }
 } finally {
     Pop-Location
 }
 
+Set-NikioDiagnosticStep $EvidenceDir "android" "apk-copy"
 $Apk = Join-Path $Repo "app\build\outputs\apk\debug\app-debug.apk"
 if (-not (Test-Path $Apk)) {
     throw "Nie znaleziono APK w $Apk"

@@ -2,12 +2,14 @@ param([System.IO.FileStream]$BuildLease = $null, [string]$EvidenceDir = "")
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "..\..\packaging\build_lock.ps1")
+. (Join-Path $PSScriptRoot "..\..\packaging\builder_report.ps1")
 $Lease = Enter-NikioBuildLock (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) $BuildLease
 try {
 Push-Location $PSScriptRoot
 try {
 Assert-NikioReceiverIdle
 
+Set-NikioDiagnosticStep $EvidenceDir "windows" "receiver-inputs"
 $pythonExe = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $pythonExe)) {
     throw "Najpierw uruchom setup_windows.ps1."
@@ -37,23 +39,28 @@ foreach ($Directory in @($Stage, $Work, $Spec)) {
 }
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
+Set-NikioDiagnosticStep $EvidenceDir "windows" "pip-dependencies"
 & $pythonExe -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
+Set-NikioDiagnosticStep $EvidenceDir "windows" "python-compile"
 & $pythonExe -m compileall -q receiver.py receiver_core.py preview_slot.py receiver_cleanup.py latency_policy.py video_bridge.py bridge_lifecycle.py latest_mailbox.py media_buffers.py audio_bridge.py audio_epoch.py audio_monitor.py av_timing.py virtual_camera.py virtual_canvas.py virtual_policy.py ui_policy.py camera_controls.py auto_tune.py session_health.py session_audit.py diagnostic_charts.py verified_profile.py phone_clock.py tripod_policy.py standby_policy.py control_policy.py draft_merge.py local_apk.py quality_policy.py i18n.py i18n_extra_europe.py i18n_extra_world.py i18n_runtime_legacy.py messages_pl.py usb_transport.py usb_setup.py usb_priority.py windows_startup.py hardware_decode.py decoder_policy.py runtime_policy.py render_policy.py preview_policy.py preview_work.py stream_health.py instance_guard.py tests
 if ($LASTEXITCODE -ne 0) { throw "Kod Python zawiera blad skladni." }
 $EvidenceRunner = Join-Path $PSScriptRoot "..\..\packaging\builder_test_evidence.py"
+Set-NikioDiagnosticStep $EvidenceDir "windows" "reporter-tests"
 if ($EvidenceDir) {
     & $pythonExe $EvidenceRunner reporter $EvidenceDir
 } else {
     & $pythonExe -m unittest discover -s "..\..\packaging" -p "test_*.py" -v
 }
 if ($LASTEXITCODE -ne 0) { throw "Testy raportowania buildera nie przeszly." }
+Set-NikioDiagnosticStep $EvidenceDir "windows" "receiver-tests"
 if ($EvidenceDir) {
     & $pythonExe $EvidenceRunner receiver $EvidenceDir
 } else {
     & $pythonExe -m unittest discover -s tests -v
 }
 if ($LASTEXITCODE -ne 0) { throw "Testy odbiornika nie przeszly." }
+Set-NikioDiagnosticStep $EvidenceDir "windows" "pyinstaller-install"
 & $pythonExe -m pip install --upgrade pyinstaller
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac PyInstaller." }
 
@@ -79,6 +86,7 @@ $pyInstallerArgs = @(
     "receiver.py"
 )
 
+Set-NikioDiagnosticStep $EvidenceDir "windows" "pyinstaller-build"
 & $pythonExe @pyInstallerArgs
 if ($LASTEXITCODE -ne 0) {
     throw "Nie udalo sie zbudowac NikioCam (kod $LASTEXITCODE)."
@@ -89,6 +97,7 @@ $Candidate = Join-Path $Stage "NikioCam"
 $CandidateExe = Join-Path $Candidate "NikioCam.exe"
 if (-not (Test-Path $CandidateExe)) { throw "Brak zbudowanego EXE." }
 $SmokeLog = Join-Path $Work "smoke-test-error.log"
+Set-NikioDiagnosticStep $EvidenceDir "windows" "exe-smoke"
 $Probe = Start-Process -FilePath $CandidateExe -ArgumentList @("--self-test", "--self-test-log", ('"' + $SmokeLog + '"')) -PassThru
 if (-not $Probe.WaitForExit(90000)) {
     Stop-Process -Id $Probe.Id -Force -ErrorAction SilentlyContinue
@@ -109,6 +118,7 @@ if ($Probe.ExitCode -ne 0) {
 }
 
 Assert-NikioReceiverIdle
+Set-NikioDiagnosticStep $EvidenceDir "windows" "exe-publish"
 $Current = Join-Path $Dist "NikioCam"
 $Previous = Join-Path $Dist "NikioCam.previous"
 if (Test-Path $Current) {

@@ -52,3 +52,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.6.97
 63/100 → 63/100 (+0 p.p.), pozostało 37. Usunięto fałszywy sukces DEV przy błędzie zapisu obowiązkowego potwierdzenia integralności. 6/6 kontroli statycznych i 15/15 ponownie uruchomionych testów izolowanych USB/OBS, bez dodatkowego odbioru sprzętowego. Następny krok: aktualny raport lokalny, nie kolejny commit bez dowodu.
+
+## Aktualizacja v0.6.98
+63/100 → 63/100 (+0 p.p.), pozostało 37. Dodano etapową diagnostykę buildera i obowiązek uzupełniania automatycznej diagnostyki. 7/7 testów filtra PASS; dostarczenie Issues nadal zablokowane: repo publiczny fork, Issues wyłączone. Brak fizycznego odbioru.

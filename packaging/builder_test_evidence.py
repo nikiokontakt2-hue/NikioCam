@@ -11,7 +11,7 @@ SUITES = ('reporter', 'receiver', 'android')
 COUNTS = ('run', 'failures', 'errors', 'skipped', 'expected_failures', 'unexpected_successes')
 NAME_LIMIT = 24
 PY_NAME = re.compile(r'test_[A-Za-z0-9_]{1,64}\.[A-Za-z_][A-Za-z0-9_]{0,63}\.test_[A-Za-z0-9_]{1,64}', re.ASCII)
-JAVA_NAMES = frozenset(name + 'Test' for name in ('AdaptiveExposure', 'ThermalPolicy', 'CongestionPolicy', 'SelectionPolicy', 'PowerPolicy', 'FpsWindow', 'SensorSample', 'BitrateUiGate', 'EnergyContinuity', 'CongestionContinuity'))
+JAVA_NAMES = frozenset(name + 'Test' for name in ('AdaptiveExposure', 'ThermalPolicy', 'CongestionPolicy', 'SelectionPolicy', 'PowerPolicy', 'FpsWindow', 'SensorSample', 'BitrateUiGate', 'UpdateReservation', 'EnergyContinuity', 'CongestionContinuity'))
 
 
 def normalize_evidence(value):

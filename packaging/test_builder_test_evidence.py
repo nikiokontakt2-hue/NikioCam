@@ -65,8 +65,8 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(normalize_evidence({'receiver': record(**kw)}), {})
 
     def test_java_allowlist(self):
-        e = normalize_evidence({'android': record(failed_tests=['ThermalPolicyTest', 'PrivateTest'])})
-        self.assertEqual(e['android']['failed_tests'], ['ThermalPolicyTest'])
+        e = normalize_evidence({'android': record(failed_tests=['ThermalPolicyTest', 'UpdateReservationTest', 'PrivateTest'])})
+        self.assertEqual(e['android']['failed_tests'], ['ThermalPolicyTest', 'UpdateReservationTest'])
 
     def test_name_limit(self):
         e = normalize_evidence({'receiver': record(failed_tests=[f'test_a.C.test_{i}' for i in range(100)])})

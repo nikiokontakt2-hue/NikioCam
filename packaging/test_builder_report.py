@@ -39,6 +39,15 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             safe_report(sample(stage='deployment-tests'), 'DEV')
 
+    def test_diagnostic_roundtrip(self):
+        report = safe_report(sample(diagnostic={'step': 'integrity-record', 'elapsed_ms': 120,
+                                               'secret': 'private-token'}), 'DEV')
+        self.assertEqual(report['diagnostic'], {'step': 'integrity-record', 'elapsed_ms': 120})
+        self.assertIn('step: integrity-record', body(report))
+        self.assertIn('elapsed_ms: 120', body(report))
+        self.assertNotIn('private-token', body(report))
+        self.assertNotIn('diagnostic', safe_report(sample(diagnostic={'step': 'secret'}), 'DEV'))
+
     def test_public_and_wrong_repo(self):
         for api in (FakeAPI(False), FakeAPI(name='other/repo')):
             self.assertEqual(deliver(sample(), api, lambda: True), 'private_required')

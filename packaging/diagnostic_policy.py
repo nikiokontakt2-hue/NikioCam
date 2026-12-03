@@ -1,0 +1,25 @@
+"""Bounded build diagnostics. Never forward arbitrary logs or exception text."""
+STEPS = {
+    'preflight': ('checkout', 'git-fetch', 'git-merge', 'git-pull', 'identity', 'script-tests', 'release-inputs', 'dev-snapshot'),
+    'android': ('android-build', 'jdk', 'java-compile', 'java-tests', 'sdk', 'gradle-clean', 'gradle-debug', 'apk-copy'),
+    'setup': ('windows-setup',),
+    'deployment-tests': ('deployment-suite', 'test_builder_android', 'test_update_guard', 'test_obs_deploy', 'test_obs_recovery', 'test_release_signing', 'test_installer_policy', 'test_obs_process_policy', 'test_android_outcome', 'test_diagnostic_policy'),
+    'windows': ('receiver-build', 'receiver-inputs', 'pip-dependencies', 'python-compile', 'reporter-tests', 'receiver-tests', 'pyinstaller-install', 'pyinstaller-build', 'exe-smoke', 'exe-publish'),
+    'manifest': ('artifact-check', 'integrity-record', 'manifest-publish'),
+    'installer': ('obs-build', 'installer-build'),
+    'distribution': ('candidate-package',),
+}
+MAX_ELAPSED_MS = 7 * 24 * 60 * 60 * 1000
+
+
+def normalize_diagnostic(value, stage):
+    if not isinstance(value, dict):
+        return {}
+    result = {}
+    step = value.get('step')
+    if isinstance(step, str) and step in STEPS.get(stage, ()):
+        result['step'] = step
+    elapsed = value.get('elapsed_ms')
+    if type(elapsed) is int and 0 <= elapsed <= MAX_ELAPSED_MS:
+        result['elapsed_ms'] = elapsed
+    return result

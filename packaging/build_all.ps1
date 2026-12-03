@@ -17,6 +17,7 @@ try {
 Start-Transcript -Path $Log
 $ReportSha = ""; $ReportVersion = ""; $ReportStage = "preflight"; $ReportCode = 1
 $EvidenceDir = ""
+$ReportStep = "checkout"; $ReportClock = [Diagnostics.Stopwatch]::StartNew()
 Push-Location $Repo
 try {
     if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
@@ -27,16 +28,20 @@ try {
         if ($LASTEXITCODE -ne 0 -or $Branch -ne "main") { throw "Checkout must be on main." }
         $DirtyCheck = & git status --porcelain --untracked-files=no
         if ($LASTEXITCODE -ne 0 -or $DirtyCheck) { throw "Tracked local changes; not overwriting." }
+        $ReportStep = "git-fetch"
         & git fetch origin main
         if ($LASTEXITCODE -ne 0) { throw "git fetch failed." }
         $Fetched = & git rev-parse FETCH_HEAD
         if ($LASTEXITCODE -ne 0 -or $Fetched -ne $ExpectedHead) { throw "Origin changed; next SHA will be checked." }
+        $ReportStep = "git-merge"
         & git merge --ff-only $ExpectedHead
         if ($LASTEXITCODE -ne 0) { throw "Fast-forward failed; local changes preserved." }
     } else {
+        $ReportStep = "git-pull"
         & git pull --ff-only
         if ($LASTEXITCODE -ne 0) { throw "git pull nieudany. Nie nadpisuje lokalnych zmian." }
     }
+    $ReportStep = "identity"
     $Head = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or -not $Head) { throw "Nie mozna odczytac HEAD." }
     $Head = $Head.Trim()
@@ -57,36 +62,48 @@ try {
         $EvidenceDir = $candidate
     } catch { Write-Warning "Liczniki testow niedostepne; testy beda wykonane." }
     Write-Host "HEAD: $Head; tracked changes: $Dirty"
+    $ReportStep = "script-tests"
     & (Join-Path $PSScriptRoot "test_build_scripts.ps1")
-    $ReportStage = "android"
+    $ReportStage = "android"; $ReportStep = "android-build"
     & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Android nieudany." }
-    $ReportStage = "setup"
+    $ReportStage = "setup"; $ReportStep = "windows-setup"
     if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
         & (Join-Path $Repo "windows\receiver\setup_windows.ps1") -BuildLease $Lease.Stream
         if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Setup Windows nieudany." }
     }
-    $ReportStage = "deployment-tests"
+    $ReportStage = "deployment-tests"; $ReportStep = "deployment-suite"
+    $ReportStep = "test_builder_android"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s (Join-Path $PSScriptRoot ".") -p test_builder_android.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Android deployment policy tests failed." }
+    $ReportStep = "test_update_guard"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_update_guard.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "USB update guard tests failed." }
+    $ReportStep = "test_obs_deploy"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_deploy.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS deployment tests failed." }
+    $ReportStep = "test_obs_recovery"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_recovery.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS recovery tests failed." }
+    $ReportStep = "test_release_signing"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_release_signing.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Production APK verification tests failed." }
+    $ReportStep = "test_installer_policy"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_installer_policy.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Installer source policy tests failed." }
+    $ReportStep = "test_obs_process_policy"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_process_policy.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS process inspection tests failed." }
+    $ReportStep = "test_android_outcome"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_android_outcome.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Android installation outcome tests failed." }
-    $ReportStage = "windows"
+    $ReportStep = "test_diagnostic_policy"
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_diagnostic_policy.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Diagnostic policy tests failed." }
+    $ReportStage = "windows"; $ReportStep = "receiver-build"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
-    $ReportStage = "manifest"
+    $ReportStage = "manifest"; $ReportStep = "artifact-check"
     $FinalHead = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $FinalHead -ne $Head) { throw "HEAD changed during build; no manifest published." }
     $Match = [regex]::Match((Get-Content -Raw "app\build.gradle"), "versionName\s+\x27([^\x27]+)\x27")
@@ -111,21 +128,23 @@ try {
         if ($LASTEXITCODE -ne 0 -or $current -cne $ReportSha) { throw "SHA changed" }
         $dirtyNow = & git status --porcelain --untracked-files=no
         if ($LASTEXITCODE -ne 0 -or $dirtyNow) { throw "Tracked changes" }
+        $ReportStep = "integrity-record"
         & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") (Join-Path $PSScriptRoot "release_integrity.py") record $Repo $ReportSha $ReportVersion
         if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "DEV integrity receipt failed; APK/EXE retained, RELEASE blocked." }
     }
+    $ReportStep = "manifest-publish"
     $TempManifest = "$Manifest.tmp"
     $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $TempManifest
     [IO.File]::Move($TempManifest, $Manifest)
     if ($ReportSha) {
-        Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 $EvidenceDir
+        Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 $EvidenceDir $ReportStep $ReportClock.ElapsedMilliseconds
     }
     Write-Host "OK: $Manifest" -ForegroundColor Green
 } catch [System.OperationCanceledException] {
     Write-Host $_.Exception.Message -ForegroundColor Yellow
     exit 75
 } catch {
-    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" $ReportCode $EvidenceDir }
+    if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" $ReportCode $EvidenceDir $ReportStep $ReportClock.ElapsedMilliseconds }
     throw
 } finally {
     if ($EvidenceDir) { Remove-Item -LiteralPath $EvidenceDir -Recurse -Force -ErrorAction SilentlyContinue }

@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 from urllib import request, error
 from builder_test_evidence import normalize_evidence, COUNTS
+from diagnostic_policy import normalize_diagnostic
 
 REPO = 'nikiokontakt2-hue/NikioCam'
 BASE = 'https://api.github.com/repos/' + REPO
@@ -37,6 +38,9 @@ def safe_report(data, mode):
     dev_sha = data.get('last_dev_sha')
     if mode == 'RELEASE' and isinstance(dev_sha, str) and re.fullmatch('[0-9a-f]{40}', dev_sha):
         report['last_dev_sha'] = dev_sha
+    diagnostic = normalize_diagnostic(data.get('diagnostic'), stage)
+    if diagnostic:
+        report['diagnostic'] = diagnostic
     evidence = normalize_evidence(data.get('tests'))
     if evidence:
         report['tests'] = evidence
@@ -54,6 +58,8 @@ def read_json(path):
 def body(report):
     text = 'NikioCam | ' + report['mode'] + '\n' + '\n'.join(
         f'{k}: {report[k]}' for k in ('sha', 'version', 'utc', 'stage', 'result', 'code', 'last_dev_sha') if k in report)
+    for key, value in normalize_diagnostic(report.get('diagnostic'), report['stage']).items():
+        text += '\n' + key + ': ' + str(value)
     for suite, record in normalize_evidence(report.get('tests')).items():
         text += '\n' + suite + ': ' + ', '.join(f'{k}={record[k]}' for k in COUNTS)
         text += ', successful=' + str(record['successful'])
