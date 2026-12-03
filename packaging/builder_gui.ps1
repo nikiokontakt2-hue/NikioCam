@@ -133,6 +133,7 @@ function Refresh-ReportState {
     try { $status = (Get-Content -Raw -LiteralPath (Join-Path $Release "report-status.txt") -ErrorAction Stop).Trim() } catch {}
     switch ($status) {
         "up_to_date" { Set-Label $ReportValue "Aktualne" $good }
+        "no_reports" { Set-Label $ReportValue "Brak raportow" $warn }
         "pending" { Set-Label $ReportValue "Kolejka raportow" $warn }
         "issue_lookup_limit" { Set-Label $ReportValue "Limit Issues" $warn }
         "private_required" { Set-Label $ReportValue "Wymagane private" $warn }

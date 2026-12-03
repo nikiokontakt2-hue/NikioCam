@@ -9,11 +9,12 @@ from pathlib import Path
 from urllib import request, error
 from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
+from component_diagnostic import component_report, MODES as COMPONENT_MODES
 
 REPO = 'nikiokontakt2-hue/NikioCam-Diagnostics'
 BASE = 'https://api.github.com/repos/' + REPO
-MODES = ('DEV', 'RELEASE')
-STAGES = ('preflight', 'android', 'setup', 'deployment-tests', 'windows', 'manifest', 'installer', 'distribution')
+MODES = ('DEV', 'RELEASE') + COMPONENT_MODES
+STAGES = ('preflight', 'android', 'setup', 'deployment-tests', 'windows', 'manifest', 'installer', 'distribution', 'deployment')
 RESULTS = ('success', 'failed', 'incomplete')
 QUEUE_LIMIT = 128
 BATCH_LIMIT = 4
@@ -32,7 +33,10 @@ def safe_report(data, mode):
         raise ValueError('utc')
     if stage not in STAGES or result not in RESULTS or type(code) is not int or not -2147483648 <= code <= 2147483647:
         raise ValueError('status')
-    if result == 'success' and (code != 0 or stage != ('manifest' if mode == 'DEV' else 'distribution')):
+    if (mode in COMPONENT_MODES) != (stage == 'deployment'):
+        raise ValueError('component stage')
+    terminal = {'DEV': 'manifest', 'RELEASE': 'distribution', 'ANDROID': 'deployment', 'OBS': 'deployment'}
+    if result == 'success' and (code != 0 or stage != terminal[mode]):
         raise ValueError('success')
     report = dict(mode=mode, sha=sha, version=version, utc=utc, stage=stage, result=result, code=code)
     dev_sha = data.get('last_dev_sha')
@@ -168,6 +172,12 @@ def atomic_text(path, value):
 
 def pending(directory, mode):
     """Read latest before scanning queue; producer publishes latest before enqueue."""
+    if mode in COMPONENT_MODES:
+        path = directory / ('deploy-' + mode.lower() + '.json')
+        if not path.is_file():
+            return []
+        snapshot = component_report(read_json(path), mode)
+        return [(None, snapshot)] if snapshot is not None else []
     latest = directory / ('report-' + mode + '.json')
     latest_error = False
     try:
@@ -192,12 +202,14 @@ def flush(directory, get_token=credential, make_call=api):
         return 'disabled'
     token = None
     statuses = []
+    had_entries = False
     for mode in MODES:
         try:
             entries = pending(directory, mode)
         except (OSError, ValueError):
             statuses.append('report_error')
             continue
+        had_entries = had_entries or bool(entries)
         for path, latest_report in entries:
             queued = path is not None
             if not enabled():
@@ -207,7 +219,13 @@ def flush(directory, get_token=credential, make_call=api):
             except (OSError, ValueError, TypeError, AttributeError):
                 statuses.append('report_error')
                 break
-            digest = hashlib.sha256(body(report).encode()).hexdigest()
+            # Repeated automatic deferrals are observations of the same blockage,
+            # not a reason to rewrite an Issue every 30 seconds.
+            signature = report
+            if mode in COMPONENT_MODES and report.get('diagnostic', {}).get('component_status') == 'deferred':
+                signature = dict(report, utc='2026-01-01T00:00:00Z')
+                signature['diagnostic'] = {k: v for k, v in report['diagnostic'].items() if k != 'elapsed_ms'}
+            digest = hashlib.sha256(body(signature).encode()).hexdigest()
             receipt = directory / ('sent-diagnostics-' + mode + '.txt')
             if receipt.is_file() and receipt.read_text(encoding='utf-8') == digest:
                 if queued:
@@ -228,7 +246,7 @@ def flush(directory, get_token=credential, make_call=api):
                 path.unlink(missing_ok=True)
         if entries and entries[-1][0] is not None:
             statuses.append('pending')
-    return next((s for s in statuses if s != 'pending'), 'pending' if statuses else 'up_to_date')
+    return next((s for s in statuses if s != 'pending'), 'pending' if statuses else ('up_to_date' if had_entries else 'no_reports'))
 
 
 def main():

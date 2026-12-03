@@ -113,6 +113,24 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(deliver(sample(), call, lambda: True), 'private_required')
         self.assertEqual([x[0] for x in api.writes], ['POST'])
 
+    def test_no_data_not_success(self):
+        self.assertEqual(self.flush(), 'no_reports')
+        self.assertEqual(self.api.writes, [])
+
+    def test_component_snapshot_and_dedup(self):
+        from test_component_diagnostic import state
+        path = self.root / 'deploy-obs.json'
+        path.write_text(json.dumps(state(status='deferred', code=75)))
+        self.assertEqual(self.flush(), 'up_to_date')
+        self.assertIn('component_status: deferred', self.api.writes[0][2]['body'])
+        count = len(self.api.writes)
+        path.write_text(json.dumps(state(status='deferred', code=75, utc='2026-12-03T12:01:00Z', elapsed_ms=456)))
+        self.assertEqual(self.flush(), 'up_to_date')
+        self.assertEqual(len(self.api.writes), count)
+        path.write_text(json.dumps(state(operation='recovery', status='recovered')))
+        self.assertEqual(self.flush(), 'up_to_date')
+        self.assertIn('component_status: recovered', self.api.writes[count][2]['body'])
+
     def test_latest_snapshot_before_queue(self):
         self.put(1)
         self.assertEqual(len(pending(self.root,'DEV')), 1)

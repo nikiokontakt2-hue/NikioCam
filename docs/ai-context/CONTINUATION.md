@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.99. Następna: v0.7.00 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.7.00. Następna: v0.7.01 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -192,4 +192,13 @@ User approved NikioCam-Diagnostics. GitHub connector cannot create repositories;
 ```text
 NikioCam
 Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj prywatne NikioCam-Diagnostics, Issues i raporty v0.6.99, automatycznie uzupełniaj diagnostykę, naprawiaj potwierdzone regresje, domknij RELEASE. Postęp względem 63%. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.00 — prywatne Issues i automatyczna diagnostyka wdrożeń
+Verified source main 15ac483cf185a82f9f970f0d26623ce69bf48454. Private nikiokontakt2-hue/NikioCam-Diagnostics is now accessible, has_issues=true. Created actual status Issues #1 DEV, #2 RELEASE, #3 ANDROID, #4 OBS with explicit waiting-for-local-report text (no fictional build outcome). Connector creation is not evidence of local Windows worker delivery. Existing local opt-in remains required; if off, enable "Raporty: wlacz/wylacz" once in builder. Local credentials must have access to the private repo and Issues write permission; do not send tokens. Reporter reads existing deploy-android.json / deploy-obs.json as latest snapshots, extended by producer with SHA, version, operation, status, exit code, UTC and elapsed ms. Maps attempting/deferred/failed/success/recovered, never invents legacy version, deduplicates repeated deferrals on same SHA and operation, separates recovery success from new install, reports no_reports instead of up_to_date if no data. Still a snapshot channel: intermediate component states between polls may be lost, full immutable component history and runtime metrics remain outstanding. DEV preflight errors before identity now try to attribute failure to actual clean local HEAD and version, optionally target SHA separately, not to an unfetched commit. Dirty/no-identity checkout, launcher failure and all other uncovered paths remain local or unreported. Worker launch after build/deployment is best effort. Existing private-repo gate, opt-in and no secret/raw log rules remain. Actual Linux unittest 16/16 PASS (7 component mapper, 9 diagnostic filter), py_compile 4/4 PASS; verified exact source blobs component_diagnostic.py 7222482911eb1d3c51b8fb2e564a78a5cfb259d4, test_component_diagnostic.py f9177274851b18b4e75d8fa42e972f485a7097af, diagnostic_policy.py c02b5ab9acc79c521e25d64a6f0d27b058dfe594, test_diagnostic_policy.py 30b5bb06146b9ef1e37c9336a594c78a4386dad0. 10/10 source checks, including stage allowlist parity. Additional worker/queue integration tests added but not executed; no actual Windows PowerShell, authenticated local send, device test or DEV/RELEASE. No GitHub Actions. No new camera features. Global 63/100, previous 63, +0 p.p., remaining 37. Title inaccessible. Next: read all four Issues and latest comments; verify actual local worker delivery, add missing automatic diagnostic coverage without routine manual logs, finish v1.0.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#4 i komentarze, zweryfikuj dostarczenie v0.7.00, automatycznie uzupełniaj diagnostykę, naprawiaj regresje, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

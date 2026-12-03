@@ -72,6 +72,16 @@ class Tests(unittest.TestCase):
         self.assertEqual(deliver(sample(), call, lambda: True), 'issues_required')
         self.assertEqual(api.writes, [])
 
+    def test_component_stage_contract(self):
+        data = sample('OBS', stage='deployment', diagnostic={'step': 'recovery', 'component_status': 'recovered'})
+        report = safe_report(data, 'OBS')
+        self.assertIn('component_status: recovered', body(report))
+        self.assertIn('step: recovery', body(report))
+        with self.assertRaises(ValueError):
+            safe_report(sample('OBS'), 'OBS')
+        with self.assertRaises(ValueError):
+            safe_report(sample(stage='deployment', result='failed', code=1), 'DEV')
+
     def test_opt_out(self):
         api = FakeAPI()
         self.assertEqual(deliver(sample(), api, lambda: False), 'disabled')

@@ -32,3 +32,15 @@ class DiagnosticPolicyTests(unittest.TestCase):
     def test_legacy_or_invalid(self):
         for value in (None, {}, [], 'secret'):
             self.assertEqual(normalize_diagnostic(value, 'preflight'), {})
+
+    def test_preflight_target_sha(self):
+        value = {'target_sha': 'a' * 40, 'step': 'git-fetch'}
+        self.assertEqual(normalize_diagnostic(value, 'preflight'), value)
+        self.assertEqual(normalize_diagnostic(value, 'android'), {})
+        self.assertEqual(normalize_diagnostic({'target_sha': 'private/path'}, 'preflight'), {})
+
+    def test_component_status(self):
+        value = {'step': 'recovery', 'component_status': 'recovered'}
+        self.assertEqual(normalize_diagnostic(value, 'deployment'), value)
+        self.assertEqual(normalize_diagnostic(value, 'preflight'), {})
+        self.assertEqual(normalize_diagnostic({'component_status': 'secret'}, 'deployment'), {})

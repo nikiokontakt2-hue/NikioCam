@@ -100,6 +100,9 @@ try {
     $ReportStep = "test_diagnostic_policy"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_diagnostic_policy.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Diagnostic policy tests failed." }
+    $ReportStep = "test_component_diagnostic"
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_component_diagnostic.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Component diagnostic tests failed." }
     $ReportStage = "windows"; $ReportStep = "receiver-build"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
@@ -144,8 +147,15 @@ try {
     Write-Host $_.Exception.Message -ForegroundColor Yellow
     exit 75
 } catch {
+    $Failure = $_
     if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" $ReportCode $EvidenceDir $ReportStep $ReportClock.ElapsedMilliseconds }
-    throw
+    elseif ($ReportStage -eq "preflight") {
+        try {
+            . (Join-Path $PSScriptRoot "builder_report.ps1")
+            Save-NikioPreflightFailure $Repo $ReportStep $ReportClock.ElapsedMilliseconds $ExpectedHead
+        } catch { Write-Warning "Diagnostyka preflight niedostepna." }
+    }
+    throw $Failure
 } finally {
     if ($EvidenceDir) { Remove-Item -LiteralPath $EvidenceDir -Recurse -Force -ErrorAction SilentlyContinue }
     Pop-Location
@@ -153,4 +163,5 @@ try {
 }
 } finally {
     Exit-NikioBuildLock $Lease
+    try { . (Join-Path $PSScriptRoot "builder_report.ps1"); Start-NikioReportWorker $Repo } catch {}
 }

@@ -7,10 +7,10 @@ function Write-NikioReportFile([string]$Path, [string]$Json) {
     else { [IO.File]::Move($temp,$Path) }
 }
 function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$Mode,
-    [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code, [string]$EvidenceDir = "", [string]$Step = "", [long]$ElapsedMs = -1) {
+    [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code, [string]$EvidenceDir = "", [string]$Step = "", [long]$ElapsedMs = -1, [string]$TargetSha = "") {
     try {
         if ($Sha -cnotmatch '^[0-9a-f]{40}$' -or $Version -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}(-nikio)?$') { return }
-        if ($Stage -notin @("preflight","android","setup","deployment-tests","windows","manifest","installer","distribution") -or
+        if ($Stage -notin @("preflight","android","setup","deployment-tests","windows","manifest","installer","distribution","deployment") -or
             $Result -notin @("success","failed","incomplete")) { return }
         $current = & git -C $Root rev-parse HEAD
         if ($LASTEXITCODE -ne 0 -or $current -cne $Sha) { Write-Warning "SHA zmienil sie; raport pominiety."; return }
@@ -30,7 +30,8 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
                 }
             } catch {}
         }
-        $report["diagnostic"] = @{step=$Step; elapsed_ms=$ElapsedMs}
+         $report["diagnostic"] = @{step=$Step; elapsed_ms=$ElapsedMs}
+        if ($Stage -eq "preflight" -and $TargetSha -cmatch '^[0-9a-f]{40}$') { $report["diagnostic"]["target_sha"] = $TargetSha }
         $lastDev = Join-Path $dir "last-success-DEV.json"
         if ($Mode -eq "RELEASE") {
             try {
@@ -104,4 +105,16 @@ function Set-NikioDiagnosticStep([string]$EvidenceDir,[ValidateSet("android","wi
         $path = Join-Path $EvidenceDir ($Stage + "-step.txt")
         $Step | Set-Content -Encoding ASCII -LiteralPath $path
     } catch {}
+}
+
+# Early failures before a build identity was established. Attribute to the
+# actual clean checkout, not to an expected commit which may never be fetched.
+function Save-NikioPreflightFailure([string]$Root,[string]$Step,[long]$ElapsedMs,[string]$TargetSha) {
+    try {
+        $Actual = & git -C $Root rev-parse HEAD
+        if ($LASTEXITCODE -ne 0 -or $Actual -cnotmatch '^[0-9a-f]{40}$') { return }
+        $match = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Root "app\build.gradle")), "versionName\s+\x27([^\x27]+)\x27")
+        if (-not $match.Success) { return }
+        Save-NikioReport $Root "DEV" $Actual $match.Groups[1].Value "preflight" "failed" 1 "" $Step $ElapsedMs $TargetSha
+    } catch { Write-Warning "Nie zapisano raportu preflight." }
 }

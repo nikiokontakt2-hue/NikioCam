@@ -14,9 +14,17 @@ try {
 $Head = & git -C $Repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $Head -notmatch '^[0-9a-f]{40}$') { exit 1 }
 $StatePath = Join-Path $Release ("deploy-" + $Component + ".json")
+$Version = ""
+try {
+    $match = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")), "versionName\s+\x27([^\x27]+)\x27")
+    if ($match.Success) { $Version = $match.Groups[1].Value }
+} catch {}
+$Operation = if ($Recover) { "recovery" } elseif ($Automatic) { "automatic" } else { "manual" }
+$Clock = [Diagnostics.Stopwatch]::StartNew()
 function Save-ComponentState([string]$Status,[int]$Code) {
     $Temp = "$StatePath.tmp"
-    @{sha=$Head; status=$Status; code=$Code; utc=[DateTime]::UtcNow.ToString("o")} |
+    @{sha=$Head; version=$Version; operation=$Operation; status=$Status; code=$Code;
+        elapsed_ms=$Clock.ElapsedMilliseconds; utc=[DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")} |
         ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $Temp
     if (Test-Path -LiteralPath $StatePath) { [IO.File]::Replace($Temp,$StatePath,$null) }
     else { [IO.File]::Move($Temp,$StatePath) }
@@ -52,4 +60,7 @@ try {
     Save-ComponentState $Status $Code
 }
 exit $Code
-} finally { $StatusLease.Dispose() }
+} finally {
+    $StatusLease.Dispose()
+    try { . (Join-Path $PSScriptRoot "builder_report.ps1"); Start-NikioReportWorker $Repo } catch {}
+}
