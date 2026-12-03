@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.95. Następna: v0.6.96.
+Wersja funkcjonalna: v0.6.96. Następna: v0.6.97.
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -155,4 +155,13 @@ Fresh main 3097d1f4344cba0bb3c01a8bc05ec5de8e52d8b8, no Issues and no current lo
 ```text
 NikioCam
 Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj lokalny DEV v0.6.95 i raporty, napraw potwierdzone regresje, domknij RELEASE, podpisy i odbiór sprzętowy. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.96 — verify actual Android update outcome
+Fresh main 67d962d01302c0256fcb533aabee7ad72e48f6b7; no Issues or current local reports. Reproduced against exact prior builder_android.py (67579c2cc5bf4fd28f19df45c9bd2e11dd2daebd): 7 tests, 4 FAIL (no post-install APK readback, accepted wrong bytes with same version, changed USB device, unsupported split APK layout). Updated deployment verifies candidate hash immediately before install, then checks same single USB phone, version, current base APK path, pulls installed APK, compares hash with verified DEV receipt, and rechecks serial/version/path. Uncertain outcome fails, no automatic START, uninstall or release of reservation. Additional readback consumes temporary storage and time only during deployment; no runtime performance claim. Actual Linux unittest 7/7 PASS with fake ADB, signer/installer and receipt helpers, real temporary files and pairing/reservation protocol; py_compile 3/3 PASS. Exact tested source blobs builder_android.py 19259a283f36c7f80595017fe584f8dddb1c6110, test_android_outcome.py 262ad2c9cbf8475b7e27d4cde75e08d164296508, update_guard.py unchanged 48a0068a45b78f0750066727eed9b9d3606f9415. Existing OBS process suite rerun 8/8 PASS on exact previous files (hashes in v0.6.95). Added outcome test to early DEV deployment tests. No real ADB, Windows/Gradle/Inno, actual certificate or physical test. Readback requires ADB permission, unchanged single APK layout and readable installed APK, may fail closed. No absolute guarantee against independent concurrent external installer. Global 63/100, previous 63, +0 p.p., remaining 37. Title inaccessible; no GitHub Actions. No new camera features or scope. Next: obtain actual local DEV/RELEASE and hardware evidence, do not continue speculative iteration.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj DEV v0.6.96, raporty i USB, domknij RELEASE, podpisy i odbiór sprzętowy. Napraw potwierdzone regresje. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

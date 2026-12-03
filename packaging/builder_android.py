@@ -117,9 +117,22 @@ def deploy(root, sha, version, code, java, jar, automatic=False, release=False):
             if not re.search(r'\bresult=18\b', status):
                 raise Deferred('Legacy camera not confirmed idle')
         # Never release the reservation on an ambiguous install outcome.
+        if digest(candidate) != receipt.get('apk'):
+            raise ValueError('APK changed before installation')
         install_update(adb, run, candidate, serial)
+        if run('-d', 'get-serialno').strip() != serial:
+            raise ValueError('USB phone changed after installation')
         if installed_version(run(*target, 'dumpsys', 'package', PACKAGE)) != code:
             raise ValueError('Installation outcome not confirmed; inspect phone')
+        installed = Path(tmp) / 'updated.apk'
+        updated_path = base_path(run(*target, 'pm', 'path', PACKAGE))
+        command(adb, '-s', serial, 'pull', updated_path, installed, timeout=120)
+        if digest(installed) != receipt.get('apk'):
+            raise ValueError('Installed APK differs from verified DEV')
+        if (run('-d', 'get-serialno').strip() != serial
+                or installed_version(run(*target, 'dumpsys', 'package', PACKAGE)) != code
+                or base_path(run(*target, 'pm', 'path', PACKAGE)) != updated_path):
+            raise ValueError('Installed package changed during verification')
         print('Android update verified; camera not started.')
 
 
