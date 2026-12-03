@@ -25,6 +25,11 @@ if ($Automatic) {
         if ($Last.status -eq "attempting") { Write-Warning "Previous operation outcome unknown; manual check required."; exit 75 }
     }
 }
+if ($Recover) {
+    # Never automatically reinstall over an explicitly restored version.
+    $Consent = Join-Path $Release ($Component + "-auto.enabled")
+    if (Test-Path -LiteralPath $Consent) { Remove-Item -LiteralPath $Consent -Force }
+}
 Save-ComponentState "attempting" -1
 $Code = 1
 try {

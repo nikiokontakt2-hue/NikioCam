@@ -210,7 +210,7 @@ function Start-ReleaseCandidate {
 }
 function Start-Component([string]$Component,[switch]$Recover) {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
-    $message = if ($Recover) { "Zamknij OBS i odbiornik. Upewnij sie, ze nie trwa instalacja APK ani inna aktualizacja. Wykonac odzyskiwanie $Component?" }
+    $message = if ($Recover) { "Zamknij OBS i odbiornik. Upewnij sie, ze nie trwa instalacja APK ani inna aktualizacja. Wykonac odzyskiwanie $Component? AUTO zostanie wylaczone. OBS: wznow przerwane odzyskiwanie lub zamien aktualna wtyczke z poprzednia." }
         elseif ($Component -eq "android") { "Zatrzymaj kamere i zamknij odbiornik. Zainstalowac zweryfikowany APK USB?" }
         else { "Zamknij OBS i odbiornik. Zbudowac i zainstalowac wtyczke OBS z kopia poprzedniej?" }
     if ([Windows.Forms.MessageBox]::Show($message,"NikioCam","YesNo") -ne "Yes") { return }
@@ -348,7 +348,7 @@ try {
     $ObsButton = New-Button "Aktualizuj OBS" 145
     $AutoObsButton = New-Button "OBS AUTO: OFF" 145
     $RecoverAndroidButton = New-Button "Odblokuj Android" 155
-    $RecoverObsButton = New-Button "Odzyskaj OBS" 145
+    $RecoverObsButton = New-Button "Cofnij / odzyskaj OBS" 185
     foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 

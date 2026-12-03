@@ -48,9 +48,8 @@ from verified_profile import VerifiedProfile
 from phone_clock import PhoneClock
 from tripod_policy import TripodSetup
 from standby_policy import StandbyPolicy, power_advice
-from local_apk import package_root, find_package, install_update
 from quality_policy import PROFILES as CAMERA_PROFILES, stage_profile, bottlenecks
-from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP, APK_CONSENT, QUALITY_LABELS, POWER_ADVICE
+from i18n import LANGUAGES, DEFAULT, FONTS, picker_positions, saved_language, translate, AUTO_CONSENT, HELP, QUALITY_LABELS, POWER_ADVICE
 import windows_startup
 from hardware_decode import hardware_options, active_decoder
 from decoder_policy import DecoderTrial
@@ -71,7 +70,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.6.89"
+APP_VERSION = "0.6.90"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -2409,34 +2408,11 @@ class UnifiedReceiverWindow:
     def update_phone_apk(self):
         if self.self_test or self.closing:
             return
-        if self.phone_command_busy or self.stopping_worker or (self.worker and self.worker.is_alive()):
-            self.phone_status = "Najpierw rozłącz odbiornik i zatrzymaj kamerę."
-            self._ui_dirty = True
-            return
-        import ctypes
-        if ctypes.windll.user32.MessageBoxW(None, APK_CONSENT[self.language], APP_TITLE, 0x24) != 6:
-            return
-        self.phone_command_busy = True
-        self.phone_inflight = "apk_update"
-        self.phone_inflight_serial = None
-        self.phone_status = "Aktualizowanie APK…"
-        self.auto_tune.stop("AUTO: przejęto sterowanie ręczne")
+        # The receiver's old direct install path bypassed the builder reservation,
+        # pairing, signature verification and shared checkout lock.
+        self.phone_status = "Zatrzymaj kamere, zamknij odbiornik i uzyj Aktualizuj Android USB w builderze."
         self._ui_dirty = True
-
-        def work():
-            serial = None
-            try:
-                start = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
-                apk, _ = find_package(package_root(start), APP_VERSION)
-                adb = find_adb()
-                run = lambda *args: _run(adb, *args)
-                serial = run("-d", "get-serialno").strip()
-                install_update(adb, run, apk, serial)
-                message = "APK zaktualizowany. Otwórz NikioCam na telefonie."
-            except Exception:
-                message = "Aktualizacja APK niepotwierdzona. Sprawdź builder, USB i stan kamery."
-            self.phone_commands.put_nowait(("apk_update", (message, serial)))
-        threading.Thread(target=work, name="nikio-apk-update", daemon=True).start()
+        self.window.invalid = True
 
     def send_phone_command(self, command, pinned_serial=None):
         if command == "stop":

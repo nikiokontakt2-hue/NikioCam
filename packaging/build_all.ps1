@@ -75,6 +75,8 @@ try {
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "USB update guard tests failed." }
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_deploy.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS deployment tests failed." }
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_recovery.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS recovery tests failed." }
     $ReportStage = "manifest"
     $FinalHead = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $FinalHead -ne $Head) { throw "HEAD changed during build; no manifest published." }

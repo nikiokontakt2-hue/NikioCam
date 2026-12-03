@@ -2,7 +2,35 @@ plugins {
     id 'com.android.application'
 }
 
+// Production signing is explicitly opted in; DEV remains debug-signed.
+def productionSigning = System.getenv('NIKIO_RELEASE_SIGNING') == '1'
+def signingInputs = ['NIKIO_RELEASE_KEYSTORE', 'NIKIO_RELEASE_STORE_PASSWORD',
+                     'NIKIO_RELEASE_KEY_ALIAS', 'NIKIO_RELEASE_KEY_PASSWORD']
+if (productionSigning && signingInputs.any { !System.getenv(it) }) {
+    throw new GradleException('Production signing requires all four local signing inputs.')
+}
+def productionKey = productionSigning ? new File(System.getenv('NIKIO_RELEASE_KEYSTORE')).canonicalFile : null
+if (productionSigning && (!productionKey.isFile() ||
+        productionKey.toPath().startsWith(rootProject.projectDir.canonicalFile.toPath()))) {
+    throw new GradleException('Production keystore must be an existing file outside the repository.')
+}
+
 android {
+    signingConfigs {
+        if (productionSigning) {
+            nikioProduction {
+                storeFile productionKey
+                storePassword System.getenv('NIKIO_RELEASE_STORE_PASSWORD')
+                keyAlias System.getenv('NIKIO_RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('NIKIO_RELEASE_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (productionSigning) signingConfig signingConfigs.nikioProduction
+        }
+    }
     namespace 'com.wificamobs.app'
     compileSdk 37
 
@@ -10,8 +38,8 @@ android {
         applicationId 'com.wificamobs.app'
         minSdk 23
         targetSdk 35
-        versionCode 689
-        versionName '0.6.89-nikio'
+        versionCode 690
+        versionName '0.6.90-nikio'
     }
 
     buildFeatures {

@@ -6,6 +6,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+import obs_recovery
 
 FILES = ('bin/64bit/camdroid-audio.dll', 'data/locale/en-US.ini')
 
@@ -35,7 +36,11 @@ def inventory(path):
             rel = p.relative_to(path).as_posix()
             if rel not in FILES:
                 raise ValueError('Unknown plugin file; manual migration required')
-            result[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+            digest = hashlib.sha256()
+            with p.open('rb') as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                    digest.update(chunk)
+            result[rel] = digest.hexdigest()
     if set(result) != set(FILES):
         raise ValueError('Incomplete plugin directory')
     return result
@@ -52,6 +57,8 @@ def paths(root):
 
 def replace_plugin(root, source, idle, move=os.rename):
     target, backup, stage = paths(root)
+    if obs_recovery.pending(root):
+        raise ValueError('Pending rollback; explicit recovery required')
     expected = inventory(source)
     if exists(stage):
         raise ValueError('Interrupted transaction; manual recovery required')
@@ -96,13 +103,7 @@ def replace_plugin(root, source, idle, move=os.rename):
 
 def recover(root, idle, move=os.rename):
     target, backup, stage = paths(root)
-    inventory(backup)
-    if exists(target) or exists(stage):
-        raise ValueError('Recovery requires missing target and no staging directory')
-    if not idle():
-        return 'deferred'
-    move(backup, target)
-    return 'restored'
+    return obs_recovery.recover(root, target, backup, stage, inventory, FILES, idle, move)
 
 
 def obs_idle():
@@ -120,9 +121,14 @@ def main():
     p.add_argument('--recover', action='store_true')
     a = p.parse_args()
     try:
-        result = recover(a.root, obs_idle) if a.recover else replace_plugin(a.root, a.source, obs_idle)
+        paths(a.root)
+        with obs_recovery.deployment_lock(a.root):
+            result = recover(a.root, obs_idle) if a.recover else replace_plugin(a.root, a.source, obs_idle)
         print('OBS plugin: ' + result)
         return 75 if result == 'deferred' else 0
+    except obs_recovery.Busy:
+        print('OBS deployment deferred: another deployment is active')
+        return 75
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
         print('OBS deployment failed: ' + str(e))
         return 1

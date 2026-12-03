@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.89. Następna: v0.6.90.
+Wersja funkcjonalna: v0.6.90. Następna: v0.6.91.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
 - v0.6.40: fizyczny raport S22 Ultra: w ciemności matryca ok. 30 FPS / 30.3 ms / ISO 3200; przy lepszym świetle ok. 59.7 FPS / 16.7 ms. H.265 CPU powodował narastanie opóźnienia; termiczny stop level 4. Nie traktować jako aktualny benchmark v0.6.56.
@@ -49,7 +49,7 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 ## Prompt przenośny
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź rzeczywisty tytuł rozmowy na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Kontynuuj rollback OBS, podpisy produkcyjne, stabilizację USB i testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Priorytety: podpisany RELEASE, rollback i migracja OBS, regresje USB, optymalizacja oraz testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
 ```
 
 ## v0.6.87 — unified builder, Android first stage
@@ -88,5 +88,16 @@ Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź rzeczywisty tytuł rozmowy na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Kontynuuj rollback OBS, podpisy produkcyjne, stabilizację USB i testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Priorytety: podpisany RELEASE, rollback i migracja OBS, regresje USB, optymalizacja oraz testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
+```
+
+## v0.6.90 — resumable explicit OBS rollback and signing preparation
+New obs_recovery.py, connected to the existing OBS deployment CLI. With OBS closed, explicit recovery exchanges current and previous plugin directories (both retained), using a durable file-flushed journal of two known inventories, three directory renames and resumable exact states. Missing target can be restored; complete interrupted install stage archived outside plugin discovery; incomplete or unknown contents refused and preserved. New deployments refuse pending rollback. Root-level file lock serializes cooperating new CLI invocations across checkouts; no guarantee against old installers, external processes or concurrent OBS launch. Windows locking branch, ACL behavior and crash/power-loss durability not physically tested. Automatic deployment disabled on explicit component recovery so it cannot immediately reinstall. GUI label and confirmation explain rollback. Receiver APK button now directs user to unified builder instead of the legacy bypass of reservation, signature and pairing checks; no automatic START. OBS inventory hashes are streamed in 1 MiB chunks, not measured performance. Optional Gradle production signing with four environment inputs, explicit opt-in, keystore outside checkout; no secrets added, DEV unchanged, existing RELEASE candidate still debug/incomplete. No production key or signed build verified. Local Linux unittest 11/11 PASS, including injected failure before/after each of three renames, real temp dirs, POSIX file lock, busy and malformed-state cases; compileall 2/2. Test uses fixture inventory, not actual OBS; full integration and legacy regression suite not rerun. Tested hashes: obs_recovery.py cc317cce209b07def9e3c09ea568826551533821; test_obs_recovery.py 294f037501c31b83b7ce5ab2b00173a1ed6fbc2b. No actual Windows, Android, OBS, Gradle or hardware tests. No camera/ABI change. No Actions; no Issues found. Global weighted progress unknown. Title cannot be read or changed with available tools.
+
+Next: verify physical Windows rollback and normal install failure states, migrate legacy OBS installer, lock deployment and status across all entry points, test guarded USB end-to-end, add signed APK to separate RELEASE stage and verify signature/thumbprints, pin OBS dependencies. Keep incomplete candidates distinct from production release.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md i CONTINUATION.md. Priorytety: podpisany RELEASE, rollback i migracja OBS, regresje USB, optymalizacja oraz testy. Dokumentuj, commituj. NIKIO STANDARD 2.8, kopiowalny prompt, bez GitHub Actions.
 ```
