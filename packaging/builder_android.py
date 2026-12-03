@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from update_guard import pair, reservation, MIN_GUARD_VERSION
+from update_guard import pair, reservation, load_pair, MIN_GUARD_VERSION
 
 
 class Deferred(RuntimeError):
@@ -50,6 +50,15 @@ def deploy(root, sha, version, code, java, jar, automatic=False, release=False):
     sys.path.insert(0, str(root / 'windows/receiver'))
     from usb_transport import find_adb, _run
     from local_apk import install_update
+    if release:
+        adb = find_adb()
+        run = lambda *args: _run(adb, *args)
+        serial = run('-d', 'get-serialno').strip()
+        value = pair(root / 'release/android-pair.json', serial)
+        if not reservation(run, value, 'RELEASE'):
+            raise ValueError('Reservation release not confirmed')
+        print('Android reservation released; camera not started.')
+        return
     dev = read_json(root / 'release/last-success-DEV.json')
     expected = dict(sha=sha, version=version, mode='DEV', stage='manifest', result='success', code=0)
     if any(dev.get(k) != v for k, v in expected.items()):
@@ -67,12 +76,11 @@ def deploy(root, sha, version, code, java, jar, automatic=False, release=False):
     if not serial or serial == 'unknown':
         raise Deferred('USB phone unavailable')
     binding = root / 'release/android-pair.json'
-    if release:
-        value = pair(binding, serial)
-        if not reservation(run, value, 'RELEASE'):
-            raise ValueError('Reservation release not confirmed')
-        print('Android reservation released; camera not started.')
-        return
+    existing = load_pair(binding)
+    if existing is not None and existing['serial'] != serial:
+        raise Deferred('Paired phone not connected')
+    if automatic and existing is None:
+        raise Deferred('Manual pairing required')
     target = ('-s', serial, 'shell')
     old = installed_version(run(*target, 'dumpsys', 'package', PACKAGE))
     if automatic and old < MIN_GUARD_VERSION:

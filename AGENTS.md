@@ -31,3 +31,5 @@ Fork of CamDroid (MIT); preserve LICENSE and third-party notices.
 - NIKIO STANDARD 2.8 lightweight response: maximum about 250 words including continuation prompt (max 70 words), version, builder, HEAD, global progress, main changes, tests and blockers. No cards/widgets/charts/WritingBlock; full detail in repo.
 
 - Mandatory: every continuation prompt is a fenced plain-text code block with copy control, max 70 words. Never use WritingBlock. Keep lightweight response.
+
+- Separate local Android/OBS deployment results from DEV build. OBS automatic mode opt-in; never stop OBS, elevate automatically, delete unknown installations or assert runtime compatibility from file-copy tests.

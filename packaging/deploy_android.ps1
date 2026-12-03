@@ -13,6 +13,12 @@ try {
     $Version = [regex]::Match($Gradle,"versionName\s+\x27([0-9.]+-nikio)\x27")
     $Code = [regex]::Match($Gradle,"versionCode\s+(\d+)")
     if (-not $Version.Success -or -not $Code.Success) { throw "Invalid version." }
+    $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
+    if (-not (Test-Path -LiteralPath $Python)) { throw "Python environment missing." }
+    if ($ReleaseReservation) {
+        & $Python (Join-Path $PSScriptRoot "builder_android.py") $Repo $Head $Version.Groups[1].Value $Code.Groups[1].Value "." "." --release
+        exit $LASTEXITCODE
+    }
     $Java = $null
     if ($env:JAVA_HOME) { $Java = Join-Path $env:JAVA_HOME "bin\java.exe" }
     if (-not $Java -or -not (Test-Path -LiteralPath $Java)) {
