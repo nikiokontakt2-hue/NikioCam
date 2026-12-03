@@ -104,7 +104,10 @@ function Start-NikioReportWorker([string]$Root) {
         # Worker launch is independent of the build result.
         
         Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $Root -WindowStyle Hidden | Out-Null
-    } catch { Write-Warning "Nie uruchomiono workera raportowania." }
+    } catch {
+        try { "reporter_launch_failed" | Set-Content -Encoding ASCII -LiteralPath (Join-Path $dir "report-status.txt") } catch {}
+        Write-Warning "Nie uruchomiono workera raportowania."
+    }
 }
 
 # Local-only marker. Diagnostic I/O never changes a build result.

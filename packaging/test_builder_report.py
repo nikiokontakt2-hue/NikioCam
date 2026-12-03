@@ -93,6 +93,18 @@ class Tests(unittest.TestCase):
             self.assertEqual(heartbeat(directory, api, lambda: True, 'no_reports'), 'sent')
             self.assertEqual(len(api.writes), 1)
 
+    def test_heartbeat_checkout_context(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            api = FakeAPI(issues=[dict(title='NikioCam | REPORTER', number=5)])
+            fields = {'checkout_sha': 'a' * 40, 'checkout_version': '0.7.02-nikio', 'dev_queued': 2}
+            self.assertEqual(heartbeat(directory, api, lambda: True, 'pending', fields), 'sent')
+            self.assertIn('checkout_sha: ' + 'a' * 40, api.writes[0][2]['body'])
+            self.assertIn('dev_queued: 2', api.writes[0][2]['body'])
+            fields['checkout_sha'] = 'b' * 40
+            self.assertEqual(heartbeat(directory, api, lambda: True, 'pending', fields), 'sent')
+            self.assertEqual(len(api.writes), 2)
+
     def test_heartbeat_private_gate_and_opt_out(self):
         with tempfile.TemporaryDirectory() as root:
             for api, enabled, expected in ((FakeAPI(False), True, 'private_required'),

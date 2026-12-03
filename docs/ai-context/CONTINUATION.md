@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.01. Następna: v0.7.02 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.7.02. Następna: v0.7.03 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -210,4 +210,13 @@ All four private Issues #1–#4 and comments checked; initialization only, zero 
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat i raporty v0.7.01, rozszerzaj diagnostykę, naprawiaj regresje, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.02 — heartbeat podczas kompilacji
+Fresh main 012a275ece636f4c8590e40d25936cdf9a67d7a6. Private Issues #1–#5 and comments still initialization only, no local delivery evidence. GUI now starts reporter immediately and every 60 seconds independently of DEV worker/paused build while GUI is open; worker retains exclusive lock and local consent. Reporter launch failure shown in GUI. Heartbeat includes actual checkout SHA/version if available, bounded queue counts (129 means over limit) and existence flags for local reports, not contents, not proof of clean source/build success. SHA/version change invalidates hourly dedup. No raw secrets or paths. Actual Linux unittest 8/8 PASS for reporter_context.py and test_reporter_context.py, py_compile 2/2; exact tested blobs a1f1ddceb251f3534fbf97874f335e7f089ad4f0 and 68a66686164510a417fbecb9ceb21c8d09c6f8e9. Integration test added, not run; PowerShell, actual Windows reporter, DEV/RELEASE, hardware and signatures still unverified. No Actions. No camera changes. Global 63/100, previous 63, +0, remaining 37. Title inaccessible. To make delivery possible the local builder must be running with updated source, reporting enabled, and credentials capable of writing private Issues. If no heartbeat after this, do not claim a known cause; inspect visible reporter status (no raw log needed). Do not repeatedly bump version in absence of evidence.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat v0.7.02, automatycznie uzupełniaj diagnostykę, naprawiaj regresje, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

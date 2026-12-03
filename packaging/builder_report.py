@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from urllib import request, error
 from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
+from reporter_context import context as reporter_context
 from component_diagnostic import component_report, MODES as COMPONENT_MODES
 
 REPO = 'nikiokontakt2-hue/NikioCam-Diagnostics'
@@ -250,7 +251,17 @@ def flush(directory, get_token=credential, make_call=api):
     return next((s for s in statuses if s != 'pending'), 'pending' if statuses else ('up_to_date' if had_entries else 'no_reports'))
 
 
-def heartbeat(directory, call, enabled, status):
+def checkout_head(root):
+    try:
+        proc = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'],
+                              capture_output=True, text=True, timeout=3,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        return proc.stdout.strip() if proc.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+
+
+def heartbeat(directory, call, enabled, status, metadata=None):
     """Report transport activity separately from build success; at most hourly."""
     if not enabled():
         return 'disabled'
@@ -260,7 +271,8 @@ def heartbeat(directory, call, enabled, status):
     if destination != 'ready':
         return destination
     hour = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:00:00Z')
-    marker = hour + ' ' + status
+    fields = metadata or {}
+    marker = hour + ' ' + status + ' ' + fields.get('checkout_sha', '') + ' ' + fields.get('checkout_version', '')
     receipt = directory / 'heartbeat-diagnostics.txt'
     if receipt.is_file() and receipt.read_text(encoding='utf-8') == marker:
         return 'sent'
@@ -280,6 +292,7 @@ def heartbeat(directory, call, enabled, status):
         return destination
     payload = {'body': 'Local reporting worker heartbeat (UTC hour): ' + hour +
                '\nTransport status: ' + status +
+               '\n' + '\n'.join(f'{key}: {value}' for key, value in fields.items()) +
                '\nThis is not a build, deployment or device-test result.'}
     if matches[0].get('body') != payload['body']:
         call('PATCH', '/issues/' + str(number), payload)
@@ -306,7 +319,8 @@ def main():
                 if status in ('no_reports', 'pending', 'up_to_date', 'report_error'):
                     token = credential()
                     if token:
-                        signal = heartbeat(directory, lambda method, suffix, data: api(token, method, suffix, data), lambda: (directory / 'reporting.enabled').is_file(), status)
+                        signal = heartbeat(directory, lambda method, suffix, data: api(token, method, suffix, data), lambda: (directory / 'reporting.enabled').is_file(), status,
+                                           reporter_context(directory.parent, checkout_head))
                         if signal != 'sent':
                             status = signal
                     else:

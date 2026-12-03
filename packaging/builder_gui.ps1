@@ -24,6 +24,7 @@ try {
 
 $script:Clock = [Diagnostics.Stopwatch]::StartNew()
 $script:Deadline = 0.0
+$script:ReportDeadline = 0.0
 $script:Worker = $null
 $script:WorkerMode = "DEV"
 $script:Enabled = $true
@@ -124,6 +125,16 @@ function Refresh-Log([switch]$Force) {
         $Log.ScrollToCaret()
     }
 }
+function Invoke-ReporterTick {
+    if ($script:Closing -or $script:Clock.Elapsed.TotalSeconds -lt $script:ReportDeadline) { return }
+    $script:ReportDeadline = $script:Clock.Elapsed.TotalSeconds + 60
+    try {
+        . (Join-Path $PSScriptRoot "builder_report.ps1")
+        Start-NikioReportWorker $Repo
+    } catch {}
+    Refresh-ReportState
+}
+
 function Refresh-ReportState {
     if (-not (Test-Path -LiteralPath (Join-Path $Release "reporting.enabled"))) {
         Set-Label $ReportValue "Wylaczone" $muted
@@ -144,6 +155,7 @@ function Refresh-ReportState {
         "network_error" { Set-Label $ReportValue "Offline" $warn }
         "report_error" { Set-Label $ReportValue "Blad raportu" $bad }
         "python_missing" { Set-Label $ReportValue "Brak Python" $warn }
+        "reporter_launch_failed" { Set-Label $ReportValue "Blad startu raportera" $bad }
         "duplicate_issue" { Set-Label $ReportValue "Duplikat Issues" $warn }
         default { Set-Label $ReportValue "Oczekiwanie" $muted }
     }
@@ -456,6 +468,7 @@ try {
     $Timer.Interval = 1000
     $Timer.Add_Tick({
         try {
+            Invoke-ReporterTick
             if ($script:Worker) {
                 Refresh-Log
                 if ($script:Worker.HasExited) { Complete-Cycle }
@@ -473,7 +486,7 @@ try {
             $Log.Text = $script:History
         }
     })
-    $Form.Add_Shown({ Refresh-BuildState; Refresh-ReleaseState; Start-Cycle; $Timer.Start() })
+    $Form.Add_Shown({ Refresh-BuildState; Refresh-ReleaseState; Invoke-ReporterTick; Start-Cycle; $Timer.Start() })
     $Form.Add_FormClosing({
         param($sender,$event)
         if ($script:Worker) {

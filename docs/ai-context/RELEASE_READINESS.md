@@ -64,3 +64,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.01
 63/100 → 63/100 (+0 p.p.). Dodano niezależny heartbeat raportera. Brak faktycznego raportu lokalnego, testy runtime i RELEASE nadal niepotwierdzone.
+
+## Aktualizacja v0.7.02
+63/100 → 63/100 (+0 p.p.). Niezależny cykl raportera podczas kompilacji i pauzy, heartbeat z identyfikacją checkout oraz kolejką. 8/8 testów metadanych. Brak faktycznego raportu lokalnego, podpisy i sprzęt niepotwierdzone.
