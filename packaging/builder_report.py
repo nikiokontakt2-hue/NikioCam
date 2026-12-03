@@ -11,6 +11,7 @@ from urllib import request, error
 from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
 from reporter_context import context as reporter_context
+from report_history import archive_failure
 from component_diagnostic import component_report, MODES as COMPONENT_MODES
 
 REPO = 'nikiokontakt2-hue/NikioCam-Diagnostics'
@@ -119,6 +120,7 @@ def destination_status(repo):
 
 
 def deliver(report, call, enabled):
+    report = safe_report(report, report.get('mode'))
     if not enabled():
         return 'disabled'
     repo = call('GET', '', None)
@@ -144,6 +146,15 @@ def deliver(report, call, enabled):
         return status
     if matches:
         issue = matches[0]
+        if report['result'] == 'failed':
+            archived = archive_failure(issue, payload['body'], call, enabled, destination_status)
+            if archived != 'sent':
+                return archived
+            if not enabled():
+                return 'disabled'
+            status = destination_status(call('GET', '', None))
+            if status != 'ready':
+                return status
         if issue.get('body') == payload['body'] and issue.get('state') == state:
             return 'sent'
         number = issue.get('number')
@@ -152,6 +163,10 @@ def deliver(report, call, enabled):
         call('PATCH', '/issues/' + str(number), dict(payload, state=state))
     else:
         issue = call('POST', '/issues', payload)
+        if report['result'] == 'failed':
+            archived = archive_failure(issue, payload['body'], call, enabled, destination_status)
+            if archived != 'sent':
+                return archived
         if state == 'closed':
             number = issue.get('number')
             if type(number) is not int or number <= 0:

@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.02. Następna: v0.7.03 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.7.03. Następna: v0.7.04 (przy brakującej diagnostyce lub potwierdzonej regresji).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -219,4 +219,13 @@ Fresh main 012a275ece636f4c8590e40d25936cdf9a67d7a6. Private Issues #1–#5 and 
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat v0.7.02, automatycznie uzupełniaj diagnostykę, naprawiaj regresje, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.03 — zachowanie historii niepowodzeń
+Fresh HEAD 41ed3f5899edb6269971ef234b3d525c60f1b313. Verified private Issues #1–#5 and comments: initialization only. Existing deliver overwrote latest issue body and deleted queued report on success, without explicit failure history comments. New archive_failure helper adds sanitized failed report to matching private Issue before acknowledging delivery; for new issues after creation. Normalizes report again at delivery boundary, never archives arbitrary previous issue text. Bounded recent two comment pages deduplicate exact body, including simulated lost response after comment creation. Not an exactly-once protocol with multiple writers or older comments beyond recent window; only failed reports archived, not all intermediate component states. Retry preserves queued build report if archive fails. Actual Linux unittest 8/8 PASS on helper, py_compile 2/2; blobs report_history.py 56a800a8aa8209ec8c36f2ad82026859b2c69ef5, test_report_history.py 7383bebc9f20cb67acb2f1b2c1c20dbdcd0d4fed. Existing reporter_context suite rerun 8/8 PASS on exact previous blobs. Added integration test and adjusted fake API; full integration tests not executed. Actual Windows worker, current DEV/RELEASE, hardware and signatures unverified. No Actions. No camera changes. Global 63/100, previous 63, +0, remaining 37. Title inaccessible. No more speculative versions without a new concrete gap. If still no local heartbeat, ask only for visible status of reporting tile, not log files; ensure current builder running, consent and local credential access. No remote control of user's PC.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź NikioCam-Diagnostics Issues #1–#5 i komentarze, zweryfikuj heartbeat v0.7.03 oraz historię błędów. Naprawiaj potwierdzone regresje, uzupełniaj diagnostykę, domknij RELEASE. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

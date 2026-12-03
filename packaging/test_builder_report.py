@@ -15,10 +15,15 @@ class FakeAPI:
         self.private, self.name, self.has_issues = private, name, has_issues
         self.issues = [] if issues is None else issues
         self.writes = []
+        self.history = []
     def __call__(self, method, suffix, data):
         if method == 'GET':
+            if '/comments?' in suffix:
+                return self.history[-10:]
             return self.issues if suffix else dict(private=self.private, full_name=self.name, has_issues=self.has_issues)
         self.writes.append((method, suffix, data))
+        if method == 'POST' and suffix.endswith('/comments'):
+            self.history.append(data)
         return {'number': 1}
 
 
@@ -121,8 +126,17 @@ class Tests(unittest.TestCase):
     def test_existing_closed(self):
         api = FakeAPI(issues=[dict(title='NikioCam | DEV', number=9, state='closed', body='old')])
         self.assertEqual(deliver(sample(result='failed', code=1), api, lambda: True), 'sent')
-        self.assertEqual(api.writes[0][1], '/issues/9')
-        self.assertEqual(api.writes[0][2]['state'], 'open')
+        self.assertEqual(api.writes[0][1], '/issues/9/comments')
+        self.assertIn('result: failed', api.writes[0][2]['body'])
+        self.assertEqual(api.writes[1][1], '/issues/9')
+        self.assertEqual(api.writes[1][2]['state'], 'open')
+    def test_failed_history_before_receipt_and_dedup(self):
+        report = sample(result='failed', code=1)
+        api = FakeAPI(issues=[dict(title='NikioCam | DEV', number=1, state='open', body=body(report))])
+        self.assertEqual(deliver(report, api, lambda: True), 'sent')
+        self.assertEqual(deliver(report, api, lambda: True), 'sent')
+        self.assertEqual(len(api.history), 1)
+
     def test_release_incomplete(self):
         data = sample('RELEASE', stage='installer', result='incomplete')
         api = FakeAPI(issues=[dict(title='NikioCam | DEV', number=1)])
