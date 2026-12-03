@@ -1,6 +1,6 @@
 #define MyAppName "NikioCam"
 #ifndef MyAppVersion
-#define MyAppVersion "0.6.47"
+#define MyAppVersion "0.6.93"
 #endif
 #ifndef MyHostSource
 #define MyHostSource "..\windows\receiver\dist\NikioCam"
@@ -33,7 +33,7 @@ UninstallDisplayIcon={app}\NikioCam.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=no
 RestartApplications=no
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany=NikioCam - nikio.pl
@@ -47,23 +47,54 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Utworz skrot na pulpicie"; GroupDescription: "Dodatkowe skroty:"; Flags: unchecked
-
-[InstallDelete]
-Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\wifi-cam-obs-audio"
-Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\camdroid-audio"
+Name: "obsplugin"; Description: "Install OBS plugin (fresh installation only)"; Flags: unchecked
 
 [Files]
-Source: "{#MyHostSource}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#MyPluginSource}"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\bin\64bit"; Flags: ignoreversion
-Source: "..\obs-plugin\data\locale\en-US.ini"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\data\locale"; Flags: ignoreversion
+Source: "{#MyHostSource}\*"; DestDir: "{app}"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
+Source: "{#MyPluginSource}"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\bin\64bit"; Flags: onlyifdoesntexist uninsneveruninstall; Tasks: obsplugin
+Source: "..\obs-plugin\data\locale\en-US.ini"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\data\locale"; Flags: onlyifdoesntexist uninsneveruninstall; Tasks: obsplugin
 
 [Icons]
 Name: "{autoprograms}\NikioCam"; Filename: "{app}\NikioCam.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\NikioCam"; Filename: "{app}\NikioCam.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\NikioCam.exe"; Description: "Uruchom NikioCam"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\NikioCam.exe"; Description: "Uruchom NikioCam"; Flags: nowait postinstall skipifsilent unchecked
 
-[UninstallDelete]
-Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\camdroid-audio"
-Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\wifi-cam-obs-audio"
+[Code]
+function DeploymentIdle: Boolean;
+var
+  Locator, Services, Processes: Variant;
+begin
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Services := Locator.ConnectServer('.', 'root\cimv2');
+    Processes := Services.ExecQuery('SELECT Name FROM Win32_Process WHERE Name="obs64.exe" OR Name="obs32.exe" OR Name="obs.exe" OR Name="NikioCam.exe" OR Name="CamDroid.exe"');
+    Result := Processes.Count = 0;
+  except
+    Log('Process inspection unavailable; refusing installation or uninstallation.');
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not DeploymentIdle then
+    Result := 'Close OBS and NikioCam/CamDroid first. Process inspection must succeed.'
+  else if DirExists(ExpandConstant('{app}')) or FileExists(ExpandConstant('{app}')) then
+    Result := 'Existing host directory preserved. Use the local builder for updates or select a new, unused folder.'
+  else if WizardIsTaskSelected('obsplugin') and
+    (DirExists(ExpandConstant('{commonappdata}\obs-studio\plugins\camdroid-audio')) or
+     FileExists(ExpandConstant('{commonappdata}\obs-studio\plugins\camdroid-audio')) or
+     DirExists(ExpandConstant('{commonappdata}\obs-studio\plugins\wifi-cam-obs-audio')) or
+     FileExists(ExpandConstant('{commonappdata}\obs-studio\plugins\wifi-cam-obs-audio'))) then
+    Result := 'Existing OBS plugin preserved. Deselect the optional OBS task or update with the local builder.';
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := DeploymentIdle;
+  if not Result then
+    MsgBox('Close OBS and NikioCam/CamDroid first. Process inspection must succeed.', mbError, MB_OK);
+end;

@@ -18,3 +18,6 @@ Optional explicit `packaging/build_signed_apk.ps1 -Java <absolute java.exe> -Apk
 
 ## v0.6.92
 Verification publishes via exclusive same-volume hard link from a flushed temporary APK. Unsupported filesystems fail closed; use local NTFS and verify. Old generated Gradle release output is removed before the explicit build, not previous published production packages. Windows signing and full RELEASE remain incomplete.
+
+## v0.6.93
+Installer source safety policy checked statically only. Production signing still requires the owner's external key/certificate and actual Windows and Android build verification. Do not distribute unsigned/debug candidates as v1.0.

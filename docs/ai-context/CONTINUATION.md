@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.6.92. Następna: v0.6.93.
+Wersja funkcjonalna: v0.6.93. Następna: v0.6.94.
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -50,7 +50,7 @@ HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego co
 ## Prompt przenośny
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj lokalny DEV v0.6.92, raporty i sprzęt, napraw wykazane regresje, domknij podpisany RELEASE i bezpieczny instalator. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.87 — unified builder, Android first stage
@@ -89,7 +89,7 @@ Zachowaj lekki format raportu NIKIO STANDARD 2.8, wszystkie dotychczasowe zasady
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj lokalny DEV v0.6.92, raporty i sprzęt, napraw wykazane regresje, domknij podpisany RELEASE i bezpieczny instalator. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.90 — resumable explicit OBS rollback and signing preparation
@@ -100,7 +100,7 @@ Next: verify physical Windows rollback and normal install failure states, migrat
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj lokalny DEV v0.6.92, raporty i sprzęt, napraw wykazane regresje, domknij podpisany RELEASE i bezpieczny instalator. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.91 — frozen v1.0 readiness scope and production APK gate
@@ -109,7 +109,7 @@ First auditable weighted baseline 63/100, remaining 37, no prior comparable scor
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj lokalny DEV v0.6.92, raporty i sprzęt, napraw wykazane regresje, domknij podpisany RELEASE i bezpieczny instalator. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
 ```
 
 ## v0.6.92 — release/deployment regression fixes, scope unchanged
@@ -118,5 +118,14 @@ Production APK helper now publishes only the already verified, flushed temporary
 ## Aktualny prompt do kontynuacji
 ```text
 NikioCam
-Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Zweryfikuj lokalny DEV v0.6.92, raporty i sprzęt, napraw wykazane regresje, domknij podpisany RELEASE i bezpieczny instalator. Postęp względem 63%, bez rozszerzania zakresu. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
+```
+
+## v0.6.93 — installer regression mitigation, frozen scope
+Inno candidate changed to fresh-install-only preflight: WMI process check must succeed, OBS/receiver must be closed, existing host directory refused, optional unchecked OBS task refused if either old/new plugin directory exists. No recursive InstallDelete/UninstallDelete sections, no automatic application closing/restart, file entries onlyifdoesntexist; live plugin files marked uninsneveruninstall so this candidate's uninstaller will not delete a later builder-installed plugin. Does not atomically exclude external launch or simultaneous installers; Windows WMI, Inno compiler, actual install/uninstall and prior registered uninstaller behavior unverified. Older already-built installers remain unsafe; do not use them. Legacy destructive CamDroid install/uninstall and OBS uninstall scripts retired with nonzero exit and guidance, not a complete migration/uninstall workflow. Standalone installer build uses unique output directory instead of deleting prior setup; candidate still incomplete and debug APK. Actual local Linux unittest 6/6 PASS, static source-policy tests only (no Inno execution), exact tested CamDroid.iss blob 92ec5a188d668afbd4803cf86ba72ab162d3016c, test_installer_policy.py d4aa9bc024a5d1593b6aa611fd2fa0842df44689. Added policy suite to DEV before EXE build. No available pwsh, Git clone DNS failure; no fresh local DEV/RELEASE or hardware report, no production key/signature, no actual installer compilation. No Issues found. No new camera features or scope, no Actions. Global 63/100, previous 63, +0 p.p., remaining 37. Title inaccessible. Do not iterate further on speculative changes without obtaining actual Windows DEV/RELEASE and hardware evidence.
+
+## Aktualny prompt do kontynuacji
+```text
+NikioCam
+Kontynuuj nikiokontakt2-hue/NikioCam, main. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Pobierz świeży HEAD, przeczytaj AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Najpierw pozyskaj aktualny raport DEV i testy sprzętowe, zweryfikuj instalator oraz podpisy. Napraw wyłącznie wykazane blokery. Postęp względem 63%, bez rozszerzania zakresu. Dokumentuj, testuj, commituj. Bez GitHub Actions.
 ```

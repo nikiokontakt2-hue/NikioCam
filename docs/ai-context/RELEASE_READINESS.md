@@ -34,3 +34,6 @@ Pierwszy audyt v0.6.91: **63/100 = 63%**, pozostało **37%**. Poprzedni pomiar: 
 
 ## Aktualizacja v0.6.92
 63/100 → 63/100 (+0 p.p.), pozostało 37. Testy izolowane podpisu 10/10 PASS, bez dowodu rzeczywistego DEV/RELEASE ani sprzętu. Żadna pozostała bramka niezaliczona. Priorytet: uruchomić graficzny builder na Windows i odczytać lokalny raport DEV oraz F8 z telefonu; dopiero na tej podstawie kolejne poprawki. Nie podnosić wyniku od samej liczby commitów.
+
+## Aktualizacja v0.6.93
+63/100 → 63/100 (+0 p.p.), pozostało 37. Statyczne kontrole polityki instalatora 6/6 PASS, bez dowodu rzeczywistej kompilacji, podpisu lub sprzętu. Żadna bramka odbioru nie została zaliczona. Priorytet: raport DEV i fizyczny odbiór, test instalatora na czystym Windows. Nie mnożyć aktualizacji bez nowych dowodów.

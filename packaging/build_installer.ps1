@@ -71,18 +71,20 @@ if (-not $iscc) {
     throw "Inno Setup 6 nao encontrado. Verifique se ISCC.exe esta instalado via Winget, Program Files ou PATH."
 }
 
-New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 if (-not $CandidateRoot) {
-    Remove-Item -Force -ErrorAction SilentlyContinue $SetupExe
-    Remove-Item -Force -ErrorAction SilentlyContinue $ShaFile
+    # Never remove a previous installer to compile a replacement.
+    $ReleaseDir = Join-Path $ReleaseDir ("installer-" + [Guid]::NewGuid().ToString("N"))
+    $SetupExe = Join-Path $ReleaseDir "NikioCam-Setup-v$Version.exe"
+    $ShaFile = Join-Path $ReleaseDir "NikioCam-Setup-v$Version-SHA256.txt"
 }
+New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 
 Write-Host "Gerando instalador com: $iscc"
 if ($CandidateRoot) {
     $HostSource = Join-Path $CandidateRoot "host"
     & $iscc "/Qp" "/DMyAppVersion=$Version" "/DMyHostSource=$HostSource" "/DMyPluginSource=$PluginDll" "/O$ReleaseDir" $IssFile
 } else {
-    & $iscc "/Qp" "/DMyAppVersion=$Version" $IssFile
+    & $iscc "/Qp" "/DMyAppVersion=$Version" "/O$ReleaseDir" $IssFile
 }
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup falhou (exit code $LASTEXITCODE)."
