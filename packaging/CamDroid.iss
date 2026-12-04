@@ -1,12 +1,15 @@
 #define MyAppName "NikioCam"
 #ifndef MyAppVersion
-#define MyAppVersion "0.7.15"
+#define MyAppVersion "0.7.16"
 #endif
 #ifndef MyHostSource
 #define MyHostSource "..\windows\receiver\dist\NikioCam"
 #endif
 #ifndef MyPluginSource
 #define MyPluginSource "..\obs-plugin\dist\camdroid-audio.dll"
+#endif
+#ifndef MyPluginLocale
+#define MyPluginLocale "..\obs-plugin\data\locale\en-US.ini"
 #endif
 #ifdef NikioProductionSigning
 #define NikioInstallChannel "release"
@@ -71,7 +74,7 @@ Name: "obsplugin"; Description: "Install OBS plugin (fresh installation only)"; 
 [Files]
 Source: "{#MyHostSource}\*"; DestDir: "{app}"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
 Source: "{#MyPluginSource}"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\bin\64bit"; Flags: onlyifdoesntexist uninsneveruninstall; Tasks: obsplugin
-Source: "..\obs-plugin\data\locale\en-US.ini"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\data\locale"; Flags: onlyifdoesntexist uninsneveruninstall; Tasks: obsplugin
+Source: "{#MyPluginLocale}"; DestDir: "{commonappdata}\obs-studio\plugins\camdroid-audio\data\locale"; Flags: onlyifdoesntexist uninsneveruninstall; Tasks: obsplugin
 
 [Icons]
 Name: "{autoprograms}\NikioCam {#NikioInstallChannel} {#MyAppVersion}"; Filename: "{app}\NikioCam.exe"; WorkingDir: "{app}"

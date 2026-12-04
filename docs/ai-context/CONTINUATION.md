@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.15. Następna: v0.7.16 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.16. Następna: v0.7.17 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -348,4 +348,13 @@ Fresh main e2fe5013f46c183613cf53c5a98d92003c4b6b13; checked Issues #1–#6 and 
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu. Sprawdź Issues #1–#6. Zweryfikuj v0.7.15, pełny DEV, podpisany RELEASE i audyt instalacji, USB/OBS, wydajność i stabilność. Domykaj duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.16 — stage 1: signed OBS migration and rollback across distribution, installation and acceptance
+Fresh main 604f07896c63e98b66b0bc27b1001d15183ba1ce; checked private Issues #1–#6: only initial placeholders, no actual reports. Concrete source gap: installer refuses existing OBS plugin; previous update compiled DEV DLL, so an existing workstation could not reach matching signed OBS via the supported workflow. Signed distribution now includes sealed DLL and locale from same inputs as signed installer; exact current local archive, independent timestamped Windows signer pin and trusted current checkout locale checked before deployment. Uses existing global OBS lock, preserving transaction, legacy migration and rollback; verified source inventory bound to transaction; explicit GUI signed OBS action disables DEV OBS AUTO, with consent. Reports operation signed-release (OBS only); installed audit checks both package and installed OBS files. New full build required; old packages remain untouched. Tests actually executed in Linux container: 44/44 exact old core tests (DEV, signing, integrity, production); final subset 77/77 unique tests including 16 end-to-end signed OBS staging/installation/rollback fault-injection tests and 17 installed audit tests, plus 8 component report tests. All 18 tested Python blobs matched the final tree. Signature callbacks simulated, real temp-file transactions and ZIPs, not actual Windows Authenticode. compileall passed. PowerShell/WinForms/Inno, device, full DEV, signing and OBS runtime unverified; direct git DNS unavailable, GitHub connector used. Android migration across incompatible signing keys remains explicitly blocked; no uninstall bypass. 63/100, previous 63, +0, 37 remaining. Stage targets 73/86/91/100 per user, without changing fixed weights. No Actions. No cosmetic changes. Need local builder reporting, actual DEV, signed RELEASE, installed audit and rollback to close stage 1; no further speculative releases. Title not accessible.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu oraz Issues #1–#6. Zweryfikuj v0.7.16, pełny DEV, podpisany RELEASE, migrację OBS, audyt instalacji i rollback. Zamknij etap 73%, bez mikroaktualizacji; następne cele 86%, 91%, 100%. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

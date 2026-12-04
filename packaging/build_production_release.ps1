@@ -81,6 +81,7 @@ try {
     $ReportStep = "windows-sign-inputs"
     $HostExe = Join-Path $Stage "host\NikioCam.exe"
     $Plugin = Join-Path $Stage "camdroid-audio.dll"
+    Copy-Item -LiteralPath (Join-Path $Repo "obs-plugin\data\locale\en-US.ini") -Destination (Join-Path $Stage "en-US.ini")
     $HostHash = Sign-ProductionWindows $HostExe
     $PluginHash = Sign-ProductionWindows $Plugin
     & $Python $Tool seal $Repo $Stage $Sha $Version $HostHash $PluginHash

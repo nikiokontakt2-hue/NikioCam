@@ -1,7 +1,7 @@
 """Translate local deployment state into a bounded report without reading logs."""
 
 MODES = ('ANDROID', 'OBS')
-OPERATIONS = ('manual', 'automatic', 'recovery')
+OPERATIONS = ('manual', 'automatic', 'recovery', 'signed-release')
 OUTCOMES = {'attempting': 'incomplete', 'deferred': 'incomplete',
             'success': 'success', 'recovered': 'success', 'failed': 'failed'}
 
@@ -15,6 +15,8 @@ def component_report(state, mode):
     status, code, operation = (state.get(k) for k in ('status', 'code', 'operation'))
     if not isinstance(status, str) or status not in OUTCOMES or operation not in OPERATIONS or type(code) is not int:
         raise ValueError('component outcome')
+    if operation == 'signed-release' and mode != 'OBS':
+        raise ValueError('Signed release deployment applies to OBS only')
     if ((status == 'attempting' and code != -1) or
             (status == 'deferred' and code != 75) or
             (status in ('success', 'recovered') and code != 0) or

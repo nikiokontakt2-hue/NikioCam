@@ -52,6 +52,7 @@ class ProductionTests(unittest.TestCase):
         self.prepare()
         (self.target / 'host/NikioCam.exe').write_bytes(b'signed host fixture')
         (self.target / 'camdroid-audio.dll').write_bytes(b'signed plugin fixture')
+        (self.target / 'en-US.ini').write_bytes(b'locale fixture')
         self.host_hash = digest(self.target / 'host/NikioCam.exe')['sha256']
         self.plugin_hash = digest(self.target / 'camdroid-audio.dll')['sha256']
         seal(self.target, SHA, VERSION, WINDOWS_PIN, self.host_hash, self.plugin_hash)

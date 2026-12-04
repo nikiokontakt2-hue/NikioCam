@@ -186,6 +186,7 @@ function Refresh-BuildState {
     $AndroidButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
     $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
     $AuditButton.Enabled = $ReleaseButton.Enabled
+    $SignedObsButton.Enabled = $ReleaseButton.Enabled
     $RetryButton.Enabled = (-not $script:Worker -and -not $script:Closing -and $kind -in @("FAILED","ATTEMPTED","RECOVERY"))
     $OpenButton.Enabled = (-not $script:Worker -and -not $script:Closing -and (Test-Path -LiteralPath $Exe))
 }
@@ -221,7 +222,7 @@ function Refresh-ReleaseState {
         }
     } catch { Set-Label $ReleaseValue "-" $muted }
 }
-function Start-InstalledReleaseAudit {
+function Start-InstalledReleaseAudit([switch]$DeployObs) {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
     $dialog = New-Object Windows.Forms.OpenFileDialog
     try {
@@ -232,16 +233,19 @@ function Start-InstalledReleaseAudit {
         if ($dialog.ShowDialog($Form) -ne [Windows.Forms.DialogResult]::OK) { return }
         $archive = $dialog.FileName
     } finally { $dialog.Dispose() }
+    if ($DeployObs -and [Windows.Forms.MessageBox]::Show("Zainstalowac podpisana wtyczke OBS z wybranego RELEASE? Zamknij OBS i NikioCam. DEV OBS AUTO zostanie wylaczone; poprzednia wtyczka pozostanie do rollbacku.", "NikioCam RELEASE", "YesNo") -ne "Yes") { return }
     $path = Join-Path $PSScriptRoot "audit_installed_release.ps1"
+    if ($DeployObs) { $path = Join-Path $PSScriptRoot "deploy_component.ps1" }
     $script:History = Limit-NikioLog ($Log.Text + [Environment]::NewLine + "--- INSTALLED RELEASE AUDIT ---" + [Environment]::NewLine)
     $script:LastOutputKey = ""
     $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '" -Archive "' + $archive + '"'
+    if ($DeployObs) { $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '" -Component obs -SignedArchive "' + $archive + '"' }
     try {
         $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
-        $script:WorkerMode = "AUDIT"
-        Set-Label $RunValue "RELEASE AUDIT" $accent
+        $script:WorkerMode = if ($DeployObs) { "OBS" } else { "AUDIT" }
+        Set-Label $RunValue $(if ($DeployObs) { "SIGNED OBS" } else { "RELEASE AUDIT" }) $accent
         Set-Label $TimeValue "W toku..." $muted
-        Set-Label $ReleaseValue "Weryfikacja instalacji" $accent
+        if (-not $DeployObs) { Set-Label $ReleaseValue "Weryfikacja instalacji" $accent }
         Refresh-BuildState
     } catch { $script:Worker = $null; Set-Label $ReleaseValue "Blad startu" $bad }
 }
@@ -259,7 +263,7 @@ function Start-ReleaseCandidate {
         Set-Label $ReleaseValue "Budowanie" $accent
         Set-Label $TimeValue "W toku..." $muted
         $AndroidButton.Enabled = $false
-        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false
+        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false
         $RetryButton.Enabled = $false
         $OpenButton.Enabled = $false
     } catch {
@@ -290,7 +294,7 @@ function Start-Component([string]$Component,[switch]$Recover) {
         Set-Label $RunValue $script:WorkerMode $accent
         Set-Label $TimeValue "W toku..." $muted
         $AndroidButton.Enabled = $false
-        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false
+        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false
         $RetryButton.Enabled = $false
         $OpenButton.Enabled = $false
     } catch { $script:Worker = $null; Set-Label $RunValue "Blad startu" $bad }
@@ -310,7 +314,7 @@ function Start-Cycle {
         $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
         $script:WorkerMode = "DEV"
         $AndroidButton.Enabled = $false
-        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false
+        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false
         Set-Label $RunValue "Praca w tle" $accent
         Set-Label $TimeValue "W toku..." $muted
         $RetryButton.Enabled = $false
@@ -410,6 +414,7 @@ try {
     $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
     $ReleaseButton = New-Button "Podpisany RELEASE" 175
     $AuditButton = New-Button "Sprawdz instalacje RELEASE" 205
+    $SignedObsButton = New-Button "Zainstaluj podpisany OBS" 205
     $AndroidButton = New-Button "Aktualizuj Android USB" 185
     $AutoAndroidButton = New-Button "Auto Android: wlacz/wylacz" 205
     $ObsButton = New-Button "Aktualizuj OBS" 145
@@ -417,7 +422,7 @@ try {
     $RecoverAndroidButton = New-Button "Odblokuj Android" 155
     $RecoverObsButton = New-Button "Cofnij / odzyskaj OBS" 185
     $RecoverHostButton = New-Button "Cofnij / odzyskaj PC" 185
-    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton,$AuditButton)) { $actions.Controls.Add($b) }
+    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton,$AuditButton,$SignedObsButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 
     $Log = New-Object Windows.Forms.TextBox
@@ -469,6 +474,7 @@ try {
     })
     $ReleaseButton.Add_Click({ Start-ReleaseCandidate })
     $AuditButton.Add_Click({ Start-InstalledReleaseAudit })
+    $SignedObsButton.Add_Click({ Start-InstalledReleaseAudit -DeployObs })
     $ReportButton.Add_Click({
         $consent = Join-Path $Release "reporting.enabled"
         if (Test-Path -LiteralPath $consent) { Remove-Item -LiteralPath $consent -Force }
@@ -533,7 +539,7 @@ try {
         if ($script:Worker) {
             $event.Cancel = $true
             $script:Closing = $true; $script:Enabled = $false
-            $Toggle.Enabled = $false; $Check.Enabled = $false; $RetryButton.Enabled = $false; $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $AndroidButton.Enabled = $false
+            $Toggle.Enabled = $false; $Check.Enabled = $false; $RetryButton.Enabled = $false; $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false; $AndroidButton.Enabled = $false
             Set-Label $RunValue "Zamkniecie po cyklu" $warn
         } else { $Timer.Stop() }
     })

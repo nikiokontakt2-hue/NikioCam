@@ -89,7 +89,9 @@ if ($CandidateRoot) {
         $SignedUninstallerDir = Join-Path $CandidateRoot "signed-uninstaller"
         if (Test-Path -LiteralPath $SignedUninstallerDir) { throw "Signing cache must be new." }
         New-Item -ItemType Directory -Path $SignedUninstallerDir | Out-Null
-        $CompilerArgs += @("/DNikioProductionSigning=1", "/DNikioSignedUninstallerDir=$SignedUninstallerDir", ("/Snikio_release=" + $CompilerSignTool))
+        $PluginLocale = Join-Path $CandidateRoot "en-US.ini"
+        if (-not (Test-Path -LiteralPath $PluginLocale -PathType Leaf)) { throw "Sealed OBS locale missing." }
+        $CompilerArgs += @("/DMyPluginLocale=$PluginLocale", "/DNikioProductionSigning=1", "/DNikioSignedUninstallerDir=$SignedUninstallerDir", ("/Snikio_release=" + $CompilerSignTool))
     }
     & $iscc @CompilerArgs $IssFile
 } else {

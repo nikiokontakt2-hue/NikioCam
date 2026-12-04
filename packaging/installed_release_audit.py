@@ -82,7 +82,7 @@ def audit(archive, installed, plugin, sha, version, apk_pin, windows_pin, apk_ve
     apk_pin, windows_pin = pin(apk_pin), pin(windows_pin)
     apk_name = 'NikioCam-Android-v' + version + '-release.apk'
     setup_name = 'NikioCam-Setup-v' + version.removesuffix('-nikio') + '.exe'
-    names = {apk_name, setup_name, 'LICENSE', 'manifest.json'}
+    names = {apk_name, setup_name, 'LICENSE', 'manifest.json', 'camdroid-audio.dll', 'en-US.ini'}
     plain_parents(archive)
     regular(archive)
     plain_parents(installed)
@@ -101,6 +101,8 @@ def audit(archive, installed, plugin, sha, version, apk_pin, windows_pin, apk_ve
         files = manifest['files']
         if not isinstance(files, dict) or set(files) != names - {'manifest.json'}:
             raise ValueError('Unexpected manifest inventory')
+        if files['camdroid-audio.dll'] != manifest['plugin_input'] or files['en-US.ini'] != manifest['plugin_locale']:
+            raise ValueError('OBS manifest inventory mismatch')
         for name in sorted(files):
             expected = expected_digest(files[name])
             if z.getinfo(name).file_size != expected['size']:
@@ -109,7 +111,7 @@ def audit(archive, installed, plugin, sha, version, apk_pin, windows_pin, apk_ve
             with z.open(name) as src, dest.open('xb') as dst:
                 for block in iter(lambda: src.read(CHUNK), b''):
                     dst.write(block)
-            check_file(dest, expected, apk_verify if name == apk_name else windows_verify if name == setup_name else None)
+            check_file(dest, expected, apk_verify if name == apk_name else windows_verify if name in (setup_name, 'camdroid-audio.dll') else None)
         runtime = manifest['runtime']
         if not isinstance(runtime, dict) or 'NikioCam.exe' not in runtime or not 1 <= len(runtime) <= 20000:
             raise ValueError('Missing runtime inventory')
@@ -148,6 +150,7 @@ def audit(archive, installed, plugin, sha, version, apk_pin, windows_pin, apk_ve
             raise ValueError('Conflicting uninstall files')
         check_file(uninstaller, digest(uninstaller), windows_verify)
         check_file(plugin, manifest['plugin_input'], windows_verify)
+        check_file(plugin.parent.parent.parent / 'data/locale/en-US.ini', manifest['plugin_locale'])
     return dict(sha=sha, version=version, status='installed_files_verified', device_test='pending')
 
 

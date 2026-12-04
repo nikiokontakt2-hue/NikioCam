@@ -92,3 +92,18 @@ if ($Completion -le $Publish -or $Success -le $Completion -or
 }
 if ($PsReport.Contains('Write-NikioReportFile $lastDev $json')) { throw "Optional reporter overwrites mandatory DEV completion." }
 Write-Host "PASS: mandatory DEV completion gate."
+
+# Signed OBS installs from the exact distribution, never from a fresh DEV build.
+$ComponentSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "deploy_component.ps1")
+$SignedObsSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "deploy_signed_obs.ps1")
+$InstallerSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_installer.ps1")
+if (-not $GuiSource.Contains('Start-InstalledReleaseAudit -DeployObs') -or
+    -not $ComponentSource.Contains('if ($Recover -or $SignedArchive)') -or
+    -not $ComponentSource.Contains('deploy_signed_obs.ps1') -or
+    -not $SignedObsSource.Contains('--install-root $Target --archive-sha256 $Hash --migrate-legacy') -or
+    $SignedObsSource.Contains('build_windows.ps1') -or
+    -not $InstallerSource.Contains('/DMyPluginLocale=$PluginLocale') -or
+    -not $ProductionSource.Contains('Join-Path $Stage "en-US.ini"')) {
+    throw "Signed OBS distribution and deployment contract broken."
+}
+Write-Host "PASS: signed OBS distribution and deployment source policy."

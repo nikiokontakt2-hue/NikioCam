@@ -9,7 +9,7 @@ STEPS = {
     'manifest': ('artifact-check', 'integrity-record', 'manifest-publish', 'dev-completion'),
     'installer': ('obs-build', 'installer-build', 'windows-sign-inputs', 'windows-sign-setup'),
     'distribution': ('candidate-package', 'production-package', 'installed-audit'),
-    'deployment': ('manual', 'automatic', 'recovery'),
+    'deployment': ('manual', 'automatic', 'recovery', 'signed-release'),
 }
 MAX_ELAPSED_MS = 7 * 24 * 60 * 60 * 1000
 

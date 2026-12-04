@@ -52,11 +52,12 @@ def seal(target, sha, version, windows_pin, host_hash, plugin_hash):
     if set(runtime) != set(original) or any(runtime[k] != original[k] for k in runtime if k != 'NikioCam.exe'):
         raise ValueError('Unexpected runtime modification')
     plugin = digest(target / 'camdroid-audio.dll')
+    locale = digest(target / 'en-US.ini')
     if runtime['NikioCam.exe']['sha256'] != fingerprint(host_hash) or plugin['sha256'] != fingerprint(plugin_hash):
         raise ValueError('Signed input differs from verified bytes')
     if digest(target / apk_name(version)) != apk['apk']:
         raise ValueError('Staged production APK changed')
-    write_json(target / 'production-inputs.json', dict(ident, runtime=runtime, plugin=plugin,
+    write_json(target / 'production-inputs.json', dict(ident, runtime=runtime, plugin=plugin, locale=locale,
                apk=apk['apk'], android_signer_sha256=fingerprint(apk['android_signer_sha256']),
                windows_signer_sha256=pin))
 
@@ -68,11 +69,14 @@ def package(root, target, sha, version, windows_pin, setup_hash):
         raise ValueError('Sealed input identity mismatch')
     if inventory(target / 'host') != inputs['runtime'] or digest(target / 'camdroid-audio.dll') != inputs['plugin']:
         raise ValueError('Sealed installer inputs changed')
+    if digest(target / 'en-US.ini') != inputs['locale']:
+        raise ValueError('Sealed OBS locale changed')
     apk = target / apk_name(version)
     setup = target / setup_name(version)
     if digest(apk) != inputs['apk'] or digest(setup)['sha256'] != fingerprint(setup_hash):
         raise ValueError('Verified distribution bytes changed')
-    files = {apk.name: apk, setup.name: setup, 'LICENSE': root / 'LICENSE'}
+    files = {apk.name: apk, setup.name: setup, 'LICENSE': root / 'LICENSE',
+             'camdroid-audio.dll': target / 'camdroid-audio.dll', 'en-US.ini': target / 'en-US.ini'}
     manifest = dict(ident, status='signed_candidate', device_test='pending',
                     windows_signed_files=['NikioCam.exe', 'camdroid-audio.dll', setup.name],
                     uninstaller_signing='unverified',
@@ -80,10 +84,12 @@ def package(root, target, sha, version, windows_pin, setup_hash):
                     installer_layout='versioned_side_by_side',
                     android_signer_sha256=fingerprint(inputs['android_signer_sha256']),
                     windows_signer_sha256=inputs['windows_signer_sha256'],
-                    runtime=inputs['runtime'], plugin_input=inputs['plugin'],
+                    runtime=inputs['runtime'], plugin_input=inputs['plugin'], plugin_locale=inputs['locale'],
                     files={name: digest(path) for name, path in files.items()})
     if manifest['files'][apk.name] != inputs['apk'] or manifest['files'][setup.name]['sha256'] != fingerprint(setup_hash):
         raise ValueError('Distribution changed before packaging')
+    if manifest['files']['camdroid-audio.dll'] != inputs['plugin'] or manifest['files']['en-US.ini'] != inputs['locale']:
+        raise ValueError('OBS inputs changed before packaging')
     raw = json.dumps(manifest, sort_keys=True, indent=2).encode('utf-8')
     if len(raw) > MAX_RECEIPT:
         raise ValueError('Manifest too large')

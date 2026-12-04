@@ -25,6 +25,12 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(r['diagnostic']['step'], 'recovery')
         self.assertEqual(r['diagnostic']['component_status'], 'recovered')
 
+    def test_signed_obs(self):
+        r = component_report(state(operation='signed-release'), 'OBS')
+        self.assertEqual(r['diagnostic']['step'], 'signed-release')
+        with self.assertRaises(ValueError):
+            component_report(state(operation='signed-release'), 'ANDROID')
+
     def test_no_private_fields(self):
         r = component_report(state(serial='PRIVATE', token='SECRET', log='PASSWORD'), 'OBS')
         self.assertNotIn('PRIVATE', json.dumps(r))

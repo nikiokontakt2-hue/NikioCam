@@ -28,16 +28,20 @@ class InstalledReleaseTests(unittest.TestCase):
         self.uninstaller = self.installed / 'unins000.exe'
         self.uninstaller.write_bytes(b'uninstaller')
         self.uninstaller.with_suffix('.dat').write_bytes(b'data')
-        self.plugin = self.root / 'camdroid-audio.dll'
+        self.plugin = self.root / 'obs/bin/64bit/camdroid-audio.dll'
+        self.plugin.parent.mkdir(parents=True)
+        self.locale = self.root / 'obs/data/locale/en-US.ini'
+        self.locale.parent.mkdir(parents=True)
+        self.locale.write_bytes(b'locale')
         self.plugin.write_bytes(b'plugin')
-        self.payload = {APK: b'apk', SETUP: b'setup', 'LICENSE': b'MIT'}
+        self.payload = {APK: b'apk', SETUP: b'setup', 'LICENSE': b'MIT', 'camdroid-audio.dll': b'plugin', 'en-US.ini': b'locale'}
         for name, data in self.payload.items():
             (self.root / name).write_bytes(data)
         self.manifest = dict(sha=SHA, version=VERSION, status='signed_candidate', android_signer_sha256=APK_PIN,
                              windows_signer_sha256=WINDOWS_PIN, uninstaller_compiler_policy='signing_required',
                              files={n: digest(self.root / n) for n in self.payload},
                              runtime={'NikioCam.exe': digest(self.host), '_internal/runtime.dll': digest(self.runtime)},
-                             plugin_input=digest(self.plugin))
+                             plugin_input=digest(self.plugin), plugin_locale=digest(self.locale))
         self.archive = self.root / 'release.zip'
         self.checked = []
 
@@ -59,7 +63,7 @@ class InstalledReleaseTests(unittest.TestCase):
         self.pack()
         before = {p: p.read_bytes() for p in self.installed.rglob('*') if p.is_file()}
         self.assertEqual(self.run_audit()['device_test'], 'pending')
-        self.assertCountEqual(self.checked, [APK, SETUP, 'NikioCam.exe', 'unins000.exe', 'camdroid-audio.dll'])
+        self.assertCountEqual(self.checked, [APK, SETUP, 'NikioCam.exe', 'unins000.exe', 'camdroid-audio.dll', 'camdroid-audio.dll'])
         self.assertEqual(before, {p: p.read_bytes() for p in before})
 
     def test_wrong_sha(self):
@@ -112,6 +116,11 @@ class InstalledReleaseTests(unittest.TestCase):
     def test_plugin_changed(self):
         self.pack()
         self.plugin.write_bytes(b'changed')
+        with self.assertRaises(ValueError): self.run_audit()
+
+    def test_installed_locale_changed(self):
+        self.pack()
+        self.locale.write_bytes(b'changed')
         with self.assertRaises(ValueError): self.run_audit()
 
     def test_zip_extra_traversal(self):

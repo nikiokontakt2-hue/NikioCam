@@ -2,8 +2,10 @@ param(
     [Parameter(Mandatory=$true)][ValidateSet("android","obs")][string]$Component,
     [switch]$Automatic,
     [switch]$Recover,
-    [switch]$MigrateLegacy
+    [switch]$MigrateLegacy,
+    [string]$SignedArchive = ""
 )
+if ($SignedArchive -and ($Component -ne "obs" -or $Automatic -or $Recover -or $MigrateLegacy)) { throw "Signed OBS requires explicit manual deployment." }
 if ($MigrateLegacy -and ($Component -ne "obs" -or $Automatic -or $Recover)) { throw "Migration requires explicit manual OBS update." }
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -21,7 +23,7 @@ try {
     $match = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")), "versionName\s+\x27([^\x27]+)\x27")
     if ($match.Success) { $Version = $match.Groups[1].Value }
 } catch {}
-$Operation = if ($Recover) { "recovery" } elseif ($Automatic) { "automatic" } else { "manual" }
+ $Operation = if ($SignedArchive) { "signed-release" } elseif ($Recover) { "recovery" } elseif ($Automatic) { "automatic" } else { "manual" }
 $Clock = [Diagnostics.Stopwatch]::StartNew()
 function Save-ComponentState([string]$Status,[int]$Code) {
     $Temp = "$StatePath.tmp"
@@ -40,7 +42,7 @@ if ($Automatic) {
         if ($Last.status -eq "attempting") { Write-Warning "Previous operation outcome unknown; manual check required."; exit 75 }
     }
 }
-if ($Recover) {
+if ($Recover -or $SignedArchive) {
     # Never automatically reinstall over an explicitly restored version.
     $Consent = Join-Path $Release ($Component + "-auto.enabled")
     if (Test-Path -LiteralPath $Consent) { Remove-Item -LiteralPath $Consent -Force }
@@ -50,6 +52,10 @@ $Code = 1
 try {
     $Child = Join-Path $PSScriptRoot ("deploy_" + $Component + ".ps1")
     $Args = @("-ExpectedHead", $Head)
+    if ($SignedArchive) {
+        $Child = Join-Path $PSScriptRoot "deploy_signed_obs.ps1"
+        $Args += @("-Archive", $SignedArchive)
+    }
     if ($Component -eq "android" -and $Automatic) { $Args += "-Automatic" }
     if ($MigrateLegacy) { $Args += "-MigrateLegacy" }
     if ($Recover) {
