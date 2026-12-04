@@ -138,3 +138,15 @@ class QueueTests(unittest.TestCase):
         item = pending(self.root,'DEV')[0]
         self.assertIsNone(item[0])
         self.assertEqual(item[1]['sha'], f'{1:040x}')
+
+
+    def test_explicit_opt_out_keeps_queued_reports(self):
+        path = self.put(1)
+        (self.root/'reports-disabled').touch()
+        self.assertEqual(self.flush(), 'disabled')
+        self.assertTrue(path.exists())
+        self.assertEqual(self.api.writes, [])
+        (self.root/'reports-disabled').unlink()
+        (self.root/'reporting.enabled').unlink()
+        self.assertEqual(self.flush(), 'pending')
+        self.assertFalse(path.exists())

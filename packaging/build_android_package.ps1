@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "build_lock.ps1")
 . (Join-Path $PSScriptRoot "builder_report.ps1")
+. (Join-Path $PSScriptRoot "android_sdk.ps1")
 $Lease = Enter-NikioBuildLock (Split-Path -Parent $PSScriptRoot) $BuildLease
 try {
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -128,20 +129,8 @@ try {
     }
 }
 
-# Repos limpos normalmente nao carregam local.properties. Se o Android Studio
-# ainda nao criou o arquivo, tente o SDK padrao do usuario atual.
 Set-NikioDiagnosticStep $EvidenceDir "android" "sdk"
-$LocalProperties = Join-Path $Repo "local.properties"
-if (-not (Test-Path $LocalProperties)) {
-    $Sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
-    if (Test-Path $Sdk) {
-        $escaped = $Sdk.Replace("\", "\\").Replace(":", "\:")
-        "sdk.dir=$escaped" | Set-Content -Encoding ASCII $LocalProperties
-        Write-Host "Utworzono local.properties z SDK: $Sdk"
-    } else {
-        throw "Nie znaleziono Android SDK. Otworz projekt w Android Studio lub ustaw local.properties."
-    }
-}
+Initialize-NikioAndroidSdk $Repo
 
 Push-Location $Repo
 try {

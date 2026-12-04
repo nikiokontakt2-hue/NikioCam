@@ -59,6 +59,8 @@ foreach ($Name in @("build_all.ps1","build_release_candidate.ps1","build_product
 
 & (Join-Path $PSScriptRoot "test_builder_layout.ps1")
 
+& (Join-Path $PSScriptRoot "test_android_sdk.ps1")
+
 # DEV cannot report success or publish its manifest before its required integrity receipt.
 # This source-policy test complements parser checks; it is not a Windows build.
 $DevSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_all.ps1")
@@ -142,3 +144,17 @@ if (-not $GuiSource.Contains('if ($Mode -eq "DEV" -and $Code -eq 0 -and (Start-A
     throw "RELEASE AUTO safety contract broken."
 }
 Write-Host "PASS: atomic persistence and opt-in same-SHA RELEASE AUTO source policy."
+
+$AndroidSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_android_package.ps1")
+if (-not $AndroidSource.Contains('Initialize-NikioAndroidSdk $Repo') -or -not $ApkSource.Contains('Initialize-NikioAndroidSdk $Repo') -or -not $GuiSource.Contains('Get-NikioDevFailure $DevReport $script:TargetSha') -or -not $GuiSource.Contains('Get-NikioCompletedDev $Receipt $Manifest')) {
+    throw "Android SDK and local diagnostic display contract broken."
+}
+Write-Host "PASS: Android SDK and local DEV diagnostic source policy."
+
+$AuthSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "reporter_auth.py")
+if (-not $GuiSource.Contains('reports-disabled') -or $GuiSource.Contains('"auth","login"') -or
+    -not $PsReport.Contains('reports-disabled') -or -not $PyReport.Contains('reporting_enabled(directory)') -or
+    -not $AuthSource.Contains('credential.interactive=never') -or -not $AuthSource.Contains('reports-disabled')) {
+    throw "Automatic reporting/opt-out contract broken."
+}
+Write-Host "PASS: automatic credential reuse and persistent opt-out source policy."

@@ -89,7 +89,7 @@
            <CheckBox x:Name="ReportButton" Content="Automatyczne raporty GitHub"/>
            <TextBlock x:Name="ReportValue" Text="Wyłączone" Foreground="#9AAAC0" FontSize="11"/>
            <Grid Margin="0,3,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Button x:Name="ConnectReportsButton" Content="Połącz GitHub" Margin="0,0,4,0" FontSize="12"/>
+            <Button x:Name="ConnectReportsButton" Content="Ponów raporty" Margin="0,0,4,0" FontSize="12"/>
             <Button x:Name="IssuesButton" Grid.Column="1" Content="Zgłoszenia" FontSize="12"/>
            </Grid>
           </StackPanel>
@@ -135,7 +135,7 @@
   </TabControl>
   <Grid Grid.Row="2" Margin="0,10,0,6">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel><TextBlock Text="Logi techniczne" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Ograniczony podgląd · pełne transkrypcje w folderze release" Foreground="#9AAAC0" FontSize="11"/></StackPanel>
+   <StackPanel><TextBlock Text="Logi techniczne" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Ostatni wynik i błędy · pełne transkrypcje w folderze release" Foreground="#9AAAC0" FontSize="11"/></StackPanel>
    <WrapPanel Grid.Column="1" VerticalAlignment="Center" MaxWidth="440">
     <RadioButton x:Name="DevLogBtn" GroupName="Logs" Content="DEV" IsChecked="True"/>
     <RadioButton x:Name="AutoLogBtn" GroupName="Logs" Content="AUTO"/>

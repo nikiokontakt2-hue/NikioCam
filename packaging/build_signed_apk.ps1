@@ -9,6 +9,7 @@ $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
 . (Join-Path $PSScriptRoot "release_profile.ps1")
+. (Join-Path $PSScriptRoot "android_sdk.ps1")
 try { $Lease = Enter-NikioBuildLock $Repo $BuildLease } catch [System.IO.IOException] { exit 75 }
 $Stage = $null
 $Published = $false
@@ -46,6 +47,7 @@ try {
         }
         Remove-Item -LiteralPath $Source -Force
     }
+    Initialize-NikioAndroidSdk $Repo
     Push-Location $Repo
     try {
         # No raw Gradle output in normal builder reports. No persistent daemon.

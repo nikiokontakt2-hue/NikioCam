@@ -12,7 +12,7 @@ from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
 from reporter_context import context as reporter_context
 from report_history import archive_failure
-from reporter_auth import select_credential
+from reporter_auth import select_credential, reporting_enabled, credential_candidates
 from heartbeat_policy import send_heartbeat
 from component_diagnostic import component_report, MODES as COMPONENT_MODES
 from runtime_report import NAME as RUNTIME_EVIDENCE_NAME, send_runtime
@@ -96,25 +96,8 @@ def api(token, method, suffix, data=None):
     return json.loads(raw)
 
 
-def credential_candidates():
-    env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never', GH_PROMPT_DISABLED='1')
-    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-    for args, stdin in ((['gh', 'auth', 'token', '--hostname', 'github.com'], None),
-                        (['git', 'credential', 'fill'], 'protocol=https\nhost=github.com\npath=' + REPO + '.git\n\n')):
-        try:
-            p = subprocess.run(args, input=stdin, capture_output=True, text=True, env=env,
-                               timeout=5, creationflags=flags)
-            if p.returncode != 0:
-                continue
-            value = p.stdout.strip() if stdin is None else next((line[9:] for line in p.stdout.splitlines() if line.startswith('password=')), '')
-            if re.fullmatch(r'[A-Za-z0-9_\-]{16,512}', value):
-                yield value
-        except (OSError, subprocess.SubprocessError, UnicodeError):
-            pass
-
-
 def credential():
-    return select_credential(credential_candidates(), lambda token: api(token, 'GET', '', None))
+    return select_credential(credential_candidates(REPO), lambda token: api(token, 'GET', '', None))
 
 
 def destination_status(repo):
@@ -220,7 +203,7 @@ def pending(directory, mode):
 
 
 def flush(directory, get_token=credential, make_call=api):
-    enabled = lambda: (directory / 'reporting.enabled').is_file()
+    enabled = lambda: reporting_enabled(directory)
     if not enabled():
         return 'disabled'
     token = None
@@ -308,7 +291,7 @@ def main():
                 selected = []
                 def get_token():
                     if not selected:
-                        if not (directory / 'reporting.enabled').is_file():
+                        if not reporting_enabled(directory):
                             return None
                         selected.append(credential())
                     return selected[0]
@@ -317,7 +300,7 @@ def main():
                     token = get_token()
                     if token:
                         call = lambda method, suffix, data: api(token, method, suffix, data)
-                        enabled = lambda: (directory / 'reporting.enabled').is_file()
+                        enabled = lambda: reporting_enabled(directory)
                         signal = heartbeat(directory, call, enabled, status,
                                            reporter_context(directory.parent, checkout_head))
                         if signal != 'sent':

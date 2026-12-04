@@ -84,7 +84,7 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
 function Start-NikioReportWorker([string]$Root) {
     try {
         $dir = Join-Path $Root "release"
-        if (-not (Test-Path -LiteralPath (Join-Path $dir "reporting.enabled"))) { return }
+        if (Test-Path -LiteralPath (Join-Path $dir "reports-disabled")) { return }
         $scriptPath = Join-Path $Root "packaging\builder_report.py"
         if (-not (Test-Path -LiteralPath $scriptPath)) { return }
         $python = Join-Path $Root "windows\receiver\.venv\Scripts\python.exe"
@@ -110,6 +110,8 @@ function Start-NikioReportWorker([string]$Root) {
         $Start.WorkingDirectory = $Root
         $Start.UseShellExecute = $false
         $Start.CreateNoWindow = $true
+        # Same account and tools as other NIKIO builders, including PATH changes after startup.
+        $Start.EnvironmentVariables["Path"] = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User") + ";" + $env:Path
         # The diagnostic process never needs production signing material.
         foreach ($Name in @("NIKIO_RELEASE_SIGNING","NIKIO_RELEASE_STORE_PASSWORD","NIKIO_RELEASE_KEY_PASSWORD","NIKIO_RELEASE_KEYSTORE","NIKIO_RELEASE_KEY_ALIAS")) {
             $Start.EnvironmentVariables.Remove($Name)

@@ -57,3 +57,17 @@ function Get-NikioStage([string]$Text,[string]$Mode) {
     if ($Number -gt $Total -or ($Kind -eq "DEV" -and $Total -ne 6) -or ($Kind -eq "RELEASE" -and $Total -ne 5)) { return }
     return @{number=$Number;total=$Total;name=$Last.Groups[3].Value}
 }
+
+function Get-NikioDevFailure($Report,[string]$Target) {
+    if (-not $Report -or $Target -cnotmatch '^[0-9a-f]{40}$' -or $Report.sha -cne $Target -or $Report.result -ne "failed") { return "" }
+    $Stage = [string]$Report.stage
+    $Step = [string]$Report.diagnostic.step
+    if ($Stage -cnotmatch '^[a-z-]{1,32}$' -or $Step -cnotmatch '^[a-z0-9_-]{1,64}$') { return "" }
+    $Code = 0
+    if (-not [int]::TryParse([string]$Report.code,[ref]$Code)) { return "" }
+    return ("Blad DEV: " + $Stage + " / " + $Step + " (kod " + $Code + ")")
+}
+function Get-NikioCompletedDev($Receipt,$Manifest) {
+    if (-not $Receipt -or -not $Manifest -or $Receipt.sha -cnotmatch '^[0-9a-f]{40}$' -or $Receipt.mode -ne "DEV" -or $Receipt.stage -ne "manifest" -or $Receipt.result -ne "success" -or $Receipt.code -ne 0) { return $false }
+    return ($Manifest.git_head -ceq $Receipt.sha -and $Manifest.version -ceq $Receipt.version -and $Manifest.tracked_changes -is [bool] -and -not $Manifest.tracked_changes)
+}

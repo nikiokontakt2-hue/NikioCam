@@ -1,6 +1,9 @@
 import unittest
 from urllib.error import HTTPError
-from reporter_auth import select_credential
+from reporter_auth import select_credential, reporting_enabled, credential_candidates
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 
 def denied(code):
@@ -65,3 +68,43 @@ class ReporterAuthTests(unittest.TestCase):
             return {'private': False}
         self.assertEqual(select_credential(['first', 'second'], probe), 'first')
         self.assertEqual(calls, ['first'])
+
+
+class AutomaticReportingTests(unittest.TestCase):
+    def test_default_and_persistent_opt_out(self):
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            self.assertTrue(reporting_enabled(directory))
+            (directory / 'reporting.enabled').touch()
+            (directory / 'reports-disabled').touch()
+            self.assertFalse(reporting_enabled(directory))
+            (directory / 'reports-disabled').unlink()
+            self.assertTrue(reporting_enabled(directory))
+
+    def test_automatic_reuse_without_prompt(self):
+        calls = []
+        def run(args, **kw):
+            calls.append((args, kw))
+            if args[0] == 'gh':
+                return SimpleNamespace(returncode=1, stdout='')
+            if 'path=' in kw['input']:
+                return SimpleNamespace(returncode=1, stdout='')
+            return SimpleNamespace(returncode=0, stdout='password=fixture_token_123456789\n')
+        self.assertEqual(list(credential_candidates('owner/repo', run)),
+                         ['fixture_token_123456789'])
+        self.assertEqual(len(calls), 3)
+        for args, kw in calls:
+            self.assertEqual(kw['env']['GIT_TERMINAL_PROMPT'], '0')
+            self.assertEqual(kw['env']['GCM_INTERACTIVE'], 'Never')
+            self.assertTrue(kw['capture_output'])
+            self.assertNotIn('login', args)
+
+    def test_missing_tools_are_not_fatal(self):
+        def run(*args, **kw):
+            raise FileNotFoundError()
+        self.assertEqual(list(credential_candidates('owner/repo', run)), [])
+
+    def test_no_arbitrary_credential_text(self):
+        def run(*args, **kw):
+            return SimpleNamespace(returncode=0, stdout='secret path with spaces')
+        self.assertEqual(list(credential_candidates('owner/repo', run)), [])

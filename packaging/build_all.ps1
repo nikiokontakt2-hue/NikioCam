@@ -175,6 +175,8 @@ try {
     exit 75
 } catch {
     $Failure = $_
+    # Local-only explanation remains visible in stdout and transcript; never upload exception text.
+    Write-Host ("DEV ERROR [" + $ReportStage + "]: " + $Failure.Exception.Message) -ForegroundColor Red
     if ($ReportSha) { Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "failed" $ReportCode $EvidenceDir $ReportStep $ReportClock.ElapsedMilliseconds }
     elseif ($ReportStage -eq "preflight") {
         try {

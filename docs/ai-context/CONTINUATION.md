@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.18. Następna: v0.7.19 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.19. Następna: v0.7.20 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -375,4 +375,12 @@ User supplied comparison screenshots and actual v0.7.17 Windows preflight failur
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md, BUILDER_UI_STANDARD.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.18 WPF, naprawę File.Replace, DEV, raporty i RELEASE AUTO/ręczny. Domknij etap 73% na dowodach. Duże paczki, testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.19 — first WPF runtime evidence, DEV SDK and automatic reports
+User screenshot: actual WPF v0.7.18 launched on Windows, target c90619633899, DEV code 1, Android 11 policy tests with zero failures/errors/skips, no EXE, reporting OFF. Earlier File.Replace preflight no longer blocks this cycle. Exact post-Java failure unknown; screenshot omits nested step. No Issues #1–#6 reports yet. User explicitly rejects separate GitHub connection and requests existing authentication as in other projects. Read-only reference NikioYouTubeManager main d1f4f680f2bb84540347b04f08f78ea3c4f10828 scripts/builder-report-worker.ps1 and builder-report-sender.js. Default active reporting with persistent local reports-disabled (overrides old reporting.enabled); use existing gh token and GCM (repo-specific then host-wide), refresh machine/user PATH in detached worker, noninteractive git config, no login dialog, no copied tokens. Ponów raporty only triggers worker. Private fixed destination, Issues checks, consent/opt-out rechecks, queues and bounded data preserved. Cannot guarantee permissions; no real delivery proven. Add SDK discovery ANDROID_HOME / ANDROID_SDK_ROOT / standard path for DEV and signed APK, ASCII Java property escaping including Unicode, preserve local.properties, no automatic downloads outside Gradle. Warn about absent compile SDK. No change of compileSdk, versions of AGP/Gradle or camera behavior. Show actual nested DEV failure step and stderr tail, preserve progress across remote polling, fix completed DEV status using receipt rather than nonexistent manifest result. Added Windows SDK and UI policy tests to preflight and queue opt-out test. Actual 56/56 Python unit tests (existing 52 plus four automatic auth tests, fake subprocesses, no network), compileall PASS; 10 matching tested blobs, 16 source checks. New queue integration test and Windows SDK/PowerShell tests not run here. User screenshot confirms GUI startup and Android pure Java tests only, not full DEV. 63/100, previous 63, +0, 37 remaining. Next use automatic diagnostics to resolve actual DEV failure, then RELEASE and installation. No GitHub Actions. Title unavailable.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, CONTINUATION.md, BUILDER_UI_STANDARD.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.19, automatyczne raportowanie bez logowania, podetap Android DEV i pełny build. Napraw potwierdzone blokady, testuj RELEASE i rollback. NIKIO STANDARD 2.8, duże paczki, dokumentuj, commituj. Bez GitHub Actions.
 ```

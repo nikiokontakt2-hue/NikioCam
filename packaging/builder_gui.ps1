@@ -115,7 +115,10 @@ function Refresh-Log([switch]$Force) {
     $Output = Read-Tail $script:StdOut
     $Errors = Read-Tail $script:StdErr
     $Group = Get-NikioLogGroup $script:WorkerMode
-    $script:LogBuffers[$Group] = Limit-NikioLog ($script:LogPrefix + $Output + [Environment]::NewLine + $Errors) 48000
+    # Keep actual stderr visible at the end of the bounded preview.
+    $ErrorTail = Limit-NikioLog $Errors 12000
+    $OutputTail = Limit-NikioLog ($script:LogPrefix + $Output) 35000
+    $script:LogBuffers[$Group] = $OutputTail + [Environment]::NewLine + $ErrorTail
     if ($script:WorkerMode -eq "DEV") {
         $Target = [regex]::Matches($Output,'NIKIO_TARGET ([a-f0-9]{40})')
         if ($Target.Count) {
@@ -147,7 +150,7 @@ function Invoke-ReporterTick {
     try { . (Join-Path $PSScriptRoot "builder_report.ps1"); Start-NikioReportWorker $Repo } catch {}
 }
 function Refresh-ReportState {
-    $On = Test-Path -LiteralPath (Join-Path $Release "reporting.enabled")
+    $On = -not (Test-Path -LiteralPath (Join-Path $Release "reports-disabled"))
     $ReportButton.IsChecked = $On
     if (-not $On) { Set-Label $ReportValue "Wylaczone" $muted; return }
     if ($script:Clock.Elapsed.TotalSeconds -ge $script:QueueNext) {
@@ -163,7 +166,7 @@ function Refresh-ReportState {
         "up_to_date" { $Color=$good; "Raporty aktualne" }
         "no_reports" { "Brak raportow" }
         "pending" { "Kolejka raportow" }
-        "auth_required" { "Wymagana autoryzacja" }
+        "auth_required" { "Brak dostepu z zapisanych poswiadczen GitHub" }
         "destination_unavailable" { "Brak repo / dostepu" }
         "private_required" { "Wymagane private" }
         "issues_required" { "Wlacz Issues" }
@@ -207,7 +210,7 @@ function Refresh-BuildState {
     $BuiltAt = ""
     if ($Receipt -and $Receipt.sha -cmatch '^[0-9a-f]{40}$' -and $Receipt.manifest -cmatch '^build-\d{8}-\d{6}-\d{3}\.json$') {
         $Manifest = Read-State (Join-Path $Release $Receipt.manifest)
-        if ($Manifest.git_head -ceq $Receipt.sha -and $Manifest.version -ceq $Receipt.version -and $Receipt.result -eq "success") {
+        if (Get-NikioCompletedDev $Receipt $Manifest) {
             $InstalledSha = Short-Sha $Receipt.sha
             $BuiltAt = [string]$Manifest.built_at
             if ($script:TargetSha -ceq $Receipt.sha) { $script:TargetVersion = $Receipt.version }
@@ -250,11 +253,12 @@ function Refresh-BuildState {
         "MISSING" { $Color=$warn; "Brak EXE" }
         default { "Brak historii DEV" }
     }
-    Set-Label $BuildValue $Text $Color
+    $FailureDetail = Get-NikioDevFailure $DevReport $script:TargetSha
+    Set-Label $BuildValue $(if ($FailureDetail) {$FailureDetail} else {$Text}) $Color
     if (-not $script:Worker -and -not $script:Closing) {
         $Progress.IsIndeterminate = $false
         if ($Kind -eq "SUCCESS" -and $State.sha -ceq $script:TargetSha -and $script:LastDevCode -eq 0) { $Progress.Value=6; Set-Label $RunValue "GOTOWY" $good; Set-Label $StageValue "DEV aktualny i potwierdzony" $muted }
-        elseif ($Kind -in @("FAILED","ATTEMPTED","RECOVERY") -or $script:LastDevCode -eq 1) { Set-Label $RunValue "WYMAGA UWAGI" $warn; Set-Label $StageValue $Text $Color }
+        elseif ($Kind -in @("FAILED","ATTEMPTED","RECOVERY") -or $script:LastDevCode -eq 1) { Set-Label $RunValue "WYMAGA UWAGI" $warn; Set-Label $StageValue $(if ($FailureDetail) {$FailureDetail} else {$Text}) $Color }
         elseif ($Kind -eq "DEFERRED" -or $script:LastDevCode -eq 75) { Set-Label $RunValue "ODROCZONO" $warn }
         if (-not $script:Enabled) { Set-Label $RunValue "WSTRZYMANO" $warn }
     }
@@ -319,7 +323,7 @@ function Launch-Worker([string]$Mode,[string]$Path,[string]$Extra="") {
     try {
         $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $Arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $script:StdOut -RedirectStandardError $script:StdErr -PassThru
         $null = $script:Worker.Handle
-        if ($Mode -eq "DEV") { Set-Label $RunValue "SPRAWDZANIE" $accent; Set-Label $StageValue "Sprawdzanie repozytorium" $muted; $Progress.Value=0; $Progress.IsIndeterminate=$true }
+        if ($Mode -eq "DEV") { Set-Label $RunValue "SPRAWDZANIE" $accent; $Progress.IsIndeterminate=$true }
         elseif ($Mode -in @("RELEASE","AUTO","AUDIT")) { Set-Label $ReleaseValue ("RELEASE: " + $Mode) $accent; Set-Label $ReleaseStage "Uruchamianie" $muted; $ReleaseProgress.Value=0; $ReleaseProgress.IsIndeterminate=$true }
         else { Set-Label $RunValue $Mode $accent }
         Set-Label $TimeValue "Nastepne sprawdzenie: w toku" $muted
@@ -521,29 +525,23 @@ try {
     })
     $ConnectReportsButton.Add_Click({
         if ($script:Closing -or $script:ReloadPending) { return }
-        $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
-        if (-not $gh) {
-            [void][Windows.Forms.MessageBox]::Show("Brak GitHub CLI. Zainstaluj oficjalny gh albo uzyj istniejacych poswiadczen Git Credential Manager z dostepem do prywatnego NikioCam-Diagnostics.","NikioCam")
-            return
-        }
-        if ([Windows.Forms.MessageBox]::Show("Otworzyc logowanie GitHub CLI i wlaczyc lokalna zgode na bezpieczne raporty do prywatnego NikioCam-Diagnostics? Wybierz konto z dostepem do Issues. Nie wklejaj tokenow do czatu.","NikioCam","YesNo") -ne "Yes") { return }
-        try {
-            New-Item -ItemType File -Path (Join-Path $Release "reporting.enabled") -Force | Out-Null
-            Start-Process -FilePath $gh.Source -ArgumentList @("auth","login","--hostname","github.com","--web") -WorkingDirectory $Repo | Out-Null
-            $script:ReportDeadline = 0.0
-            Refresh-ReportState
-        } catch { [void][Windows.Forms.MessageBox]::Show("Nie uruchomiono logowania GitHub.","NikioCam") }
+        if (Test-Path -LiteralPath (Join-Path $Release "reports-disabled")) { return }
+        $script:ReportDeadline = 0.0
+        Invoke-ReporterTick
+        Refresh-ReportState
     })
     $ReleaseButton.Add_Click({ Start-ReleaseCandidate })
     $AuditButton.Add_Click({ Start-InstalledReleaseAudit })
     $SignedObsButton.Add_Click({ Start-InstalledReleaseAudit -DeployObs })
     $ReportButton.Add_Click({
-        $consent = Join-Path $Release "reporting.enabled"
-        if (-not $ReportButton.IsChecked -and (Test-Path -LiteralPath $consent)) { Remove-Item -LiteralPath $consent -Force }
-        elseif ($ReportButton.IsChecked -and -not (Test-Path -LiteralPath $consent) -and [Windows.Forms.MessageBox]::Show("Zezwolic na automatyczna wysylke bezpiecznych raportow technicznych do prywatnego NikioCam-Diagnostics? Wymagane wlaczone Issues. Bez surowych logow i sekretow.", "NikioCam", "YesNo") -eq "Yes") {
-            New-Item -ItemType File -Path $consent -Force | Out-Null
+        $disabled = Join-Path $Release "reports-disabled"
+        if ($ReportButton.IsChecked) {
+            if (Test-Path -LiteralPath $disabled) { Remove-Item -LiteralPath $disabled -Force }
+            $script:ReportDeadline = 0.0
+            Invoke-ReporterTick
+        } else {
+            New-Item -ItemType File -Path $disabled -Force | Out-Null
         }
-        try { . (Join-Path $PSScriptRoot "builder_report.ps1"); Start-NikioReportWorker $Repo } catch {}
         Refresh-ReportState
     })
 

@@ -49,4 +49,14 @@ Assert-Equal $stage.number 4
 Assert-Equal $stage.name "Installer"
 Assert-Equal ($null -eq (Get-NikioStage "NIKIO_STAGE DEV 6/5 Bad" "DEV")) $true
 Assert-Equal ($null -eq (Get-NikioStage "NIKIO_STAGE RELEASE 1/5 Input" "DEV")) $true
+$failure = @{sha=$sha; result="failed"; stage="android"; diagnostic=@{step="sdk"}; code=1}
+Assert-Equal (Get-NikioDevFailure $failure $sha) "Blad DEV: android / sdk (kod 1)"
+Assert-Equal (Get-NikioDevFailure $failure ("b"*40)) ""
+$failure.diagnostic.step = "private/path"
+Assert-Equal (Get-NikioDevFailure $failure $sha) ""
+$receipt = @{sha=$sha;version="0.7.19-nikio";mode="DEV";stage="manifest";result="success";code=0}
+$manifest = @{git_head=$sha;version="0.7.19-nikio";tracked_changes=$false}
+Assert-Equal (Get-NikioCompletedDev $receipt $manifest) $true
+$manifest.tracked_changes=$true
+Assert-Equal (Get-NikioCompletedDev $receipt $manifest) $false
 Write-Host "PASS: $Cases builder UI policy assertions."
