@@ -56,7 +56,7 @@ public final class StreamForegroundService extends Service {
         }
         token = incoming;
         try {
-            if (!notificationsAvailable(this)) throw new IllegalStateException("Powiadomienia kamery są wyłączone");
+            if (!notificationsAvailable(this)) throw new IllegalStateException(getString(R.string.ui_notify_disabled));
             boolean mic = intent.getBooleanExtra(EXTRA_MIC, false);
             if (Build.VERSION.SDK_INT >= 30) {
                 int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
@@ -85,7 +85,7 @@ public final class StreamForegroundService extends Service {
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Aktywna kamera NikioCam", NotificationManager.IMPORTANCE_LOW));
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL, getString(R.string.ui_notify_channel), NotificationManager.IMPORTANCE_LOW));
             builder = new Notification.Builder(this, CHANNEL);
         } else builder = new Notification.Builder(this);
         int immutable = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
@@ -96,10 +96,10 @@ public final class StreamForegroundService extends Service {
         if (stopAction != null) stopAction.cancel();
         stopAction = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_CANCEL_CURRENT | immutable);
         return builder.setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentTitle("NikioCam – aktywna kamera")
-                .setContentText("Transmisja może działać przy zablokowanym ekranie.")
+                .setContentTitle(getString(R.string.ui_notify_title))
+                .setContentText(getString(R.string.ui_notify_body))
                 .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(content)
-                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Zatrzymaj kamerę", stopAction).build())
+                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.ui_notify_stop), stopAction).build())
                 .build();
     }
 

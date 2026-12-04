@@ -94,3 +94,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.11
 63/100 → 63/100 (+0 p.p.), pozostało 37. Android: zasoby PL/EN dla głównych elementów interfejsu i ważnych komunikatów oraz instrukcja pierwszego USB. Kontrole statyczne zasobów i referencji, brak kompilacji Android/Windows i rzeczywistej weryfikacji czytelności. Nie zaliczono całej bramki UI ani odbioru sprzętowego.
+
+## Aktualizacja v0.7.12
+63/100 → 63/100 (+0 p.p.), pozostało 37. Rozszerzenie PL/EN, język aplikacji Android 13+, kreator USB, powiadomienia STOP. Kontrole statyczne zasobów, semantyki i braku samoczynnego START; nadal brak kompilacji, fizycznej weryfikacji UI, DEV/RELEASE i USB/OBS.

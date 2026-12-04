@@ -194,9 +194,10 @@
             <Button android:id="@+id/applyProfileButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_apply_profile" />
             <Button android:id="@+id/diagnosticButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ui_copy_diagnostics" />
 
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/ui_usb_help" android:textColor="?android:attr/textColorPrimary"
-                android:layout_marginTop="8dp" />
+            <Button android:id="@+id/usbGuideButton" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/ui_wizard" />
+            <Button android:id="@+id/appLanguageButton" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/ui_language" />
 
             <Button
                 android:id="@+id/streamButton"

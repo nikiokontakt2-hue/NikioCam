@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.11. Następna: v0.7.12 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.12. Następna: v0.7.13 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -312,4 +312,13 @@ Fresh main a77a15882c7796f2532ca24c25e14e6ce991dd00. Checked Issues #1–#6 and 
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#6 NikioCam-Diagnostics. Zweryfikuj v0.7.11, rzeczywisty DEV, podpisany RELEASE, USB/OBS, stabilność i Android PL/EN. Domykaj duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.12 — Android language, USB setup guide and runtime UI
+Fresh main d0e043ed8160cc00b7c79ed60b84843998a8ec2e; checked private Diagnostics Issues #1–#6 with comments, still initialization only, no heartbeat, DEV, RELEASE or runtime evidence. Extended PL/EN with 118 resources and 105 direct UI substitutions, localized foreground camera notification including STOP, audio input labels, setup errors, FPS/Camera2 diagnostics and thermal labels. Kept internal camera facing strings, USB camera labels, audio keys, channel ID and service protocol unchanged. Android 13+ native app-language configuration en/pl, a visible settings entry guarded while streaming/pending/probing; older Android uses system locale guidance. Replaced static USB paragraph with explicit 3-page guide, next/back/close, no automatic consent, settings writes or START. Dynamic telemetry from low-level camera implementation and raw device exceptions may remain untranslated; no camera/encoder logic changes. Actual executable JS static checks: locale parity and unique keys, all UI references resolve, preserved semantic comparisons, audio factory conversion, no guide side effects, language guard, service action/channel identity, version consistency. No APK compilation, aapt2, Android UI test, Windows DEV, signed RELEASE, physical USB/OBS or 12h test here. Global 63/100, previous 63, +0, 37 remaining. Builder unchanged. Title inaccessible. No Actions. Local builder must run with reporting enabled and private Issues write credentials; inspect RAPORTY GITHUB tile. Do not treat static checks as physical acceptance.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#6 NikioCam-Diagnostics. Zweryfikuj v0.7.12, rzeczywisty DEV, podpisany RELEASE, USB/OBS, stabilność, kreator i języki Androida. Domykaj duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```
