@@ -100,3 +100,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.13
 63/100 → 63/100 (+0 p.p.), pozostało 37. Główny przycisk GUI prowadzi do podpisanej sekwencji APK/host/OBS/instalator/ZIP, weryfikacja DEV przed kompilacją, wspólna blokada, jawne lokalne podpisy, bez debug fallback. Kontrole źródłowe; brak rzeczywistej kompilacji, podpisów i odbioru.
+
+## Aktualizacja v0.7.14
+63/100 → 63/100 (+0 p.p.), pozostało 37. Obowiązkowa atomowa bramka potwierdzenia DEV niezależna od raportera, powiązana z manifestem i integralnością; blokuje fałszywy sukces, RELEASE i wdrożenia. 10/10 testów izolowanych Linux, bez faktycznego odbioru Windows/Android/OBS/podpisów.

@@ -5,6 +5,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
+from test_dev_completion import fixture
 from release_integrity import record, stage, package, sources, inventory, digest
 
 SHA = 'a' * 40
@@ -23,10 +24,10 @@ class ReleaseTests(unittest.TestCase):
         (self.host / 'runtime.dll').write_bytes(b'library')
         self.apk.write_bytes(b'debug apk')
         (self.root / 'LICENSE').write_text('MIT')
-        (self.apk.parent / 'last-success-DEV.json').write_text(json.dumps(dict(sha=SHA, version=VERSION, mode='DEV', stage='manifest', result='success', code=0)))
         self.target = self.root / 'stage'
         self.target.mkdir()
         record(self.root, SHA, VERSION)
+        fixture(self.root, SHA, VERSION, json.loads((self.root / 'release/dev-integrity.json').read_text(encoding='utf-8')))
 
     def prepare(self):
         stage(self.root, self.target, SHA, VERSION)

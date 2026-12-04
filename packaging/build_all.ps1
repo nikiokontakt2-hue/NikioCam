@@ -56,6 +56,7 @@ try {
     $Changes = & git status --porcelain --untracked-files=no
     if ($LASTEXITCODE -ne 0) { throw "Nie mozna sprawdzic zmian lokalnych." }
     $Dirty = [bool]$Changes
+    if ($Dirty) { throw "Tracked local changes; clean DEV required." }
     . (Join-Path $PSScriptRoot "builder_report.ps1")
     if (-not $Dirty) { $ReportSha = $Head; $ReportVersion = $VersionMatch.Groups[1].Value }
     try {
@@ -151,6 +152,9 @@ try {
     $Result | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $TempManifest
     [IO.File]::Move($TempManifest, $Manifest)
     if ($ReportSha) {
+        $ReportStep = "dev-completion"
+        & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") (Join-Path $PSScriptRoot "dev_completion.py") publish $Repo $ReportSha $ReportVersion (Split-Path -Leaf $Manifest)
+        if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Mandatory DEV completion failed; deployment and RELEASE blocked." }
         Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 $EvidenceDir $ReportStep $ReportClock.ElapsedMilliseconds
     }
     # Clear explicit recovery hold only under the common build lock after complete DEV.

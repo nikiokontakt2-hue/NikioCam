@@ -91,6 +91,14 @@ try {
                 Write-Host "Building $Sha" -ForegroundColor Cyan
                 & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_all.ps1") @BuildArgs
                 $Code = $LASTEXITCODE
+                if ($Code -eq 0) {
+                    try {
+                        $Version = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")), "versionName\s+\x27([0-9.]+-nikio)\x27")
+                        if (-not $Version.Success) { throw "DEV version missing." }
+                        & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") (Join-Path $PSScriptRoot "dev_completion.py") verify $Repo $Sha $Version.Groups[1].Value
+                        if ($LASTEXITCODE -ne 0) { throw "DEV completion missing." }
+                    } catch { $Code = 1; Write-Warning "Mandatory DEV completion missing; no success or AUTO." }
+                }
                 $CycleCode = $Code
                 if ($Code -eq 75) {
                     Save-State "" "deferred" $Code

@@ -9,6 +9,7 @@ import stat
 import tempfile
 import zipfile
 from pathlib import Path
+from dev_completion import verify as verify_completion
 
 CHUNK = 1024 * 1024
 MAX_FILES = 20000
@@ -100,9 +101,7 @@ def record(root, sha, version):
 
 def verify_dev(root, sha, version):
     ident = identity(sha, version)
-    dev = read_json(root / 'release/last-success-DEV.json')
-    if not all(dev.get(k) == v for k, v in dict(ident, mode='DEV', stage='manifest', result='success', code=0).items()):
-        raise ValueError('Current DEV success required')
+    verify_completion(root, sha, version)
     expected = read_json(root / 'release/dev-integrity.json')
     if expected != receipt(root, sha, version):
         raise ValueError('DEV files differ from recorded inventory')

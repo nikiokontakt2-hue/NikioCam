@@ -59,10 +59,8 @@ def deploy(root, sha, version, code, java, jar, automatic=False, release=False):
             raise ValueError('Reservation release not confirmed')
         print('Android reservation released; camera not started.')
         return
-    dev = read_json(root / 'release/last-success-DEV.json')
-    expected = dict(sha=sha, version=version, mode='DEV', stage='manifest', result='success', code=0)
-    if any(dev.get(k) != v for k, v in expected.items()):
-        raise ValueError('Current successful DEV build required')
+    from dev_completion import verify as verify_completion
+    verify_completion(root, sha, version)
     receipt = read_json(root / 'release/dev-integrity.json')
     if receipt.get('sha') != sha or receipt.get('version') != version:
         raise ValueError('Stale DEV integrity receipt')

@@ -6,7 +6,7 @@ STEPS = {
     'setup': ('windows-setup',),
     'deployment-tests': ('deployment-suite', 'test_builder_android', 'test_update_guard', 'test_obs_deploy', 'test_obs_recovery', 'test_release_signing', 'test_installer_policy', 'test_obs_process_policy', 'test_android_outcome', 'test_diagnostic_policy', 'test_component_diagnostic', 'test_obs_install_transaction', 'test_obs_install_integration', 'test_host_transaction'),
     'windows': ('receiver-build', 'receiver-inputs', 'host-recovery', 'host-rollback', 'pip-dependencies', 'python-compile', 'reporter-tests', 'receiver-tests', 'pyinstaller-install', 'pyinstaller-build', 'exe-smoke', 'exe-publish'),
-    'manifest': ('artifact-check', 'integrity-record', 'manifest-publish'),
+    'manifest': ('artifact-check', 'integrity-record', 'manifest-publish', 'dev-completion'),
     'installer': ('obs-build', 'installer-build', 'windows-sign-inputs', 'windows-sign-setup'),
     'distribution': ('candidate-package', 'production-package'),
     'deployment': ('manual', 'automatic', 'recovery'),

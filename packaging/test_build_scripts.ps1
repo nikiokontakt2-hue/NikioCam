@@ -83,3 +83,12 @@ if ($Gate -lt 0 -or $Apk -le $Gate -or $Package -le $Apk -or
     -not $ProductionSource.Contains('Enter-NikioBuildLock $Repo $BuildLease')) { throw "Production sequence or lock broken." }
 if ($ReleaseSource -match 'Save-NikioReport[^\r\n]+"success"') { throw "Production wrapper must not claim device acceptance." }
 Write-Host "PASS: signed RELEASE entry, order, inherited lock and acceptance policy."
+
+# Completion is required separately from best-effort report delivery.
+$Completion = $DevSource.IndexOf('dev_completion.py") publish')
+if ($Completion -le $Publish -or $Success -le $Completion -or
+    -not $DevSource.Contains('Mandatory DEV completion failed; deployment and RELEASE blocked.')) {
+    throw "Mandatory DEV completion order broken."
+}
+if ($PsReport.Contains('Write-NikioReportFile $lastDev $json')) { throw "Optional reporter overwrites mandatory DEV completion." }
+Write-Host "PASS: mandatory DEV completion gate."

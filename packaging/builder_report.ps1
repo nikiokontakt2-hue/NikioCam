@@ -57,9 +57,7 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
         $json = $report | ConvertTo-Json -Compress -Depth 6
         # Publish latest first, then immutable FIFO entry. If full, latest is fallback.
         Write-NikioReportFile $target $json
-        if ($Mode -eq "DEV" -and $Result -eq "success" -and $Stage -eq "manifest" -and $Code -eq 0) {
-            Write-NikioReportFile $lastDev $json
-        }
+        # last-success-DEV.json is a mandatory artifact receipt; only dev_completion.py publishes it.
         $spool = Join-Path $dir ("report-queue-" + $Mode)
         New-Item -ItemType Directory -Force -Path $spool | Out-Null
         $entries = @(Get-ChildItem -LiteralPath $spool -Filter "*.json" -File | Select-Object -First 128)

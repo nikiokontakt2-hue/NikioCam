@@ -24,6 +24,8 @@ try {
     if ($LASTEXITCODE -ne 0 -or $Dirty) { throw "Clean checkout required." }
     $Dev = Get-Content -Raw -LiteralPath (Join-Path $Repo "release\last-success-DEV.json") | ConvertFrom-Json
     if ($Dev.sha -cne $Head -or $Dev.result -ne "success" -or $Dev.mode -ne "DEV" -or $Dev.code -ne 0) { throw "Current successful DEV required." }
+    & $Python (Join-Path $PSScriptRoot "dev_completion.py") verify $Repo $Head $Dev.version
+    if ($LASTEXITCODE -ne 0) { throw "Current DEV completion required." }
     if (-not (Test-Path -LiteralPath (Join-Path $Target "plugins") -PathType Container)) { throw "OBS plugin directory missing." }
     $Stage = Join-Path $Repo ("release\obs-deploy-" + [Guid]::NewGuid().ToString("N"))
     $Bin = Join-Path $Stage "bin\64bit"

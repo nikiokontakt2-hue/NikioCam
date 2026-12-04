@@ -5,6 +5,7 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from test_dev_completion import fixture
 from release_integrity import digest, record, sources, write_json
 from release_signing import stage_apk
 from production_release import prepare, seal, package, apk_name, setup_name
@@ -27,8 +28,8 @@ class ProductionTests(unittest.TestCase):
         (self.host / 'runtime.dll').write_bytes(b'library')
         self.debug.write_bytes(b'debug apk')
         (self.root / 'LICENSE').write_text('MIT')
-        write_json(self.debug.parent / 'last-success-DEV.json', dict(sha=SHA, version=VERSION, mode='DEV', stage='manifest', result='success', code=0))
         record(self.root, SHA, VERSION)
+        fixture(self.root, SHA, VERSION, json.loads((self.root / 'release/dev-integrity.json').read_text(encoding='utf-8')))
         self.apk_dir = self.debug.parent / 'production' / 'apk-verified'
         self.apk_dir.mkdir(parents=True)
         self.apk = self.apk_dir / apk_name(VERSION)

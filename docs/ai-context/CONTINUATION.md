@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.13. Następna: v0.7.14 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.14. Następna: v0.7.15 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -330,4 +330,13 @@ Fresh main 2cdd9d5df216767c99220728e4b2700f9b4a1cac; private Issues #1–#6 and 
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu. Sprawdź Issues #1–#6. Zweryfikuj v0.7.13, pełny DEV, podpisany RELEASE, USB/OBS, wydajność i stabilność. Domykaj całe duże obszary, drobiazgi na końcu. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.14 — mandatory DEV completion, RELEASE/USB/OBS gating
+Fresh main 49ee4406838413851b73966c7d873ad87fc74695; private Issues #1–#6 and comments still initialization only, no heartbeat or actual DEV/RELEASE/runtime evidence. Confirmed source gap: Save-NikioReport catches local write failures, yet last-success-DEV.json was produced only by that best-effort routine; watcher could mark successful without mandatory receipt. New dev_completion.py publishes atomically only after clean source, matching manifest and integrity receipt; binds manifest and receipt bytes to SHA/version, verifies APK/EXE hash agreement. Optional reporter no longer overwrites success marker. Watcher validates fresh completion before declaring success/AUTO; release integrity, Android and OBS deployment validate new completion. Old format fails closed, new full DEV required; recovery paths unchanged. New tests 10/10 actual Linux unittest, real temp files and simulated disk failure, py_compile 2/2; exact tested blob expected a1b9f6fef06ec337e2cfc1d5bc6e221cd8ee5d65 (dev_completion.py), cd2de56d0e7dabfe01b7a4f44dd656598af408c0 (test_dev_completion.py). Existing release fixtures updated to new gate, integration source checks only, not executed. No actual Windows/PowerShell, APK/OBS, signer, USB or 12h test. No camera or cosmetic changes. 63/100, previous 63, +0, 37 remaining. Builder updated. No Actions. Title inaccessible. Need current local builder and enabled private reporting; production signing credentials local only.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu. Sprawdź Issues #1–#6. Zweryfikuj v0.7.14, pełny DEV i nową bramkę, podpisany RELEASE, USB/OBS, wydajność i stabilność. Domykaj całe duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```
