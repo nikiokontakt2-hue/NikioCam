@@ -33,4 +33,13 @@ def normalize_diagnostic(value, stage):
     elapsed = value.get('elapsed_ms')
     if type(elapsed) is int and 0 <= elapsed <= MAX_ELAPSED_MS:
         result['elapsed_ms'] = elapsed
+    if stage == 'android' and step in ('gradle-clean', 'gradle-debug'):
+        reason = value.get('gradle_reason')
+        if reason in ('tls', 'network', 'toolchain', 'sdk', 'aar-metadata', 'dependency',
+                      'memory', 'resources', 'java-compile', 'daemon', 'no-output',
+                      'unclassified', 'launch-failed'):
+            result['gradle_reason'] = reason
+        native_exit = value.get('gradle_exit')
+        if type(native_exit) is int and -2147483648 <= native_exit <= 2147483647 and native_exit != 0:
+            result['gradle_exit'] = native_exit
     return result

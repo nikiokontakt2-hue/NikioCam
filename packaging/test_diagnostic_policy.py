@@ -52,3 +52,24 @@ class DiagnosticPolicyTests(unittest.TestCase):
         for invalid in ('secret/path', [], {}, None, True):
             self.assertEqual(normalize_diagnostic({'release_origin': invalid}, 'distribution'), {})
         self.assertEqual(normalize_diagnostic({'release_origin': 'auto'}, 'android'), {})
+
+
+    def test_native_gradle_status(self):
+        value = {'step': 'gradle-debug', 'gradle_reason': 'dependency', 'gradle_exit': 1}
+        self.assertEqual(normalize_diagnostic(value, 'android'), value)
+        self.assertEqual(normalize_diagnostic(value, 'windows'), {})
+
+    def test_gradle_raw_diagnostics_not_forwarded(self):
+        for reason in ('C:/Users/private', 'token=secret', None, [], {}, True):
+            value = {'step': 'gradle-debug', 'gradle_reason': reason, 'gradle_exit': True,
+                     'stdout': 'SECRET', 'stderr': 'SECRET'}
+            self.assertEqual(normalize_diagnostic(value, 'android'), {'step': 'gradle-debug'})
+
+    def test_gradle_exit_bounds_and_scope(self):
+        for native in (0, True, 1.5, '1', 2147483648, -2147483649):
+            self.assertEqual(normalize_diagnostic({'step': 'gradle-clean', 'gradle_exit': native}, 'android'),
+                             {'step': 'gradle-clean'})
+        self.assertEqual(normalize_diagnostic({'step': 'sdk', 'gradle_reason': 'network', 'gradle_exit': 1}, 'android'),
+                         {'step': 'sdk'})
+        self.assertEqual(normalize_diagnostic({'step': 'gradle-clean', 'gradle_exit': -1}, 'android'),
+                         {'step': 'gradle-clean', 'gradle_exit': -1})

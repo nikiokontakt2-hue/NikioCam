@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.22. Następna: v0.7.23 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.23. Następna: v0.7.24 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -407,4 +407,12 @@ Windows screenshot v0.7.21: target 170bbf98bb5998ae3122799963a55bd719fb3ba7, DEV
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.22, SDK 36, rzeczywisty DEV oraz raportowanie. Napraw potwierdzone blokady, domknij RELEASE, instalację i rollback. Duże paczki, testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.23 — actual Windows preflight PASS; capture native Gradle errors
+Fresh main 2ec394a8c5f169f984868082889e1d3b76273a17. User supplied actual local build transcript v0.7.22 (19:36:53–19:37:49 local, 2026-12-04): clean checkout, 45 PowerShell scripts parsed, lock/43 UI policy/6 remote SHA cases/atomic replacement/24 DPAPI assertions/WPF 51 bindings/SDK fixtures and source contracts PASS; deliberately caught fixture exceptions are not real failures. Real SDK ready, Java detected, previous screenshot Android policy tests 11/11. Transcript has no native Gradle stdout/stderr between Budowanie APK and Blad assembleDebug, cannot infer cause. Latest #1 older sdk-missing, #5 heartbeat 19:00 UTC up_to_date, queue 0 in heartbeat but newer Gradle report not visible; other #2–#4/#6 placeholders. Do not claim transport recovery or change credentials without evidence. Official AGP 9.3 compatibility https://developer.android.com/build/releases/agp-9-3-0-release-notes?hl=pl confirms Gradle 9.5.0 and JDK 17; preserve toolchain/dependencies/API 36 and all camera/signing code. Confirmed missing native output: new gradle_capture.ps1 executes fixed DEV task through CMD in checkout, captures separate stdout/stderr files, waits for actual native exit code and writes bounded local tail explicitly into transcript, fixed per-task local result and bounded reason/native exit for private reporter. Classifications are heuristic, not proven root cause. Copied summary includes same-SHA failed DEV excerpt for user review only, no raw output automatically sent; RELEASE secrets path unchanged. New local Windows fixture invokes fake gradlew.bat with actual exit 17 then 0, verifies both streams and retry, wired to preflight; not executed here. Actual 13/13 Python diagnostic policy unittest PASS, 2 tested blobs match, 13 source checks PASS. No Windows native process/Gradle APK build, full DEV, RELEASE or device acceptance verified. No GitHub Actions. 63/100, previous 63, +0, 37 remaining. Next: automatic update and inspect concrete Gradle failure or actual success; no SDK reinstall. Title unavailable.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.23, rzeczywiste stdout/stderr Gradle, kod i kategorię błędu, pełny DEV. Napraw ustaloną przyczynę, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

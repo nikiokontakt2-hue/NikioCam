@@ -3,6 +3,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 . (Join-Path $PSScriptRoot "builder_ui_policy.ps1")
+. (Join-Path $PSScriptRoot "gradle_capture.ps1")
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 $WorkerPath = Join-Path $PSScriptRoot "watch_builder.ps1"
@@ -517,6 +518,19 @@ try {
     $FolderButton.Add_Click({ Start-Process explorer.exe -ArgumentList ('"'+$Release+'"') })
     $CopyButton.Add_Click({
         $Summary=@("NikioCam | BUILDER",$RunValue.Text,$StageValue.Text,$VersionValue.Text,$TargetShaValue.Text,$InstalledShaValue.Text,$BuildValue.Text,$TestsValue.Text,$ReleaseValue.Text,$ReleaseStage.Text,$AutoReleaseValue.Text,$ReportValue.Text,$AndroidValue.Text,$ObsValue.Text) -join [Environment]::NewLine
+        $Dev = Read-State (Join-Path $Release "report-DEV.json")
+        if (-not $script:Worker -and $Dev.sha -ceq $script:TargetSha -and $Dev.result -eq "failed" -and $Dev.diagnostic.step -in @("gradle-clean","gradle-debug")) {
+            $Stem = $Dev.diagnostic.step
+            $Native = Read-State (Join-Path $Release ($Stem + "-result.json"))
+            if ($Native.sha -ceq $Dev.sha -and $Native.status -eq "failed") {
+                $Summary += [Environment]::NewLine + "Gradle: $($Native.reason) / kod $($Native.native_code)"
+                $Raw = (Read-NikioGradleTail (Join-Path $Release ($Stem + ".stderr.log"))) + [Environment]::NewLine + (Read-NikioGradleTail (Join-Path $Release ($Stem + ".stdout.log")))
+                $Excerpt = Get-NikioGradleExcerpt $Raw
+                if ($Excerpt) {
+                    $Summary += [Environment]::NewLine + "--- Lokalny fragment DEV; sprawdz przed udostepnieniem ---" + [Environment]::NewLine + $Excerpt
+                }
+            }
+        }
         try { [Windows.Clipboard]::SetText($Summary) } catch { [void][Windows.MessageBox]::Show("Nie mozna skopiowac raportu.","NikioCam") }
     })
     $Site.Add_Click({ Start-Process "https://nikio.pl" })

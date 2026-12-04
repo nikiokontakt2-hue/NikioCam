@@ -127,3 +127,6 @@ Ekran Windows v0.7.20: SDK częściowo wykryty, niekompletne pakiety, instalator
 
 ## Etap 1 — v0.7.22
 Ekran v0.7.21 identyfikuje SDK packages / manager-exit / platforms;android-37 / kod 1. Issue #1/#5 dotarły wcześniej, ostatnia kolejka 2 oczekuje. Zmieniono compileSdk na 36 (bez target/min i kodu kamery), stabilny kanał i package_file, wybór sdkmanager oraz dodatkowe istniejące poświadczenie źródłowego NikioCam. 18/18 testów autoryzacji Python, 15 kontroli statycznych. Pełne rozwiązywanie zależności i build Windows nadal niepotwierdzone. 63/100 → 63/100 (+0), pozostało 37.
+
+## Etap 1 — v0.7.23
+Rzeczywisty transkrypt Windows v0.7.22 potwierdza 45 skryptów, 43 asercje UI, 6 parsera SHA, 24 DPAPI, atomowy zapis, WPF 51 kontrolek i testy SDK PASS, SDK gotowy. DEV nadal assembleDebug failed; brak natywnego wyjścia w transkrypcji. Naprawiono przechwytywanie obu strumieni, kod procesu i filtrowane pola diagnostyki; 13/13 testów Python, 13 kontroli statycznych. Nowy test procesu Windows oczekuje na lokalny DEV. 63/100 → 63/100 (+0), pozostało 37; bez pełnego odbioru.

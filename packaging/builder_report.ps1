@@ -31,6 +31,16 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
             } catch {}
         }
          $report["diagnostic"] = @{step=$Step; elapsed_ms=$ElapsedMs}
+        if ($Mode -eq "DEV" -and $Stage -eq "android" -and $Step -in @("gradle-clean","gradle-debug") -and $EvidenceDir) {
+            try {
+                $File = Join-Path $EvidenceDir "gradle.json"
+                if ((Get-Item -LiteralPath $File -ErrorAction Stop).Length -le 1024) {
+                    $Native = Get-Content -Raw -LiteralPath $File | ConvertFrom-Json
+                    $report["diagnostic"]["gradle_reason"] = $Native.gradle_reason
+                    $report["diagnostic"]["gradle_exit"] = $Native.gradle_exit
+                }
+            } catch {}
+        }
         if ($Stage -eq "preflight" -and $TargetSha -cmatch '^[0-9a-f]{40}$') { $report["diagnostic"]["target_sha"] = $TargetSha }
         if ($Mode -eq "RELEASE") {
             $report["diagnostic"]["release_origin"] = if ($env:NIKIO_RELEASE_ORIGIN -eq "AUTO") { "auto" } elseif ($Step -eq "installed-audit") { "audit" } else { "manual" }

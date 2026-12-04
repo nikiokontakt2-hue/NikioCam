@@ -8,6 +8,7 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "build_lock.ps1")
 . (Join-Path $PSScriptRoot "builder_report.ps1")
 . (Join-Path $PSScriptRoot "android_sdk.ps1")
+. (Join-Path $PSScriptRoot "gradle_capture.ps1")
 $Lease = Enter-NikioBuildLock (Split-Path -Parent $PSScriptRoot) $BuildLease
 try {
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -76,14 +77,12 @@ Push-Location $Repo
 try {
     if ($Clean) {
         Set-NikioDiagnosticStep $EvidenceDir "android" "gradle-clean"
-        & $Gradle clean
-        if ($LASTEXITCODE -ne 0) { throw "Blad gradle clean" }
+        Invoke-NikioGradleDev $Repo "clean" $EvidenceDir
     }
 
     Write-Host "Budowanie APK NikioCam..."
     Set-NikioDiagnosticStep $EvidenceDir "android" "gradle-debug"
-    & $Gradle assembleDebug
-    if ($LASTEXITCODE -ne 0) { throw "Blad assembleDebug" }
+    Invoke-NikioGradleDev $Repo "assembleDebug" $EvidenceDir
 } finally {
     Pop-Location
 }

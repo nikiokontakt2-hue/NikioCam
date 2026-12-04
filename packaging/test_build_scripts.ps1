@@ -61,6 +61,8 @@ foreach ($Name in @("build_all.ps1","build_release_candidate.ps1","build_product
 
 & (Join-Path $PSScriptRoot "test_android_sdk.ps1")
 
+& (Join-Path $PSScriptRoot "test_gradle_capture.ps1")
+
 # DEV cannot report success or publish its manifest before its required integrity receipt.
 # This source-policy test complements parser checks; it is not a Windows build.
 $DevSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_all.ps1")
