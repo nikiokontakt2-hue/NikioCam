@@ -54,6 +54,9 @@ def context(root, get_head):
             status, step, code = (record.get(k) for k in ('status', 'step', 'code'))
             if status in ('running', 'ready', 'failed', 'deferred') and step in ('discover', 'download', 'extract', 'packages', 'configure', 'complete') and type(code) is int and code in (0, 1, 75):
                 fields.update(sdk_setup_status=status, sdk_setup_step=step, sdk_setup_code=code)
+                from heartbeat_policy import normalize_metadata
+                extra = {'sdk_setup_' + k: record.get(k) for k in ('reason', 'native_code', 'package', 'missing')}
+                fields.update(normalize_metadata(dict(extra, sdk_setup_status=status, sdk_setup_step=step, sdk_setup_code=code)))
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return fields

@@ -7,13 +7,15 @@ try { $Lease = Enter-NikioBuildLock $Repo } catch [IO.IOException] { exit 75 }
 $Stage = $null
 $Code = 1
 $Step = "discover"
+$Reason = "none"; $NativeCode = $null; $PackageId = ""; $Api = ""; $Missing = @(); $TranscriptStarted = $false
 . (Join-Path $PSScriptRoot "builder_report.ps1")
 $StatePath = Join-Path $Repo "release\sdk-setup.json"
 function Save-SdkSetupState([string]$Status) {
-    try { Write-NikioReportFile $StatePath (@{status=$Status;step=$Step;code=$Code} | ConvertTo-Json -Compress) }
+    try { Write-NikioReportFile $StatePath (@{status=$Status;step=$Step;code=$Code;reason=$Reason;native_code=$NativeCode;package=$PackageId;api=$Api;missing=@($Missing)} | ConvertTo-Json -Compress) }
     catch { Write-Warning "Nie zapisano stanu konfiguracji SDK." }
 }
 try {
+    try { Start-Transcript -LiteralPath (Join-Path $Repo "release\sdk-setup.log") -Force | Out-Null; $TranscriptStarted = $true } catch {}
     Save-SdkSetupState "running"
     Assert-NikioReceiverIdle
     Configure-Java
@@ -28,6 +30,7 @@ try {
         } else { $Sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk" }
     }
     $Missing = @(Get-NikioSdkMissing $Sdk $Api)
+    Save-SdkSetupState "running"
     if (-not $Missing.Count) {
         Set-NikioSdkEnvironment $Repo $Sdk
         Write-Host "Android SDK gotowy. DEV zostanie ponowiony."
@@ -53,6 +56,7 @@ try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Invoke-WebRequest -UseBasicParsing -Uri ("https://dl.google.com/android/repository/" + $Package) -OutFile $Zip -TimeoutSec 600 -MaximumRedirection 0
         if ((Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Expected) {
+            $Reason = "checksum"
             throw "Suma kontrolna pakietu Google jest niezgodna. Nie uruchomiono narzedzi."
         }
         $Step = "extract"; Save-SdkSetupState "running"
@@ -70,22 +74,34 @@ try {
     $Step = "packages"; Save-SdkSetupState "running"
     Write-Host "Instalacja pakietow: $($Missing -join ', ')"
     Write-Host "Przeczytaj licencje Google i zaakceptuj je tylko jesli wyrazasz zgode."
+    # Install independently, retaining verified partial progress and the precise failing package.
     # Interactive sdkmanager owns the license prompts. Never pipe yes or forge license files.
-    & $Manager "--sdk_root=$Sdk" --install @Missing
-    if ($LASTEXITCODE -ne 0) { throw "Instalacja SDK zakonczona bledem: $LASTEXITCODE." }
-    if (@(Get-NikioSdkMissing $Sdk $Api).Count) { throw "Nie wszystkie wymagane pakiety SDK zostaly zainstalowane." }
+    foreach ($PackageId in @($Missing)) {
+        $NativeCode = $null
+        Save-SdkSetupState "running"
+        Write-Host "SDK: $PackageId"
+        & $Manager "--sdk_root=$Sdk" --install $PackageId
+        $NativeCode = $LASTEXITCODE
+        $Missing = @(Get-NikioSdkMissing $Sdk $Api)
+        if ($NativeCode -ne 0) { $Reason = "manager-exit"; throw "Instalacja $PackageId zakonczona bledem: $NativeCode." }
+        if ($PackageId -in $Missing) { $Reason = "package-missing"; throw "Pakiet $PackageId nadal nie jest kompletny. Sprawdz komunikat sdkmanager powyzej." }
+    }
+    $PackageId = ""
+    if ($Missing.Count) { $Reason = "package-missing"; throw "Nie wszystkie wymagane pakiety SDK zostaly zainstalowane." }
     $Step = "configure"
     Set-NikioSdkEnvironment $Repo $Sdk
     Write-Host "Android SDK gotowy. DEV zostanie ponowiony."
     $Step = "complete"; $Code = 0
 } catch [System.OperationCanceledException] { $Code = 75 }
 catch {
-    Write-Host $_.Exception.Message -ForegroundColor Red
+    if ($Reason -eq "none") { $Reason = "exception" }
+    Write-Host ("SDK ERROR [" + $Step + "]: " + $_.Exception.Message) -ForegroundColor Red
     Save-SdkSetupState "failed"
     [void](Read-Host "Enter zamyka konfigurator")
 } finally {
     if ($Stage -and (Test-Path -LiteralPath $Stage)) { Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue }
     Save-SdkSetupState $(if ($Code -eq 0) {"ready"} elseif ($Code -eq 75) {"deferred"} else {"failed"})
+    if ($TranscriptStarted) { try { Stop-Transcript | Out-Null } catch {} }
     Exit-NikioBuildLock $Lease
     try { Start-NikioReportWorker $Repo } catch {}
 }

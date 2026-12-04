@@ -33,6 +33,19 @@ def normalize_metadata(value):
     status, step, code = (value.get(k) for k in ('sdk_setup_status', 'sdk_setup_step', 'sdk_setup_code'))
     if status in ('running', 'ready', 'failed', 'deferred') and step in ('discover', 'download', 'extract', 'packages', 'configure', 'complete') and type(code) is int and code in (0, 1, 75):
         fields.update(sdk_setup_status=status, sdk_setup_step=step, sdk_setup_code=code)
+    if 'sdk_setup_status' in fields:
+        reason = value.get('sdk_setup_reason')
+        if reason in ('none', 'exception', 'checksum', 'manager-exit', 'package-missing'):
+            fields['sdk_setup_reason'] = reason
+        native = value.get('sdk_setup_native_code')
+        if type(native) is int and -2147483648 <= native <= 2147483647:
+            fields['sdk_setup_native_code'] = native
+        package = value.get('sdk_setup_package')
+        if isinstance(package, str) and re.fullmatch(r'platforms;android-\d{1,3}|build-tools;36\.0\.0|platform-tools', package):
+            fields['sdk_setup_package'] = package
+        missing = value.get('sdk_setup_missing')
+        if isinstance(missing, list) and len(missing) <= 3 and all(isinstance(item, str) and re.fullmatch(r'platforms;android-\d{1,3}|build-tools;36\.0\.0|platform-tools', item) for item in missing):
+            fields['sdk_setup_missing'] = missing
     return fields
 
 

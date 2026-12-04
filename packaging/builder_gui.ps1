@@ -104,7 +104,12 @@ function Select-Log([string]$Group) {
     Render-Log
 }
 function Refresh-Log([switch]$Force) {
-    if (-not $script:Worker -or $script:WorkerMode -eq "SDK") { return }
+    if (-not $script:Worker) { return }
+    if ($script:WorkerMode -eq "SDK") {
+        $Output = Read-Tail (Join-Path $Release "sdk-setup.log")
+        if ($Output) { $script:LogBuffers["COMPONENTS"] = Limit-NikioLog $Output 48000; if ($script:LogView -eq "COMPONENTS") { Render-Log } }
+        return
+    }
     $Parts = foreach ($Path in @($script:StdOut,$script:StdErr)) {
         $Item = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
         if ($Item) { "$($Item.Length):$($Item.LastWriteTimeUtc.Ticks)" } else { "-" }
@@ -167,6 +172,7 @@ function Refresh-ReportState {
         "no_reports" { "Brak raportow" }
         "pending" { "Kolejka raportow" }
         "auth_required" { "Brak dostepu z zapisanych poswiadczen GitHub" }
+        "rate_limited" { "Limit GitHub - kolejka zachowana" }
         "destination_unavailable" { "Brak repo / dostepu" }
         "private_required" { "Wymagane private" }
         "issues_required" { "Wlacz Issues" }
@@ -257,7 +263,7 @@ function Refresh-BuildState {
     $FailureDetail = Get-NikioDevFailure $DevReport $script:TargetSha
     $SdkState = Read-State (Join-Path $Release "sdk-setup.json")
     if ($SdkState.status -eq "ready") { $SdkButton.Content="Android SDK gotowy / sprawdz" }
-    elseif ($SdkState.status -eq "failed") { $SdkButton.Content="Ponow przygotowanie SDK" }
+    elseif ($SdkState.status -eq "failed") { $SdkButton.Content="Ponow przygotowanie SDK"; if ($SdkState.step -match '^[a-z-]+$' -and $SdkState.package -match '^(platforms;android-\d{1,3}|build-tools;36\.0\.0|platform-tools)$') { $SdkButton.ToolTip = "Blad: " + $SdkState.package + " / " + $SdkState.step } else { $SdkButton.ToolTip = "Blad konfiguracji: zobacz log USB/OBS" } }
     else { $SdkButton.Content="Przygotuj Android SDK" }
     Set-Label $BuildValue $(if ($FailureDetail) {$FailureDetail} else {$Text}) $Color
     if (-not $script:Worker -and -not $script:Closing) {
@@ -443,6 +449,12 @@ function Complete-Cycle {
     if ($script:Closing) { $Form.Close(); return }
     if ($script:ReloadPending -and $script:Enabled) { $script:ExitCode=76; $Form.Close(); return }
     Refresh-BuildState; Refresh-ReleaseState; Refresh-ComponentState; Refresh-ReportState
+    if ($Mode -eq "SDK" -and $Code -ne 0) {
+        $SdkState = Read-State (Join-Path $Release "sdk-setup.json")
+        $Details = "SDK: " + $SdkState.step + " / " + $SdkState.reason + " / " + $SdkState.package + " / kod " + $SdkState.native_code
+        $script:LogBuffers["COMPONENTS"] = Limit-NikioLog ($script:LogBuffers["COMPONENTS"] + [Environment]::NewLine + $Details) 48000
+        Select-Log "COMPONENTS"
+    }
     if ($Mode -eq "SDK" -and $Code -eq 0) { $script:RetryNext=$true; if ($script:Enabled) { Start-Cycle; return } }
     if ($Mode -eq "DEV" -and $Code -eq 0 -and (Start-AutoRelease)) { return }
     if (-not $script:Enabled) { Set-Label $TimeValue "Nastepne sprawdzenie: -" $muted }

@@ -121,3 +121,6 @@ Zrzut Windows potwierdza start WPF v0.7.18 i 11 testów polityk Java PASS. DEV n
 
 ## Etap 1 — v0.7.20
 Potwierdzono rzeczywisty automatyczny raport v0.7.19 (Issues #1 i #5, SHA f6b7472666bf9a71543ce63fdd631fef120977fb), 11/11 Java PASS, DEV android/sdk kod 1. Raportowanie działa bez ręcznego logowania. Dodano przygotowanie SDK i ponowienie DEV po odbiorze pakietów, diagnostykę bez ścieżek/sekretów. 58/58 testów Python, 15 kontroli statycznych. Windows SDK setup i pełny build oczekują na dowody. 63/100 → 63/100 (+0), pozostało 37; bez zaliczenia nieukończonych kryteriów.
+
+## Etap 1 — v0.7.21
+Ekran Windows v0.7.20: SDK częściowo wykryty, niekompletne pakiety, instalator kod 1, 11/11 Java PASS, reporter kolejka 1. Issue #1 nadal wcześniejszy sdk-missing, Issue #5 wcześniejszy heartbeat. Dodano instalację i weryfikację każdego pakietu osobno, lokalny transcript, dozwolone pola SDK oraz ponowienie autoryzacji przy odrzuconym zapisie Issues. 21/21 testów Python (17 auth i 4 niezależne metadane), 14 kontroli statycznych. Bez fizycznego PASS. 63/100 → 63/100 (+0), pozostało 37.

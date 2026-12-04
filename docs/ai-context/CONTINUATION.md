@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.20. Następna: v0.7.21 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.21. Następna: v0.7.22 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -391,4 +391,12 @@ Windows screenshot and actual private Issues #1 and #5 confirm automatic reporti
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md, BUILDER_UI_STANDARD.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.20, SDK, automatyczny retry DEV, raporty i RELEASE. Napraw rzeczywiste blokady, testuj instalację i rollback. Duże paczki, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.21 — partial SDK installation and reporting recovery
+User Windows screenshot: v0.7.20 target 23591f9ac8da7a801434c6a2cc28034ca256be50, 11/11 Android Java tests, DEV now android/sdk-packages (code 1), SDK setup exit 1, reporter auth_required with one pending report. Latest actual Issue #1 remains earlier sdk-missing, Issue #5 heartbeat 18:00 UTC prior to new failure, other #2–#4/#6 placeholders. SDK discovery has advanced but exact failing package and native error are not yet known. Verified official Android docs on 2026-12-04: compileSdk 37, AGP 9.3 supports API 37 and defaults Build Tools 36.0.0, published command-line tools hash matches existing pin. Sources https://developer.android.com/about/versions/17/setup-sdk?hl=en ; https://developer.android.com/build/releases/agp-9-3-0-release-notes?hl=en ; https://developer.android.com/studio/ . Keep existing compileSdk and signatures; no speculative downgrade. Install each missing SDK package independently, check native exit code and required files after each, preserve partial progress, store bounded reason/current package/missing packages/native code. Local-only transcript visible in USB/OBS log; raw output/paths never uploaded. Do not silently accept licenses. Reporter retries complete durable reporting cycle with next already available credential after HTTP 401/403/404 rejection (including Issues write), checks private destination and opt-out for each attempt; distinguishes HTTP429/explicit 403 rate-limit headers and never switches credentials for identified limit. No new login or token storage. Actual 17 unittest auth tests + 4 independent metadata/context tests on Linux PASS, 4 source/test blob hashes matched, compileall of copied modules PASS; 14 JS source checks PASS. New full suite, Windows SDK installation, transcript and actual API delivery remain unverified. Next: v0.7.21 update, user invokes SDK setup if needed, existing approved licenses remain; collect precise package failure or DEV success. No GitHub Actions. 63/100, previous 63, +0, 37 remaining. Title capability unavailable.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md, RELEASE_READINESS.md. Sprawdź Issues #1–#6 i tytuł. Zweryfikuj v0.7.21, SDK, brakujące pakiety i rzeczywiste raportowanie. Domknij pełny DEV, RELEASE i rollback na dowodach. Duże paczki, testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

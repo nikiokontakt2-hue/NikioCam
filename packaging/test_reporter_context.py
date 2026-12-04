@@ -84,3 +84,16 @@ class ReporterContextTests(unittest.TestCase):
         self.assertNotIn('never-export', str(record))
         path.write_text('x'*4097)
         self.assertNotIn('sdk_setup_status', context(self.root, lambda _: None))
+
+
+    def test_sdk_partial_package_failure(self):
+        import json
+        path = self.root / 'release' / 'sdk-setup.json'
+        path.write_text(json.dumps(dict(status='failed', step='packages', code=1,
+                            package='platforms;android-37', reason='manager-exit',
+                            native_code=2, missing=['platform-tools'], raw='SECRET')))
+        record = context(self.root, lambda _: None)
+        self.assertEqual(record['sdk_setup_package'], 'platforms;android-37')
+        self.assertEqual(record['sdk_setup_native_code'], 2)
+        self.assertEqual(record['sdk_setup_missing'], ['platform-tools'])
+        self.assertNotIn('SECRET', str(record))

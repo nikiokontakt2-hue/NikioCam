@@ -63,6 +63,19 @@ class HeartbeatTests(unittest.TestCase):
         for invalid in ('private/path', [], {}, None, True):
             self.assertEqual(normalize_metadata(dict(state, sdk_setup_step=invalid)), {})
 
+    def test_sdk_exact_package_and_native_result(self):
+        state = dict(sdk_setup_status='failed', sdk_setup_step='packages', sdk_setup_code=1,
+                     sdk_setup_package='platforms;android-37', sdk_setup_reason='manager-exit',
+                     sdk_setup_native_code=2, sdk_setup_missing=['platforms;android-37', 'platform-tools'])
+        self.assertEqual(normalize_metadata(state), state)
+        state['sdk_setup_missing'] = ['private/path']
+        state['sdk_setup_package'] = 'secret'
+        state['sdk_setup_reason'] = 'arbitrary output'
+        result = normalize_metadata(state)
+        self.assertNotIn('sdk_setup_missing', result)
+        self.assertNotIn('sdk_setup_package', result)
+        self.assertNotIn('sdk_setup_reason', result)
+
     def test_no_build_success_claim(self):
         payload, _ = heartbeat_payload(HOUR, 'no_reports', {})
         self.assertIn('not a build, deployment or device-test result', payload['body'])

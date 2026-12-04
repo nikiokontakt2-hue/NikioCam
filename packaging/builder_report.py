@@ -12,7 +12,7 @@ from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
 from reporter_context import context as reporter_context
 from report_history import archive_failure
-from reporter_auth import select_credential, reporting_enabled, credential_candidates
+from reporter_auth import select_credential, reporting_enabled, credential_candidates, run_with_credentials, is_rate_limit
 from heartbeat_policy import send_heartbeat
 from component_diagnostic import component_report, MODES as COMPONENT_MODES
 from runtime_report import NAME as RUNTIME_EVIDENCE_NAME, send_runtime
@@ -287,36 +287,34 @@ def main():
             return
         try:
             try:
-                # Reuse the same checked credential during this worker cycle.
-                selected = []
-                def get_token():
-                    if not selected:
-                        if not reporting_enabled(directory):
-                            return None
-                        selected.append(credential())
-                    return selected[0]
-                status = flush(directory, get_token=get_token)
-                if status in ('no_reports', 'pending', 'up_to_date', 'report_error'):
-                    token = get_token()
-                    if token:
-                        call = lambda method, suffix, data: api(token, method, suffix, data)
+                def send_cycle(token):
+                    if not reporting_enabled(directory):
+                        return 'disabled'
+                    call = lambda method, suffix, data: api(token, method, suffix, data)
+                    destination = destination_status(call('GET', '', None))
+                    if destination != 'ready':
+                        return destination
+                    status = flush(directory, get_token=lambda: token)
+                    if status in ('no_reports', 'pending', 'up_to_date', 'report_error'):
                         enabled = lambda: reporting_enabled(directory)
                         signal = heartbeat(directory, call, enabled, status,
                                            reporter_context(directory.parent, checkout_head))
                         if signal != 'sent':
-                            status = signal
-                        else:
-                            try:
-                                runtime_status = send_runtime(Path.home() / RUNTIME_EVIDENCE_NAME, directory,
-                                                              call, enabled, destination_status, atomic_text)
-                                if runtime_status not in ('sent', 'no_reports'):
-                                    status = runtime_status
-                            except (OSError, ValueError, TypeError, KeyError, AttributeError):
-                                status = 'report_error'
-                    else:
-                        status = 'auth_required'
+                            return signal
+                        try:
+                            runtime_status = send_runtime(Path.home() / RUNTIME_EVIDENCE_NAME, directory,
+                                                          call, enabled, destination_status, atomic_text)
+                            if runtime_status not in ('sent', 'no_reports'):
+                                return runtime_status
+                        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                            if isinstance(exc, error.HTTPError):
+                                raise
+                            return 'report_error'
+                    return status
+                status = (run_with_credentials(credential_candidates(REPO), send_cycle)
+                          if reporting_enabled(directory) else 'disabled')
             except error.HTTPError as exc:
-                status = ('auth_required' if exc.code in (401, 403) else
+                status = ('rate_limited' if is_rate_limit(exc) else 'auth_required' if exc.code in (401, 403) else
                           'destination_unavailable' if exc.code == 404 else 'network_error')
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 status = 'report_error'

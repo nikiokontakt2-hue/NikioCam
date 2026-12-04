@@ -5,6 +5,12 @@ import re
 import subprocess
 
 
+def is_rate_limit(exc):
+    headers = exc.headers or {}
+    return exc.code == 429 or (exc.code == 403 and
+        (headers.get('X-RateLimit-Remaining') == '0' or bool(headers.get('Retry-After'))))
+
+
 def select_credential(candidates, probe):
     """Try the next existing credential only for access denial, never log secrets.
 
@@ -20,7 +26,7 @@ def select_credential(candidates, probe):
         try:
             probe(token)
         except HTTPError as exc:
-            if exc.code not in (401, 403, 404):
+            if is_rate_limit(exc) or exc.code not in (401, 403, 404):
                 raise
             denied = exc
             continue
@@ -64,3 +70,25 @@ def credential_candidates(repo, run=subprocess.run):
                 yield value
         except (OSError, subprocess.SubprocessError, UnicodeError):
             continue
+
+
+def run_with_credentials(candidates, operation):
+    """Retry a rejected operation using existing credentials, not on limits/network failures.
+
+    The operation must recheck destination and permissions and resume its own durable queue.
+    Do not log or persist the credentials.
+    """
+    seen = set()
+    for token in candidates:
+        if not token or token in seen:
+            continue
+        seen.add(token)
+        try:
+            return operation(token)
+        except HTTPError as exc:
+            if is_rate_limit(exc):
+                return 'rate_limited'
+            if exc.code not in (401, 403, 404):
+                raise
+            # Rejected request; retry from the durable queue with the next credential.
+    return 'auth_required'

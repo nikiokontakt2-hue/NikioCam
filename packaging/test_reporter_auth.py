@@ -1,6 +1,6 @@
 import unittest
 from urllib.error import HTTPError
-from reporter_auth import select_credential, reporting_enabled, credential_candidates
+from reporter_auth import select_credential, reporting_enabled, credential_candidates, run_with_credentials, is_rate_limit
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -108,3 +108,48 @@ class AutomaticReportingTests(unittest.TestCase):
         def run(*args, **kw):
             return SimpleNamespace(returncode=0, stdout='secret path with spaces')
         self.assertEqual(list(credential_candidates('owner/repo', run)), [])
+
+
+class ReporterOperationTests(unittest.TestCase):
+    def test_write_denial_tries_next_credential(self):
+        calls = []
+        def operation(token):
+            calls.append(token)
+            if token == 'first':
+                raise denied(403)
+            return 'up_to_date'
+        self.assertEqual(run_with_credentials(['first', 'first', 'second'], operation), 'up_to_date')
+        self.assertEqual(calls, ['first', 'second'])
+
+    def test_limit_is_not_auth_failure_or_token_rotation(self):
+        for code, headers in ((429, {}), (403, {'X-RateLimit-Remaining': '0'}), (403, {'Retry-After': '60'})):
+            calls = []
+            def operation(token):
+                calls.append(token)
+                raise HTTPError('https://api.github.com/repos/example/private', code, 'limited', headers, None)
+            self.assertEqual(run_with_credentials(['first', 'second'], operation), 'rate_limited')
+            self.assertEqual(calls, ['first'])
+
+    def test_non_access_failure_is_not_replayed(self):
+        calls = []
+        def operation(token):
+            calls.append(token)
+            raise denied(503)
+        with self.assertRaises(HTTPError):
+            run_with_credentials(['first', 'second'], operation)
+        self.assertEqual(calls, ['first'])
+
+    def test_private_gate_and_disabled_are_terminal(self):
+        for status in ('private_required', 'issues_required', 'disabled'):
+            calls = []
+            def operation(token):
+                calls.append(token)
+                return status
+            self.assertEqual(run_with_credentials(['first', 'second'], operation), status)
+            self.assertEqual(calls, ['first'])
+
+    def test_no_usable_credentials(self):
+        self.assertEqual(run_with_credentials([], lambda _: self.fail('unexpected')), 'auth_required')
+        def operation(token):
+            raise denied(401)
+        self.assertEqual(run_with_credentials(['first', 'second'], operation), 'auth_required')
