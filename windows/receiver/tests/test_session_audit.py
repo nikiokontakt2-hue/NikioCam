@@ -77,3 +77,27 @@ class SessionAuditTests(unittest.TestCase):
         self.assertEqual(s["receiver_counter_max"]["reconnects"],2)
         self.assertEqual(s["last_phone_sample_age_s"],2)
         self.assertEqual(s["last_receiver_sample_age_s"],3)
+
+    def test_resource_samples_and_terminal_reason(self):
+        a = SessionAudit(); a.begin(0)
+        a.receiver(5, {'last_frame_at': 4, 'decode_ms_per_frame': 2.5,
+                       'decode_busy_percent': 20, 'obs_video_drops': 3},
+                   resources={'working_set_mib': 120, 'private_commit_mib': 180})
+        a.receiver(10, {'last_frame_at': 4, 'decode_ms_per_frame': 99},
+                   resources={'working_set_mib': 125})
+        a.finish(12, {'obs_video_drops': 5}, reason='worker_exit')
+        s = a.summary(100)
+        self.assertEqual(s['metrics']['working_set_mib']['max'], 125)
+        self.assertEqual(s['metrics']['decode_ms_per_frame']['max'], 2.5)
+        self.assertEqual(s['receiver_counter_max']['obs_video_drops'], 5)
+        self.assertEqual(s['end_reason'], 'worker_exit')
+        self.assertTrue(s['finished'])
+
+    def test_fractional_metrics_survive_report_filter(self):
+        from runtime_evidence import normalize
+        a = SessionAudit(); a.begin(0)
+        a.receiver(5, {'last_frame_at': 4, 'decode_fps': 59.987},
+                   resources={'working_set_mib': 120.0078125})
+        report = normalize(dict(a.summary(5), version='0.7.10', utc='2026-12-04T08:00:00Z'))
+        self.assertEqual(report['metrics']['decode_fps']['sample_mean'], 59.99)
+        self.assertEqual(report['metrics']['working_set_mib']['sample_mean'], 120.01)

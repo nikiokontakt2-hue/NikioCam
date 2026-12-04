@@ -72,3 +72,17 @@ class RuntimeEvidenceTests(unittest.TestCase):
         recorder.wait(2)
         self.assertIsNone(recorder.thread)
         self.assertEqual(recorder.started, 0)
+
+    def test_resource_allowlist_and_end_reason(self):
+        metric = dict(count=2, first=100, last=120, min=100, max=120, sample_mean=110)
+        data = dict(BASE, finished=True, end_reason='worker_exit',
+                    metrics={'working_set_mib': metric, 'gpu_utilization': metric},
+                    receiver_counter_max={'obs_video_drops': 3, 'audio_drops': True},
+                    power_sources_observed=[2, 2, True, 8, 'secret'])
+        result = normalize(data)
+        self.assertEqual(result['end_reason'], 'worker_exit')
+        self.assertEqual(result['metrics'], {'working_set_mib': metric})
+        self.assertEqual(result['receiver_counter_max'], {'obs_video_drops': 3})
+        self.assertEqual(result['power_sources_observed'], [2, 8])
+        self.assertNotIn('end_reason', normalize(dict(data, finished=False)))
+        self.assertNotIn('end_reason', normalize(dict(data, end_reason='secret')))

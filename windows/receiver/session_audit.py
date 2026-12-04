@@ -1,6 +1,7 @@
 """Bounded whole-session observations, not a continuous uptime guarantee."""
 import math
 from diagnostic_charts import TrendHistory
+from runtime_resources import RESOURCE_METRICS, RESOURCE_COUNTERS
 
 
 def valid(value, low, high):
@@ -14,6 +15,7 @@ class SessionAudit:
     def clear(self):
         self.started = self.ended = self.last_receiver = self.last_phone = None
         self.phone_stamp = None
+        self.end_reason = None
         self.counts = {"fresh": 0, "no_frame": 0, "standby": 0}
         self.metrics = {}
         self.counters = {}
@@ -26,11 +28,13 @@ class SessionAudit:
         self.clear()
         self.started = now
 
-    def finish(self, now, stats=None):
+    def finish(self, now, stats=None, reason='stop_requested'):
         if self.started is not None and self.ended is None:
             if stats is not None:
                 self._counters(stats)
             self.ended = max(self.started, now)
+            if reason in ('stop_requested', 'worker_exit', 'fatal', 'cleanup_waiting'):
+                self.end_reason = reason
 
     def due(self, now):
         return (self.started is not None and self.ended is None
@@ -52,12 +56,12 @@ class SessionAudit:
 
     def _counters(self, stats):
         for key in ("connection_attempts", "reconnects", "stall_recoveries",
-                    "latency_recoveries", "gpu_fallbacks"):
+                    "latency_recoveries", "gpu_fallbacks") + RESOURCE_COUNTERS:
             value = stats.get(key)
-            if valid(value, 0, 10**12):
+            if type(value) is int and 0 <= value <= 10**12:
                 self.counters[key] = max(self.counters.get(key, 0), value)
 
-    def receiver(self, now, stats, standby=False):
+    def receiver(self, now, stats, standby=False, resources=None):
         if not self.due(now):
             return
         self.last_receiver = now
@@ -67,10 +71,15 @@ class SessionAudit:
         self.counts[state] += 1
         self._counters(stats)
         self.trends.add_receiver(now-self.started, stats, state == "fresh")
+        if isinstance(resources, dict):
+            for key in ("working_set_mib", "private_commit_mib"):
+                self._metric(key, resources.get(key), *RESOURCE_METRICS[key])
         if state == "fresh":
             for key, high in (("decode_fps", 1000), ("obs_video_fps", 1000),
                               ("relative_delay_ms", 10**7)):
                 self._metric(key, stats.get(key), 0, high)
+            for key in ("input_video_mbps", "decode_ms_per_frame", "decode_busy_percent"):
+                self._metric(key, stats.get(key), *RESOURCE_METRICS[key])
 
     def phone(self, now, snapshot):
         if self.started is None or self.ended is not None or not isinstance(snapshot, dict):
@@ -110,6 +119,7 @@ class SessionAudit:
         end = self.ended if self.ended is not None else now
         return {"elapsed_s": round(max(0, end-self.started), 1),
                 "finished": self.ended is not None,
+                "end_reason": self.end_reason,
                 "receiver_sample_interval_s": 5,
                 "receiver_observations": dict(self.counts),
                 "phone_observations": self.phone_samples,
@@ -118,6 +128,6 @@ class SessionAudit:
                 "last_receiver_sample_age_s": round(max(0, end-self.last_receiver), 1) if self.last_receiver is not None else None,
                 "power_sources_observed": sorted(self.power_sources),
                 "receiver_counter_max": dict(self.counters),
-                "metrics": {key: {**{k:v for k,v in m.items() if k != "sum"},
+                "metrics": {key: {**{k:(v if k == "count" else round(v, 2)) for k,v in m.items() if k != "sum"},
                                   "sample_mean": round(m["sum"]/m["count"], 2)}
                             for key,m in self.metrics.items()}}

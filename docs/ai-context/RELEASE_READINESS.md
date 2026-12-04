@@ -88,3 +88,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.09
 63/100 → 63/100 (+0 p.p.), pozostało 37. Automatyczna obserwacja sesji USB/OBS, FPS, opóźnienie względne, CPU, przerwy próbkowania, termika i bateria; bez dodatkowych komend do telefonu. 14/14 nowych testów izolowanych, 4/4 składnia i zgodność blobów. Nie zaliczono fizycznego odbioru, podpisów ani rzeczywistej stabilności 12 godzin.
+
+## Aktualizacja v0.7.10
+63/100 → 63/100 (+0 p.p.), pozostało 37. Odbiornik kończy sesję również przy nieoczekiwanym wyjściu workera; dodano pomiary pamięci, dekodera i liczników oraz usunięto odrzucanie prawidłowych ułamkowych metryk. 32/32 testów izolowanych (w tym symulowany Win32 i API), 9/9 składnia, 9/9 zgodność blobów. Bez odbioru fizycznego ani podpisanego RELEASE. Brak dodatkowych punktów.

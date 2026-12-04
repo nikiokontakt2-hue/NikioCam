@@ -17,7 +17,9 @@ def send_runtime(path, directory, call, enabled, check_destination, write_receip
     body = ('Observed receiver session (not hardware acceptance).\n'
             'obs_video_fps = bridge publication, not OBS rendering.\n'
             'relative_delay_ms is not end-to-end latency.\n'
-            'CPU percentage is relative to one logical core.\n\n'
+            'CPU percentage is relative to one logical core.\n'
+            'Working set is resident RAM; private commit is not resident RAM.\n'
+            'Counter maxima are observations, not proof of total losses or OBS rendering.\n\n'
             '```json\n' + json.dumps(data, sort_keys=True, indent=2) + '\n```')
     marker = hashlib.sha256(body.encode()).hexdigest()
     receipt = directory / 'sent-runtime.txt'

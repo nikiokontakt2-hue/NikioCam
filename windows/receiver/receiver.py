@@ -43,6 +43,7 @@ from control_policy import AutoRollback, queue_explicit, pending_for_device
 from draft_merge import merge_draft, draft_conflicts, confirmed_auto_write
 from session_health import SessionHealth, trend_text
 from session_audit import SessionAudit
+from runtime_resources import memory_reader, worker_ended
 from runtime_evidence import Recorder, NAME as RUNTIME_EVIDENCE_NAME, build_sha
 from diagnostic_charts import render_html
 from verified_profile import VerifiedProfile
@@ -71,7 +72,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.7.09"
+APP_VERSION = "0.7.10"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -625,6 +626,7 @@ class UnifiedReceiverWindow:
         self.camera_history = deque(maxlen=30)
         self.session_health = SessionHealth()
         self.session_audit = SessionAudit()
+        self.runtime_memory = (lambda: {}) if self_test else memory_reader()
         self.runtime_recorder = None if self_test else Recorder(
             Path.home() / RUNTIME_EVIDENCE_NAME, APP_VERSION,
             build_sha(_resource_path('assets/nikio-build-identity.json'), APP_VERSION))
@@ -1093,7 +1095,7 @@ class UnifiedReceiverWindow:
             pyglet.clock.schedule_interval(self.update, interval)
         if self.worker is not None and self.worker.stats.cleanup_waiting:
             if not self.stopping_worker:
-                self.stop_receiver()
+                self.stop_receiver(reason="cleanup_waiting")
             message = "Wyjście obrazu nie odpowiada. Oczekuję na zakończenie sterownika."
             if self.status_text != message:
                 self.status_text = message
@@ -1133,12 +1135,14 @@ class UnifiedReceiverWindow:
             # Ignore any queued events from the retiring connection.
         else:
             self._poll_events()
-            # A saturated event queue must not hide a terminal cleanup failure.
-            if self.worker is not None and not self.worker.is_alive() and self.worker.stats.cleanup_failures:
-                self.stop_receiver()
+            # Retire all terminal workers, even when the event queue dropped a fatal event.
+            if worker_ended(self.worker, self.stopping_worker):
+                self.stop_receiver(reason='worker_exit')
+                self.status_text = "Odbiornik zakończył pracę nieoczekiwanie. Rozłączono."
         now = time.monotonic()
         if self.worker is not None and self.worker.is_alive() and not self.stopping_worker and self.session_audit.due(now):
-            self.session_audit.receiver(now, vars(self.last_stats), standby=bool(self.standby.state))
+            self.session_audit.receiver(now, vars(self.last_stats), standby=bool(self.standby.state),
+                                        resources=self.runtime_memory())
             self._record_runtime(now)
         self._sync_preview_epoch()
         preview_due = not self.eco_preview or now - self._last_preview_at >= 1 / 30.0
@@ -1195,7 +1199,7 @@ class UnifiedReceiverWindow:
             elif kind == "audio_track":
                 self.has_audio_track = bool(payload)
             elif kind == "fatal":
-                self.stop_receiver()
+                self.stop_receiver(reason="fatal")
                 self.status_text = str(payload)
 
     def _clear_preview(self) -> None:
@@ -2743,14 +2747,16 @@ class UnifiedReceiverWindow:
         except (OSError, ValueError, RuntimeError):
             pass  # diagnostic failure must not stop video or the STOP path
 
-    def stop_receiver(self) -> None:
+    def stop_receiver(self, reason='stop_requested') -> None:
         self.auto_arm_until = 0.0
         self.standby.reset()
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.missing()
         self.session_health.event(time.monotonic(), "receiver_stop")
         now = time.monotonic()
-        self.session_audit.finish(now, vars(self.last_stats))
+        # Use the terminal worker's counters when it has already stopped.
+        terminal_stats = self.worker.stats if worker_ended(self.worker, self.stopping_worker) else self.last_stats
+        self.session_audit.finish(now, vars(terminal_stats), reason=reason)
         self._record_runtime(now, final=True)
         self.verified_profile.missing()
         if self.phone_read_cancel is not None:

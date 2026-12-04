@@ -7,15 +7,16 @@ import tempfile
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from runtime_resources import RESOURCE_METRICS, RESOURCE_COUNTERS
 
 NAME = '.nikio_runtime_evidence.json'
 LIMIT = 16384
 METRICS = {'decode_fps': (0, 1000), 'obs_video_fps': (0, 1000),
            'relative_delay_ms': (0, 10**7), 'encoder_fps': (0, 1000),
            'sensor_fps': (0, 1000), 'thermal_level': (0, 6),
-           'battery_percent': (0, 100), 'battery_temp_c': (-40, 100)}
+           'battery_percent': (0, 100), 'battery_temp_c': (-40, 100), **RESOURCE_METRICS}
 COUNTERS = ('connection_attempts', 'reconnects', 'stall_recoveries',
-            'latency_recoveries', 'gpu_fallbacks')
+            'latency_recoveries', 'gpu_fallbacks') + RESOURCE_COUNTERS
 
 
 def number(value, lo, hi):
@@ -37,6 +38,8 @@ def normalize(data):
     for key in ('finished', 'usb_requested', 'thermal_stop_seen'):
         if type(data.get(key)) is bool:
             out[key] = data[key]
+    if data.get('end_reason') in ('stop_requested', 'worker_exit', 'fatal', 'cleanup_waiting') and out.get('finished') is True:
+        out['end_reason'] = data['end_reason']
     if data.get('output') in ('bridge', 'obs', 'unitycapture'):
         out['output'] = data['output']
     for key, lo, hi in (('elapsed_s', 0, 10**8), ('max_sample_gap_s', 0, 10**8),
@@ -50,6 +53,9 @@ def normalize(data):
         values = data.get(key)
         if isinstance(values, dict):
             out[key] = {n: values[n] for n in names if type(values.get(n)) is int and 0 <= values[n] <= 10**12}
+    sources = data.get('power_sources_observed')
+    if isinstance(sources, list):
+        out['power_sources_observed'] = [n for n in (0, 1, 2, 4, 8) if any(type(s) is int and s == n for s in sources[:16])]
     values = data.get('metrics')
     if isinstance(values, dict):
         metrics = {}
