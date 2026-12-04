@@ -5,13 +5,14 @@ param(
     [Parameter(Mandatory=$true)][string]$ApksignerJar,
     [Parameter(Mandatory=$true)][string]$SignTool,
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$WindowsThumbprint,
-    [Parameter(Mandatory=$true)][string]$TimestampUrl
+    [Parameter(Mandatory=$true)][string]$TimestampUrl,
+    [System.IO.FileStream]$BuildLease = $null
 )
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
 . (Join-Path $PSScriptRoot "builder_report.ps1")
-try { $Lease = Enter-NikioBuildLock $Repo } catch [System.IO.IOException] { exit 75 }
+try { $Lease = Enter-NikioBuildLock $Repo $BuildLease } catch [System.IO.IOException] { exit 75 }
 $Stage = ""; $Sha = ""; $Version = ""; $ReportStage = "preflight"
 $ReportStep = "release-inputs"; $Code = 1
 $Clock = [Diagnostics.Stopwatch]::StartNew()
@@ -101,6 +102,7 @@ try {
     Save-NikioReport $Repo "RELEASE" $Sha $Version $ReportStage "incomplete" 0 "" $ReportStep $Clock.ElapsedMilliseconds
     Write-Host "Signed candidate assembled locally. Installer/uninstaller signing configured at compilation; installed uninstaller and device acceptance remain unverified."
 } catch [System.OperationCanceledException] {
+    if ($BuildLease) { throw }
     exit 75
 } catch {
     if ($Sha) { Save-NikioReport $Repo "RELEASE" $Sha $Version $ReportStage "failed" $Code "" $ReportStep $Clock.ElapsedMilliseconds }

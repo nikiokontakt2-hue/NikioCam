@@ -65,3 +65,21 @@ if (-not $Gate.Success -or $Publish -le $Gate.Index -or $Success -le $Publish -o
     throw "DEV integrity receipt gate missing or bypassed."
 }
 Write-Host "PASS: DEV receipt gate source policy."
+
+# Signed RELEASE route, stage ordering and inherited lock.
+$GuiSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "builder_gui.ps1")
+$ReleaseSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_signed_release.ps1")
+$ApkSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_signed_apk.ps1")
+$ProductionSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_production_release.ps1")
+if (-not $GuiSource.Contains('Join-Path $PSScriptRoot "build_signed_release.ps1"') -or
+    $GuiSource.Contains('Join-Path $PSScriptRoot "build_release_candidate.ps1"')) { throw "GUI does not use signed release." }
+$Gate = $ReleaseSource.IndexOf('verify $Repo $Sha $Version')
+$Apk = $ReleaseSource.IndexOf('Join-Path $PSScriptRoot "build_signed_apk.ps1"')
+$Package = $ReleaseSource.IndexOf('Join-Path $PSScriptRoot "build_production_release.ps1"')
+if ($Gate -lt 0 -or $Apk -le $Gate -or $Package -le $Apk -or
+    -not $ReleaseSource.Contains('-BuildLease $Lease.Stream -RequestId $RequestId') -or
+    -not $ReleaseSource.Contains('-TimestampUrl $Timestamp -BuildLease $Lease.Stream') -or
+    -not $ApkSource.Contains('Enter-NikioBuildLock $Repo $BuildLease') -or
+    -not $ProductionSource.Contains('Enter-NikioBuildLock $Repo $BuildLease')) { throw "Production sequence or lock broken." }
+if ($ReleaseSource -match 'Save-NikioReport[^\r\n]+"success"') { throw "Production wrapper must not claim device acceptance." }
+Write-Host "PASS: signed RELEASE entry, order, inherited lock and acceptance policy."

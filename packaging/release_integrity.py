@@ -98,7 +98,7 @@ def record(root, sha, version):
     write_json(root / 'release/dev-integrity.json', receipt(root, sha, version))
 
 
-def stage(root, target, sha, version):
+def verify_dev(root, sha, version):
     ident = identity(sha, version)
     dev = read_json(root / 'release/last-success-DEV.json')
     if not all(dev.get(k) == v for k, v in dict(ident, mode='DEV', stage='manifest', result='success', code=0).items()):
@@ -106,6 +106,11 @@ def stage(root, target, sha, version):
     expected = read_json(root / 'release/dev-integrity.json')
     if expected != receipt(root, sha, version):
         raise ValueError('DEV files differ from recorded inventory')
+    return expected
+
+
+def stage(root, target, sha, version):
+    expected = verify_dev(root, sha, version)
     host, apk = sources(root, version)
     regular(target, True)
     if any(target.iterdir()):
@@ -172,7 +177,7 @@ def package(root, target, sha, version):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=('record', 'stage', 'package'))
+    parser.add_argument('action', choices=('record', 'verify', 'stage', 'package'))
     parser.add_argument('root', type=Path)
     parser.add_argument('sha')
     parser.add_argument('version')
@@ -180,6 +185,8 @@ def main():
     args = parser.parse_args()
     if args.action == 'record':
         record(args.root, args.sha, args.version)
+    elif args.action == 'verify':
+        verify_dev(args.root, args.sha, args.version)
     elif args.action == 'stage':
         stage(args.root, args.target, args.sha, args.version)
     else:

@@ -184,7 +184,7 @@ function Refresh-BuildState {
         default { Set-Label $BuildValue "Nieznany stan" $warn }
     }
     $AndroidButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
-    $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -ne "RECOVERY")
+    $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
     $RetryButton.Enabled = (-not $script:Worker -and -not $script:Closing -and $kind -in @("FAILED","ATTEMPTED","RECOVERY"))
     $OpenButton.Enabled = (-not $script:Worker -and -not $script:Closing -and (Test-Path -LiteralPath $Exe))
 }
@@ -210,7 +210,10 @@ function Refresh-ReleaseState {
         $report = Get-Content -Raw -LiteralPath (Join-Path $Release "report-RELEASE.json") -ErrorAction Stop | ConvertFrom-Json
         switch ($report.result) {
             "failed" { Set-Label $ReleaseValue "Blad" $bad }
-            "incomplete" { Set-Label $ReleaseValue "Niepelny" $warn }
+            "incomplete" {
+                if ($report.diagnostic.step -eq "production-package" -and $report.code -eq 0) { Set-Label $ReleaseValue "Podpisany ZIP / odbior" $warn }
+                else { Set-Label $ReleaseValue "Niepelny" $warn }
+            }
             "success" { Set-Label $ReleaseValue "OK (raport)" $good }
             default { Set-Label $ReleaseValue "-" $muted }
         }
@@ -218,9 +221,9 @@ function Refresh-ReleaseState {
 }
 function Start-ReleaseCandidate {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
-    $path = Join-Path $PSScriptRoot "build_release_candidate.ps1"
-    if ([Windows.Forms.MessageBox]::Show("Przygotowac lokalny ZIP kandydata z aktualnego DEV? Bez publikacji, APK debug.", "NikioCam RELEASE", "YesNo") -ne "Yes") { return }
-    $script:History = Limit-NikioLog ($Log.Text + "`r`n--- RELEASE CANDIDATE ---`r`n")
+    $path = Join-Path $PSScriptRoot "build_signed_release.ps1"
+    if ([Windows.Forms.MessageBox]::Show("Zbudowac podpisany APK, host, OBS i instalator z aktualnego DEV? Wymaga lokalnych kluczy i narzedzi. Bez instalacji i publikacji.", "NikioCam RELEASE", "YesNo") -ne "Yes") { return }
+    $script:History = Limit-NikioLog ($Log.Text + "`r`n--- SIGNED RELEASE ---`r`n")
     $script:LastOutputKey = ""
     $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '"'
     try {
@@ -305,7 +308,7 @@ function Complete-Cycle {
     if ($script:WorkerMode -eq "DEV" -and $code -ne 75) { $script:RetryNext = $false }
     if ($script:WorkerMode -eq "RELEASE") {
         switch ($code) {
-            0 { Set-Label $ReleaseValue "Kandydat ZIP" $warn }
+            0 { Set-Label $ReleaseValue "Podpisany ZIP / odbior" $warn }
             75 { Set-Label $ReleaseValue "Odroczony" $warn }
             default { Set-Label $ReleaseValue "Blad" $bad }
         }
@@ -379,7 +382,7 @@ try {
     $OpenButton = New-Button "Otworz NikioCam" 155
     $FolderButton = New-Button "Logi / release" 135
     $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
-    $ReleaseButton = New-Button "Kandydat RELEASE" 175
+    $ReleaseButton = New-Button "Podpisany RELEASE" 175
     $AndroidButton = New-Button "Aktualizuj Android USB" 185
     $AutoAndroidButton = New-Button "Auto Android: wlacz/wylacz" 205
     $ObsButton = New-Button "Aktualizuj OBS" 145

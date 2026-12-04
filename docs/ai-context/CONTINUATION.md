@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.12. Następna: v0.7.13 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.13. Następna: v0.7.14 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -321,4 +321,13 @@ Fresh main d0e043ed8160cc00b7c79ed60b84843998a8ec2e; checked private Diagnostics
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#6 NikioCam-Diagnostics. Zweryfikuj v0.7.12, rzeczywisty DEV, podpisany RELEASE, USB/OBS, stabilność, kreator i języki Androida. Domykaj duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.13 — unified signed RELEASE entry point
+Fresh main 2cdd9d5df216767c99220728e4b2700f9b4a1cac; private Issues #1–#6 and comments still initialization only, no heartbeat or actual DEV/RELEASE/runtime evidence. Confirmed source gap: primary GUI RELEASE only invoked unsigned debug candidate; signed APK and distribution scripts were separate manual calls. Primary GUI now invokes explicit signed-release wrapper, requires successful DEV state, checks local signing tools/pins, current-user certificate with private key and validity, exact current DEV receipt/inventory before Gradle, holds shared checkout lease over APK and distribution, binds APK receipt to unique request ID and SHA, reuses signer/package verification, no debug fallback or device installation/publication. No secret parameters in GUI invocation, no keys generated, no implicit trust. Detailed downstream stage report retained; preflight failures reported under existing allowlist. Successful package stays incomplete pending installed uninstaller and hardware acceptance. Added source-policy tests to local PowerShell preflight; actual JS checks of sequence, source anchors, shared lease and status semantics; PowerShell not executed here. No actual Windows build, signing or hardware test. Builder changed with v0.7.13 checkout, no separate builder version identified. 63/100, previous 63, +0, 37 remaining. No Actions. No cosmetic changes. Need local builder reporting enabled and authorized, full DEV and local signing setup. Title inaccessible.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu. Sprawdź Issues #1–#6. Zweryfikuj v0.7.13, pełny DEV, podpisany RELEASE, USB/OBS, wydajność i stabilność. Domykaj całe duże obszary, drobiazgi na końcu. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

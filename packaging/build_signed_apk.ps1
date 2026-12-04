@@ -1,12 +1,14 @@
 # Explicit production APK build; never installs on a phone or replaces DEV.
 param(
     [Parameter(Mandatory=$true)][string]$Java,
-    [Parameter(Mandatory=$true)][string]$ApksignerJar
+    [Parameter(Mandatory=$true)][string]$ApksignerJar,
+    [System.IO.FileStream]$BuildLease = $null,
+    [ValidatePattern('^[0-9a-f]{32}$')][string]$RequestId = ""
 )
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
-try { $Lease = Enter-NikioBuildLock $Repo } catch [System.IO.IOException] { exit 75 }
+try { $Lease = Enter-NikioBuildLock $Repo $BuildLease } catch [System.IO.IOException] { exit 75 }
 $Stage = $null
 $Published = $false
 try {
@@ -60,7 +62,8 @@ try {
     @{sha=$Head; version=$Version.Groups[1].Value; apk_sha256=(Get-FileHash -LiteralPath $Dest -Algorithm SHA256).Hash;
         signer_sha256=$env:NIKIO_RELEASE_CERT_SHA256.ToLowerInvariant(); status="apk_verified_only"; device_test="pending"} |
         ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $Stage "receipt.json")
-    $Final = Join-Path $Parent ("apk-" + $Head.Substring(0,12) + "-" + [Guid]::NewGuid().ToString("N"))
+    if (-not $RequestId) { $RequestId = [Guid]::NewGuid().ToString("N") }
+    $Final = Join-Path $Parent ("apk-" + $Head.Substring(0,12) + "-" + $RequestId)
     [IO.Directory]::Move($Stage,$Final)
     $Published = $true
     Write-Host "Verified production APK staged locally; full RELEASE remains incomplete."

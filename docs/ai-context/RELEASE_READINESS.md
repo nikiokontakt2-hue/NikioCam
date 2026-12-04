@@ -97,3 +97,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.12
 63/100 → 63/100 (+0 p.p.), pozostało 37. Rozszerzenie PL/EN, język aplikacji Android 13+, kreator USB, powiadomienia STOP. Kontrole statyczne zasobów, semantyki i braku samoczynnego START; nadal brak kompilacji, fizycznej weryfikacji UI, DEV/RELEASE i USB/OBS.
+
+## Aktualizacja v0.7.13
+63/100 → 63/100 (+0 p.p.), pozostało 37. Główny przycisk GUI prowadzi do podpisanej sekwencji APK/host/OBS/instalator/ZIP, weryfikacja DEV przed kompilacją, wspólna blokada, jawne lokalne podpisy, bez debug fallback. Kontrole źródłowe; brak rzeczywistej kompilacji, podpisów i odbioru.
