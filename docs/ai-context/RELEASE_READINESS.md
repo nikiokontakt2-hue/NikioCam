@@ -103,3 +103,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.14
 63/100 → 63/100 (+0 p.p.), pozostało 37. Obowiązkowa atomowa bramka potwierdzenia DEV niezależna od raportera, powiązana z manifestem i integralnością; blokuje fałszywy sukces, RELEASE i wdrożenia. 10/10 testów izolowanych Linux, bez faktycznego odbioru Windows/Android/OBS/podpisów.
+
+## Aktualizacja v0.7.15
+63/100 → 63/100 (+0 p.p.), pozostało 37. Audyt podpisanego pakietu i faktycznie zainstalowanych plików, w tym podpis deinstalatora, oraz ponowne sprawdzenie wcześniejszego sukcesu DEV. 16/16 izolowanych testów plikowych ze sztucznymi weryfikatorami, brak rzeczywistej kompilacji, podpisów i odbioru.

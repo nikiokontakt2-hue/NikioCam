@@ -72,8 +72,19 @@ try {
             if (Test-Path -LiteralPath $StatePath) {
                 $State = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json
             }
-            if ($State -and $State.sha -eq $Sha -and $State.status -eq "success" -and -not (Test-Path -LiteralPath $Exe)) {
-                $State = $null
+            if ($State -and $State.sha -eq $Sha -and $State.status -eq "success") {
+                try {
+                    if (-not (Test-Path -LiteralPath $Exe)) { throw "DEV EXE missing." }
+                    $Version = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")), "versionName\s+\x27([0-9.]+-nikio)\x27")
+                    if (-not $Version.Success) { throw "DEV version missing." }
+                    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") (Join-Path $PSScriptRoot "dev_completion.py") verify $Repo $Sha $Version.Groups[1].Value
+                    if ($LASTEXITCODE -ne 0) { throw "DEV completion missing." }
+                } catch {
+                    # Existing success is no longer usable. One normal repair attempt,
+                    # then preserve the existing no-repeat policy for a failed SHA.
+                    Write-Warning "Previously successful DEV is incomplete; repair required."
+                    $State = $null
+                }
             }
             if ((Test-Path -LiteralPath $RecoveryHold) -and -not $Retry) {
                 $CycleCode = 75

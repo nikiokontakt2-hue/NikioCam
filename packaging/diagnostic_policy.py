@@ -8,7 +8,7 @@ STEPS = {
     'windows': ('receiver-build', 'receiver-inputs', 'host-recovery', 'host-rollback', 'pip-dependencies', 'python-compile', 'reporter-tests', 'receiver-tests', 'pyinstaller-install', 'pyinstaller-build', 'exe-smoke', 'exe-publish'),
     'manifest': ('artifact-check', 'integrity-record', 'manifest-publish', 'dev-completion'),
     'installer': ('obs-build', 'installer-build', 'windows-sign-inputs', 'windows-sign-setup'),
-    'distribution': ('candidate-package', 'production-package'),
+    'distribution': ('candidate-package', 'production-package', 'installed-audit'),
     'deployment': ('manual', 'automatic', 'recovery'),
 }
 MAX_ELAPSED_MS = 7 * 24 * 60 * 60 * 1000

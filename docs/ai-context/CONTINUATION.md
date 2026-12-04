@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.14. Następna: v0.7.15 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.15. Następna: v0.7.16 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -339,4 +339,13 @@ Fresh main 49ee4406838413851b73966c7d873ad87fc74695; private Issues #1–#6 and 
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu. Sprawdź Issues #1–#6. Zweryfikuj v0.7.14, pełny DEV i nową bramkę, podpisany RELEASE, USB/OBS, wydajność i stabilność. Domykaj całe duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.15 — installed signed RELEASE acceptance gate
+Fresh main e2fe5013f46c183613cf53c5a98d92003c4b6b13; checked Issues #1–#6 and comments still initialization only, no heartbeat or actual DEV/RELEASE/runtime evidence. New explicit GUI audit for locally produced signed distribution and actual installed version: checks current SHA/version, local ZIP checksum, fixed versioned registration, package member inventory, APK/Setup pins, all installed runtime hashes, timestamped pinned host, OBS DLL and actual installed uninstaller signature. Rejects extra files, unsafe paths, links/reparse points, missing files, changed bytes and mismatching signatures. Read-only, no execution of setup or uninstaller, no automatic camera/start/install/uninstall. Local manifest is not independently signed; audit reports installed files only, not hardware acceptance or actual uninstall. Report incomplete distribution/installed-audit. Existing watcher now revalidates previously successful DEV completion instead of waiting indefinitely with missing receipt, preserving no-repeat on failed SHA. 16/16 real Linux unittest for audit with real ZIP/temp files and simulated signature callbacks, py_compile 2/2; exact tested blobs installed_release_audit.py 6d304d002114dae5d9b3295b03131a20533ac041 and test_installed_release_audit.py 8ab7de94ac511da3b555e94ccecbc82dbf78d991. GUI, registry, Win32 signatures, actual installer/uninstaller, Windows DEV and USB/OBS not executed. No camera or cosmetic changes. 63/100, previous 63, +0, 37 remaining. Builder updated. No Actions. Title inaccessible. Need current local builder and enabled private reporting, real signing tools/keys, installed signed candidate and hardware acceptance; no more speculative changes without confirmed blocker.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu. Sprawdź Issues #1–#6. Zweryfikuj v0.7.15, pełny DEV, podpisany RELEASE i audyt instalacji, USB/OBS, wydajność i stabilność. Domykaj duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```
