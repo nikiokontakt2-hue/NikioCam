@@ -42,10 +42,49 @@ class InstallerPolicyTests(unittest.TestCase):
     def test_fresh_only_preflight(self):
         code = '\n'.join(self.sections['code'])
         self.assertIn('function PrepareToInstall(var NeedsRestart: Boolean): String;', code)
-        self.assertIn("DirExists(ExpandConstant('{app}'))", code)
+        self.assertIn("if not SideBySideSafe(LegacyFound) then", code)
+        self.assertIn('if WinFileAttributes(Target) <> $FFFFFFFF then Exit;', code)
+        self.assertIn('if DLLGetLastError <> 2 then Exit;', code)
         self.assertIn("WizardIsTaskSelected('obsplugin')", code)
         self.assertIn('wifi-cam-obs-audio', code)
         self.assertIn('camdroid-audio', code)
+
+    def test_versioned_install_identity(self):
+        setup = self.sections['setup']
+        self.assertIn('AppId=NikioCam-{#NikioInstallChannel}-{#MyAppVersion}', setup)
+        self.assertIn('DefaultDirName={autopf}\\NikioCam-{#NikioInstallChannel}-{#MyAppVersion}', setup)
+        self.assertIn('UsePreviousAppDir=no', setup)
+        self.assertIn('UsePreviousGroup=no', setup)
+        self.assertIn('SetupMutex=NikioCam-Installer-Serialization', setup)
+        self.assertIn('#define NikioInstallChannel "release"', self.source)
+        self.assertIn('#define NikioInstallChannel "candidate"', self.source)
+        self.assertTrue(all('NikioCam {#NikioInstallChannel} {#MyAppVersion}' in entry for entry in self.sections['icons']))
+
+    def test_legacy_registration_isolated(self):
+        code = '\n'.join(self.sections['code'])
+        self.assertIn("LegacyKey = '{A7F75384-BA50-4B9F-B722-9C0B707C41A0}_is1';", code)
+        for root in ('HKLM32', 'HKLM64', 'HKCU32', 'HKCU64'):
+            self.assertIn('CheckLegacyRegistration(' + root + ', NewPath, LegacyFound)', code)
+        self.assertIn('PathsOverlap(Canonical, NewPath)', code)
+        self.assertIn('if WizardSilent then', code)
+        self.assertIn('MB_YESNO) <> IDYES', code)
+        self.assertNotIn('UninstallString', code)
+        self.assertNotIn('DelTree(', code)
+
+    def test_compiler_signing_isolated(self):
+        setup = self.sections['setup']
+        self.assertIn('#ifdef NikioProductionSigning', setup)
+        self.assertIn('SignTool=nikio_release', setup)
+        self.assertIn('SignedUninstaller=yes', setup)
+        self.assertIn('SignedUninstallerDir={#NikioSignedUninstallerDir}', setup)
+        self.assertIn('SignedUninstaller=no', setup)
+        builder = Path(__file__).with_name('build_installer.ps1').read_text(encoding='utf-8')
+        production = Path(__file__).with_name('build_production_release.ps1').read_text(encoding='utf-8')
+        self.assertIn('/Snikio_release=', builder)
+        self.assertIn('Signing cache must be new.', builder)
+        self.assertIn('-CompilerSignTool $CompilerSignTool', production)
+        self.assertIn('$SetupHash = Verify-ProductionWindows $Setup', production)
+        self.assertNotIn('$SetupHash = Sign-ProductionWindows $Setup', production)
 
     def test_fail_closed_process_check(self):
         code = '\n'.join(self.sections['code'])

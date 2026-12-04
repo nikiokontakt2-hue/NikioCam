@@ -60,6 +60,12 @@ try {
     $ApksignerJar = (Resolve-Path -LiteralPath $ApksignerJar).Path
     $SignTool = (Resolve-Path -LiteralPath $SignTool).Path
     $ApkDirectory = (Resolve-Path -LiteralPath $ApkDirectory).Path
+    # Inno expands $q to quotes and $f to the file it is signing. Never accept
+    # a free-form signing command from the environment or an untrusted report.
+    if ($SignTool -match '["$\r\n]' -or $TimestampUrl -notmatch '^https://[A-Za-z0-9:/._-]+$') {
+        throw "Unsafe compiler signing argument."
+    }
+    $CompilerSignTool = '$q' + $SignTool + '$q sign /sha1 ' + $WindowsThumbprint + ' /fd SHA256 /tr $q' + $TimestampUrl + '$q /td SHA256 $f'
     $Tool = Join-Path $PSScriptRoot "production_release.py"
     $Parent = Join-Path $Repo "release\production"
     New-Item -ItemType Directory -Force -Path $Parent | Out-Null
@@ -80,11 +86,11 @@ try {
     if ($LASTEXITCODE -ne 0) { $Code = $LASTEXITCODE; throw "Production input sealing failed." }
     $ReportStep = "installer-build"
     Assert-ProductionHead
-    & (Join-Path $PSScriptRoot "build_installer.ps1") -BuildLease $Lease.Stream -CandidateRoot $Stage
+    & (Join-Path $PSScriptRoot "build_installer.ps1") -BuildLease $Lease.Stream -CandidateRoot $Stage -CompilerSignTool $CompilerSignTool
     if ($LASTEXITCODE -ne 0) { $Code = $LASTEXITCODE; throw "Production installer build failed." }
     $ReportStep = "windows-sign-setup"
     $Setup = Join-Path $Stage ("NikioCam-Setup-v" + $Version.Replace("-nikio","") + ".exe")
-    $SetupHash = Sign-ProductionWindows $Setup
+    $SetupHash = Verify-ProductionWindows $Setup
     if ((Verify-ProductionWindows $HostExe) -cne $HostHash -or (Verify-ProductionWindows $Plugin) -cne $PluginHash) {
         throw "Signed installer inputs changed."
     }
@@ -93,7 +99,7 @@ try {
     & $Python $Tool package $Repo $Stage $Sha $Version $SetupHash
     if ($LASTEXITCODE -ne 0) { $Code = $LASTEXITCODE; throw "Signed distribution assembly failed." }
     Save-NikioReport $Repo "RELEASE" $Sha $Version $ReportStage "incomplete" 0 "" $ReportStep $Clock.ElapsedMilliseconds
-    Write-Host "Signed candidate assembled locally. Device acceptance and uninstaller signing remain unverified."
+    Write-Host "Signed candidate assembled locally. Installer/uninstaller signing configured at compilation; installed uninstaller and device acceptance remain unverified."
 } catch [System.OperationCanceledException] {
     exit 75
 } catch {

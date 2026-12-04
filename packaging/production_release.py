@@ -76,6 +76,8 @@ def package(root, target, sha, version, windows_pin, setup_hash):
     manifest = dict(ident, status='signed_candidate', device_test='pending',
                     windows_signed_files=['NikioCam.exe', 'camdroid-audio.dll', setup.name],
                     uninstaller_signing='unverified',
+                    uninstaller_compiler_policy='signing_required',
+                    installer_layout='versioned_side_by_side',
                     android_signer_sha256=fingerprint(inputs['android_signer_sha256']),
                     windows_signer_sha256=inputs['windows_signer_sha256'],
                     runtime=inputs['runtime'], plugin_input=inputs['plugin'],

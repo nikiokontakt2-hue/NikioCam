@@ -2,7 +2,8 @@ param(
     [switch]$RebuildHost,
     [switch]$RebuildPlugin,
     [System.IO.FileStream]$BuildLease = $null,
-    [string]$CandidateRoot = ""
+    [string]$CandidateRoot = "",
+    [string]$CompilerSignTool = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,6 +23,7 @@ $Version = $VersionMatch.Groups[1].Value
 $SetupExe = Join-Path $ReleaseDir "NikioCam-Setup-v$Version.exe"
 $ShaFile = Join-Path $ReleaseDir "NikioCam-Setup-v$Version-SHA256.txt"
 
+if ($CompilerSignTool -and -not $CandidateRoot) { throw "Production signing requires isolated candidate staging." }
 if ($CandidateRoot) {
     if ($RebuildHost -or $RebuildPlugin) { throw "Candidate must not rebuild DEV." }
     $ReleaseDir = $CandidateRoot
@@ -82,7 +84,14 @@ New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 Write-Host "Gerando instalador com: $iscc"
 if ($CandidateRoot) {
     $HostSource = Join-Path $CandidateRoot "host"
-    & $iscc "/Qp" "/DMyAppVersion=$Version" "/DMyHostSource=$HostSource" "/DMyPluginSource=$PluginDll" "/O$ReleaseDir" $IssFile
+    $CompilerArgs = @("/Qp", "/DMyAppVersion=$Version", "/DMyHostSource=$HostSource", "/DMyPluginSource=$PluginDll", "/O$ReleaseDir")
+    if ($CompilerSignTool) {
+        $SignedUninstallerDir = Join-Path $CandidateRoot "signed-uninstaller"
+        if (Test-Path -LiteralPath $SignedUninstallerDir) { throw "Signing cache must be new." }
+        New-Item -ItemType Directory -Path $SignedUninstallerDir | Out-Null
+        $CompilerArgs += @("/DNikioProductionSigning=1", "/DNikioSignedUninstallerDir=$SignedUninstallerDir", ("/Snikio_release=" + $CompilerSignTool))
+    }
+    & $iscc @CompilerArgs $IssFile
 } else {
     & $iscc "/Qp" "/DMyAppVersion=$Version" "/O$ReleaseDir" $IssFile
 }

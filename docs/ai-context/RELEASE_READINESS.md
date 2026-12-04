@@ -82,3 +82,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.07
 63/100 → 63/100 (+0 p.p.), pozostało 37. Transakcyjna publikacja odbiornika w dist, zachowanie kopii, odzyskiwanie i jawny rollback z GUI, blokada AUTO do udanego DEV. 12/12 testów hosta i 18/18 ponownych testów OBS. Program Files/Inno migration, Windows/NTFS, podpisy i sprzęt nadal niezaliczone.
+
+## Aktualizacja v0.7.08
+63/100 → 63/100 (+0 p.p.), pozostało 37. Implementacja migracji równoległej instalatora (oddzielne rejestracje, kanały, wersje i skróty), konfiguracja podpisywania Setup i deinstalatora przez Inno. 15/15 rzeczywistych kontroli statycznych. Bez fizycznego odbioru instalatora i podpisów, bez dodatkowych punktów.

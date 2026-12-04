@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.07. Następna: v0.7.08 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.08. Następna: v0.7.09 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -264,4 +264,17 @@ Fresh main 70d91d96a237a263d24330c0a067e9b86650a06e. All five private diagnostic
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#5 NikioCam-Diagnostics. Zweryfikuj v0.7.07. Domykaj duże obszary: migrację instalatora Windows, podpisany RELEASE, odbiór USB/OBS i wydajność. Drobiazgi na końcu. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+
+## v0.7.08 — side-by-side migration installer and compiler signing
+Fresh main 7760f7be4a33112af094e6f073c9350be787de2a. Issues #1–#5 and comments still initialization only, private repo and enabled Issues confirmed. No local v0.7.07 acceptance. Major migration batch: use separate Inno AppId, fixed Program Files sibling directory, display name and versioned shortcuts per candidate/release channel and application version. No reuse of previous location/group/tasks, no overwrite or uninstall of old release, no recursive deletion. Refuse existing destination (including reparse point), non-not-found path query, non-plain parent, path alias/overlap with known registered legacy install, existing same identity, unresolved legacy path, and silent migration when old registration found. Inspect old GUID in HKLM/HKCU 32/64 views; confirm interactive side-by-side install. Shared setup mutex, existing process idle checks, optional fresh-only OBS task. Does not convert an old uninstall log or replace an old Program Files install in place; old version remains independently selectable. Unknown old layouts, other users' registrations, external writers and legacy uninstallers are not proven safe; do not invoke old uninstaller to remove prior copy. Existing per-user settings paths unchanged, no automatic settings overwrite during install; compatibility of older app when opening later settings is unverified.
+Production path passes explicit Inno SignTool with independent signer pins retained; separate fresh SignedUninstallerDir, SignedUninstaller=yes only for production, compiler signs setup/uninstaller instead of signing setup alone afterwards. Setup Authenticode pin and timestamp checked by existing Verify-ProductionWindows before packaging. Manifest declares signing policy required, installed uninstaller verification pending (uninstaller_signing=unverified); device_test=pending, RELEASE remains incomplete. Debug candidate remains unsigned and separate. No genuine signatures, no Windows or Inno compiler available. No automatic installation, production publication or camera start.
+Actual verification: 15/15 static source-policy checks executed on fetched proposed tree; additionally 16/16 and 8/8 intermediate source checks (overlapping, not extra tests). Final source blobs: CamDroid.iss 5a6de2964ffff60cc39cbaf932f5f2e020ef2f7d, build_installer.ps1 0943a1b7b594d7209634a9e227076b1b4832bc09, build_production_release.ps1 683153f7e45a40a18738a57c6265296d73adb5c9, production_release.py 0f72b279b9b358578b42391e8c00607e26f2727a, test_installer_policy.py 8d4b88787fed30076ce99c768a462e0303a2967f, test_production_release.py 8a88a616c66d7a81b9f8ad8a808e06c3b5250f94. Added three installer unittest methods and updated manifest test; not executed here. No claims of Pascal/PowerShell parse, installer/uninstaller runtime, DEV, USB/OBS physical tests, or signed release. 63/100 unchanged; remaining 37. No Actions. No camera changes. Title inaccessible.
+Next: actual local verification of installer/signatures, low-overhead runtime/USB/OBS acceptance evidence, and measured stability; do not keep adding speculative installer or heartbeat-only versions. Need running builder and reporting credentials to see real evidence; do not ask for routine raw logs. 
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#5 NikioCam-Diagnostics. Zweryfikuj v0.7.08. Domknij podpisany RELEASE, automatyczny odbiór USB/OBS i wydajność; duże paczki, drobiazgi na końcu. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

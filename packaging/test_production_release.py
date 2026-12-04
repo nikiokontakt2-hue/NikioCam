@@ -69,6 +69,8 @@ class ProductionTests(unittest.TestCase):
             self.assertEqual(m['status'], 'signed_candidate')
             self.assertEqual(m['device_test'], 'pending')
             self.assertEqual(m['uninstaller_signing'], 'unverified')
+            self.assertEqual(m['uninstaller_compiler_policy'], 'signing_required')
+            self.assertEqual(m['installer_layout'], 'versioned_side_by_side')
             self.assertEqual(m['android_signer_sha256'], APK_PIN)
             self.assertEqual(m['windows_signer_sha256'], WINDOWS_PIN)
             self.assertNotIn(self.debug.name, z.namelist())
