@@ -240,13 +240,14 @@ function Start-Component([string]$Component,[switch]$Recover) {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
     $message = if ($Recover) { "Zamknij OBS i odbiornik. Upewnij sie, ze nie trwa instalacja APK ani inna aktualizacja. Wykonac odzyskiwanie $Component? AUTO zostanie wylaczone. OBS: wznow przerwane odzyskiwanie lub zamien aktualna wtyczke z poprzednia." }
         elseif ($Component -eq "android") { "Zatrzymaj kamere i zamknij odbiornik. Zainstalowac zweryfikowany APK USB?" }
-        else { "Zamknij OBS i odbiornik. Zbudowac i zainstalowac wtyczke OBS z kopia poprzedniej?" }
+        else { "Zamknij OBS i odbiornik. Zbudowac i zainstalowac wtyczke OBS, zachowac poprzednie kopie i przeniesc zgodna stara instalacje, jesli istnieje? Konfliktujace instalacje nie beda zmieniane." }
     if ([Windows.Forms.MessageBox]::Show($message,"NikioCam","YesNo") -ne "Yes") { return }
     $path = Join-Path $PSScriptRoot "deploy_component.ps1"
     $script:History = Limit-NikioLog ($Log.Text + "`r`n--- " + $Component + " ---`r`n")
     $script:LastOutputKey = ""
     $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '" -Component ' + $Component
     if ($Recover) { $arg += " -Recover" }
+    elseif ($Component -eq "obs") { $arg += " -MigrateLegacy" }
     try {
         $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
         $script:WorkerMode = $Component.ToUpper()

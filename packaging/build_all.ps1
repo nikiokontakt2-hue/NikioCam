@@ -103,6 +103,12 @@ try {
     $ReportStep = "test_component_diagnostic"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_component_diagnostic.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Component diagnostic tests failed." }
+    $ReportStep = "test_obs_install_transaction"
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_install_transaction.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS install transaction tests failed." }
+    $ReportStep = "test_obs_install_integration"
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_install_integration.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS install integration tests failed." }
     $ReportStage = "windows"; $ReportStep = "receiver-build"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }

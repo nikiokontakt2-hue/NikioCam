@@ -106,7 +106,8 @@ def recover(root, target, backup, stage, inventory, files, idle, move=os.rename)
     if exists(swap):
         raise ValueError('Rollback swap without journal; files preserved')
     if exists(stage):
-        # Legacy interrupted deployment: preserve the entire verified candidate.
+        # Interrupted deployment: preserve the entire verified candidate.
+        had_previous = exists(target) or exists(backup)
         inventory(stage)
         if exists(target):
             inventory(target)
@@ -115,12 +116,10 @@ def recover(root, target, backup, stage, inventory, files, idle, move=os.rename)
             if not idle():
                 return 'deferred'
             move(backup, target)
-        else:
-            raise ValueError('No verified installed or previous plugin')
         if not idle():
             return 'deferred'
         move(stage, root / ('nikio-plugin-interrupted-' + uuid.uuid4().hex))
-        return 'restored'
+        return 'restored' if had_previous else 'aborted'
     previous = inventory(backup)
     if not exists(target):
         if not idle():

@@ -4,7 +4,7 @@ STEPS = {
     'preflight': ('checkout', 'git-fetch', 'git-merge', 'git-pull', 'identity', 'script-tests', 'release-inputs', 'dev-snapshot', 'production-apk'),
     'android': ('android-build', 'jdk', 'java-compile', 'java-tests', 'sdk', 'gradle-clean', 'gradle-debug', 'apk-copy'),
     'setup': ('windows-setup',),
-    'deployment-tests': ('deployment-suite', 'test_builder_android', 'test_update_guard', 'test_obs_deploy', 'test_obs_recovery', 'test_release_signing', 'test_installer_policy', 'test_obs_process_policy', 'test_android_outcome', 'test_diagnostic_policy', 'test_component_diagnostic'),
+    'deployment-tests': ('deployment-suite', 'test_builder_android', 'test_update_guard', 'test_obs_deploy', 'test_obs_recovery', 'test_release_signing', 'test_installer_policy', 'test_obs_process_policy', 'test_android_outcome', 'test_diagnostic_policy', 'test_component_diagnostic', 'test_obs_install_transaction', 'test_obs_install_integration'),
     'windows': ('receiver-build', 'receiver-inputs', 'pip-dependencies', 'python-compile', 'reporter-tests', 'receiver-tests', 'pyinstaller-install', 'pyinstaller-build', 'exe-smoke', 'exe-publish'),
     'manifest': ('artifact-check', 'integrity-record', 'manifest-publish'),
     'installer': ('obs-build', 'installer-build', 'windows-sign-inputs', 'windows-sign-setup'),

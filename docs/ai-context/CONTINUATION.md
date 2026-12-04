@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.05. Następna: v0.7.06 (przy brakującej diagnostyce lub potwierdzonej regresji).
+Wersja funkcjonalna: v0.7.06. Następna: v0.7.07 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -246,4 +246,13 @@ User explicitly prioritizes large completion batches over micro-fixes. Recorded 
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#5 NikioCam-Diagnostics. Realizuj duże paczki zamykające RELEASE, bezpieczną instalację i migrację oraz odbiór USB/OBS. Drobiazgi na końcu. Zweryfikuj v0.7.05. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.06 — migracja i zachowanie wszystkich kopii OBS
+Fresh main 26f0bc269dc1538f37cac93998ec3a6fac083fca. All five private diagnostics Issues/comments verified: initialization only. v0.7.05 signed packaging remains unverified on Windows. Replaced destructive backup rotation (old backup rmtree) with preservation in unique archive outside OBS discovery. Copies and verifies candidate before publishing complete stage; on failure preserves complete stage and all installed/prior versions, restores missing target only if idle check permits. Explicit manual OBS update confirmation now permits migration of a single exact known legacy directory wifi-cam-obs-audio to camdroid-audio via rename; auto/ordinary compatibility entry cannot migrate. Refuses conflicting target/backup/stage/rollback or unknown files/directories/reparse points, never merges. Existing common checkout and deployment locks and tasklist idle checks retained. Recovery archives a complete interrupted fresh-install stage with no predecessor and returns aborted; incomplete/unknown stage remains untouched. Recovery restores prior active version if possible and archives candidate, retains older archive. No claim of atomicity across external OBS start, power loss, other installers, or legacy layouts outside the known ProgramData paths. Old archives accumulate locally, no automatic deletion or arbitrary archive restoration. New tests wired into DEV deployment-tests and diagnostic identifiers. Actual Linux unittest 18/18 PASS (12 isolated transactions incl. 8 before/after rename fault scenarios, 6 real adapter/CLI/recovery integration; mocked process checks); py_compile 6/6 PASS; exact tested source blobs obs_deploy.py f4c24f2b3dead1f538805a65a0d76d0d5cd4c88d, obs_recovery.py 0975df871c088ff9eb785d4e284caebabfbdd351, obs_process_policy.py 4b5429688a3c2a4b04da36e9c648d0723af7eaac, obs_install_transaction.py 33e4657b267bd596c20804151548566e9a3cc643, test_obs_install_transaction.py a0447715570ad181b432d91bbf87d5b4a0a20ca9, test_obs_install_integration.py 4f026a2424f04edec594e315743d8b930923af27. Git tree matched all six. PowerShell, actual Windows OBS, prior v0.7.05 signer and actual APK/USB/RELEASE not rerun or verified. Host installer migration remains open. Global 63/100, previous 63, +0, remaining 37. No Actions. No camera changes. Title inaccessible. Next: major safe Windows host installation/migration and signed RELEASE verification; no speculative heartbeat-only versions.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#5 NikioCam-Diagnostics. Zweryfikuj v0.7.06. Domykaj duże obszary: migrację Windows, pełny RELEASE, odbiór USB/OBS i wydajność. Drobiazgi na końcu. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```

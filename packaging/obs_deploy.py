@@ -1,12 +1,12 @@
 """Transactional replacement of the two known OBS plugin files."""
 import argparse
 import os
-import shutil
 import stat
 import subprocess
 import sys
 from pathlib import Path
 import obs_recovery
+import obs_install_transaction
 from obs_process_policy import tasklist_idle
 
 FILES = ('bin/64bit/camdroid-audio.dll', 'data/locale/en-US.ini')
@@ -30,7 +30,10 @@ def inventory(path):
     result = {}
     for folder, dirs, names in os.walk(path, onerror=lambda e: (_ for _ in ()).throw(e)):
         for name in dirs:
-            regular(Path(folder) / name, True)
+            directory = Path(folder) / name
+            regular(directory, True)
+            if directory.relative_to(path).as_posix() not in ('bin', 'bin/64bit', 'data', 'data/locale'):
+                raise ValueError('Unknown plugin directory; files preserved')
         for name in names:
             p = Path(folder) / name
             regular(p)
@@ -60,46 +63,7 @@ def replace_plugin(root, source, idle, move=os.rename):
     target, backup, stage = paths(root)
     if obs_recovery.pending(root):
         raise ValueError('Pending rollback; explicit recovery required')
-    expected = inventory(source)
-    if exists(stage):
-        raise ValueError('Interrupted transaction; manual recovery required')
-    if exists(target) and inventory(target) == expected:
-        return 'unchanged'
-    if exists(backup):
-        inventory(backup)
-        if not exists(target):
-            raise ValueError('Previous plugin available; recover first')
-    if not idle():
-        return 'deferred'
-    stage.mkdir()
-    try:
-        for rel in FILES:
-            dest = stage / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source / rel, dest)
-        if inventory(stage) != expected:
-            raise ValueError('Staged plugin changed')
-        if not idle():
-            return 'deferred'
-        if exists(backup):
-            shutil.rmtree(backup)
-        if exists(target):
-            move(target, backup)
-        try:
-            if not idle():
-                raise RuntimeError('OBS started during update')
-            move(stage, target)
-            if inventory(target) != expected:
-                raise ValueError('Installed plugin changed')
-        except Exception:
-            if not exists(target) and exists(backup):
-                move(backup, target)
-            # Never delete a possibly loaded or unknown directory.
-            raise
-        return 'installed'
-    finally:
-        if exists(stage):
-            shutil.rmtree(stage)
+    return obs_install_transaction.replace(root, target, backup, stage, source, inventory, FILES, idle, move)
 
 
 def recover(root, idle, move=os.rename):
@@ -117,11 +81,23 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('root', type=Path)
     p.add_argument('source', type=Path)
-    p.add_argument('--recover', action='store_true')
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument('--recover', action='store_true')
+    modes.add_argument('--migrate-legacy', action='store_true')
     a = p.parse_args()
     try:
-        paths(a.root)
+        regular(a.root, True)
+        regular(a.root / 'plugins', True)
         with obs_recovery.deployment_lock(a.root):
+            regular(a.root, True)
+            regular(a.root / 'plugins', True)
+            if a.migrate_legacy:
+                inventory(a.source)
+                migration = obs_install_transaction.migrate_legacy(a.root, inventory, obs_idle)
+                if migration == 'deferred':
+                    print('OBS plugin: deferred')
+                    return 75
+                print('OBS legacy migration: ' + migration)
             result = recover(a.root, obs_idle) if a.recover else replace_plugin(a.root, a.source, obs_idle)
         print('OBS plugin: ' + result)
         return 75 if result == 'deferred' else 0

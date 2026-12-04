@@ -1,8 +1,10 @@
 param(
     [Parameter(Mandatory=$true)][ValidateSet("android","obs")][string]$Component,
     [switch]$Automatic,
-    [switch]$Recover
+    [switch]$Recover,
+    [switch]$MigrateLegacy
 )
+if ($MigrateLegacy -and ($Component -ne "obs" -or $Automatic -or $Recover)) { throw "Migration requires explicit manual OBS update." }
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
@@ -49,6 +51,7 @@ try {
     $Child = Join-Path $PSScriptRoot ("deploy_" + $Component + ".ps1")
     $Args = @("-ExpectedHead", $Head)
     if ($Component -eq "android" -and $Automatic) { $Args += "-Automatic" }
+    if ($MigrateLegacy) { $Args += "-MigrateLegacy" }
     if ($Recover) {
         if ($Component -eq "android") { $Args += "-ReleaseReservation" }
         else { $Args += "-Recover" }

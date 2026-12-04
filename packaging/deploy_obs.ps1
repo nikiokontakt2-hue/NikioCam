@@ -1,4 +1,5 @@
-param([switch]$Recover, [string]$ExpectedHead = "")
+param([switch]$Recover, [string]$ExpectedHead = "", [switch]$MigrateLegacy)
+if ($Recover -and $MigrateLegacy) { throw "Choose recovery or migration." }
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
@@ -36,7 +37,9 @@ try {
     $Dirty = & git -C $Repo status --porcelain --untracked-files=no
     if ($LASTEXITCODE -ne 0 -or $Dirty) { throw "Source changed." }
     if (Get-Process -Name obs64,obs32,obs,NikioCam,CamDroid -ErrorAction SilentlyContinue) { exit 75 }
-    & $Python (Join-Path $PSScriptRoot "obs_deploy.py") $Target $Stage
+    $MigrationArgs = @()
+    if ($MigrateLegacy) { $MigrationArgs += "--migrate-legacy" }
+    & $Python (Join-Path $PSScriptRoot "obs_deploy.py") $Target $Stage @MigrationArgs
     exit $LASTEXITCODE
 } finally {
     if ($Stage -and (Test-Path -LiteralPath $Stage)) { Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue }

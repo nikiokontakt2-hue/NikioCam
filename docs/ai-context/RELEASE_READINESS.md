@@ -76,3 +76,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.05
 63/100 → 63/100 (+0 p.p.), pozostało 37. Zintegrowano lokalne składanie podpisanego kandydata produkcyjnego: APK, host, OBS DLL, instalator, manifest, ZIP. 13/13 izolowanych testów, 4/4 zgodność hashy, brak rzeczywistego podpisania i odbioru. Priorytet dużych obszarów, bez sztucznego wzrostu punktacji.
+
+## Aktualizacja v0.7.06
+63/100 → 63/100 (+0 p.p.), pozostało 37. Migracja znanej starszej wtyczki OBS, zachowanie kopii, odzyskiwanie przerwanych aktualizacji i pierwszej instalacji. 18/18 testów Linux, 6/6 zgodność blobów. Nie zaliczono fizycznego kryterium aktualizacji/rollbacku ani podpisanego RELEASE.
