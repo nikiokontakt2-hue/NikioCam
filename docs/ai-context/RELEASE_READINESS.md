@@ -136,3 +136,6 @@ Rzeczywisty raport użytkownika v0.7.23 potwierdza checkDebugAarMetadata i wymag
 
 ## Etap 1 — v0.7.25
 Zrzut Windows v0.7.24 wskazuje deployment-tests/test_obs_deploy kod 1, po Android APK i konfiguracji środowiska Windows. 11/11 testów Android, brak EXE, kolejka 8. Potwierdzony defekt przenośności fixture symlink (brak danych o konkretnym wyjątku), odrębne obowiązkowe testy reparse i rzeczywisty skip wyłącznie przy Windows 1314; produkcyjna ochrona bez zmian. Pełny zestaw deployment z dowodami liczników i identyfikatorów błędów. 13/13 testów OBS/fixture, 4/4 niezależnych kontroli runnera, 9 kontroli statycznych. Bez pełnego odbioru Windows/RELEASE. 63/100 → 63/100 (+0), pozostało 37.
+
+## Aktualizacja v0.7.26
+63/100 → 63/100 (+0 p.p.), pozostało 37. Najnowszy rzeczywiście dostarczony DEV v0.7.25: 11/11 polityk Java PASS, sdk-missing, brak deployment/RELEASE. Poprawiono wybór kompletnego automatycznego SDK i klasyfikację braku konfiguracji, 14/14 testów Python polityki diagnostycznej PASS. Windows fixtures i pełny odbiór nadal niepotwierdzone. Nie przyznano punktów za sam kod.

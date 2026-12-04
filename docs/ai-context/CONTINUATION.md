@@ -432,3 +432,11 @@ Fresh main dc901e8586ab8d955de192f3c78642bfc91f2565. User screenshot v0.7.24: DE
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.25, pełne testy deployment, DEV i dostawę raportów. Napraw rzeczywiste regresje, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```
+
+## v0.7.26 — SDK discovery and evidence audit
+Fresh main 6ce5a17b967afac6eb8a0b5412a0bc6870ee7fc0. Private Issues #1–#6 and all latest comments checked: delivered same-SHA DEV 20:50:17 UTC, Android policy 11/11, failure sdk-missing before Gradle; #5 heartbeat 20:00 UTC, other channels placeholders. Actual full deployment tests not reached on this attempt; RELEASE, installation and rollback not verified. Root cause of missing SDK still unknown. Independent source defect: first automatic candidate with any SDK marker masks later complete SDK. Prefer complete candidate for exact compile SDK, retain first partial root if none complete, preserve explicit local.properties even when incomplete/invalid. Shared DEV/signed APK/setup resolver; bounded diagnostic markers distinguish invalid local configuration, missing configured root and no automatic root. Added Windows fixtures for precedence and classification, not executed here. Python diagnostic policy: 14/14 unittest PASS, compileall PASS; tested exact two blob hashes checked before publishing. No complete clone in Linux (GitHub DNS unavailable), no PowerShell or physical Windows/Android/OBS tests. No SDK/API/dependency/signature/camera/rollback policy change. No GitHub Actions. 63/100, previous 63, +0, 37 remaining. Title capability unavailable. Next inspect new SDK discovery report, deployment suite, full DEV, signed RELEASE and rollback.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.26, wykrywanie SDK, deployment, pełny DEV i dostawę raportów. Napraw rzeczywiste blokady, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```

@@ -73,3 +73,9 @@ class DiagnosticPolicyTests(unittest.TestCase):
                          {'step': 'sdk'})
         self.assertEqual(normalize_diagnostic({'step': 'gradle-clean', 'gradle_exit': -1}, 'android'),
                          {'step': 'gradle-clean', 'gradle_exit': -1})
+
+    def test_sdk_discovery_categories(self):
+        for step in ('sdk-config-invalid', 'sdk-configured-missing', 'sdk-auto-missing'):
+            value = {'step': step, 'sdk_path': 'C:/Users/private', 'gradle_exit': 1}
+            self.assertEqual(normalize_diagnostic(value, 'android'), {'step': step})
+            self.assertEqual(normalize_diagnostic(value, 'windows'), {})

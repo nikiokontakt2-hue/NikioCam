@@ -1,5 +1,6 @@
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "android_sdk.ps1")
+. (Join-Path $PSScriptRoot "builder_report.ps1")
 $Root = Join-Path ([IO.Path]::GetTempPath()) ("nikio sdk " + [Guid]::NewGuid().ToString("N"))
 $Repo = Join-Path $Root "repo"
 $Sdk = Join-Path $Root "custom sdk"
@@ -16,6 +17,26 @@ try {
     if (@(Get-NikioSdkMissing $Sdk "36").Count) { throw "Complete fixture not detected." }
     if ((Find-NikioAndroidSdk @((Join-Path $Root "missing"),$Sdk)) -cne $Sdk) { throw "Custom SDK not detected." }
     if ($null -ne (Find-NikioAndroidSdk @($Repo))) { throw "Non SDK accepted." }
+    $Partial = Join-Path $Root "partial sdk"
+    New-Item -ItemType Directory -Force -Path (Join-Path $Partial "platform-tools") | Out-Null
+    if ((Resolve-NikioAndroidSdk $Repo @($Partial,$Sdk)) -cne $Sdk) { throw "Complete automatic SDK masked by partial root." }
+    if ((Resolve-NikioAndroidSdk $Repo @($Partial)) -cne $Partial) { throw "Partial root lost for setup." }
+    $Evidence = Join-Path $Root "evidence"
+    New-Item -ItemType Directory -Path $Evidence | Out-Null
+    $Marker = Join-Path $Evidence "android-step.txt"
+    $null = Resolve-NikioAndroidSdk $Repo @((Join-Path $Root "missing")) -EvidenceDir $Evidence
+    if ((Get-Content -Raw -LiteralPath $Marker).Trim() -cne "sdk-auto-missing") { throw "Missing automatic SDK not classified." }
+    $Explicit = Join-Path $Repo "local.properties"
+    [IO.File]::WriteAllText($Explicit,("sdk.dir=" + (ConvertTo-NikioSdkProperty $Partial)))
+    if ((Resolve-NikioAndroidSdk $Repo @($Sdk)) -cne $Partial) { throw "Explicit SDK silently replaced." }
+    [IO.File]::WriteAllText($Explicit,("sdk.dir=" + (ConvertTo-NikioSdkProperty (Join-Path $Root "missing"))))
+    $null = Resolve-NikioAndroidSdk $Repo @($Sdk) -EvidenceDir $Evidence
+    if ((Get-Content -Raw -LiteralPath $Marker).Trim() -cne "sdk-configured-missing") { throw "Missing configured SDK not classified." }
+    [IO.File]::WriteAllText($Explicit,"sdk.dir=relative")
+    $Rejected = $false
+    try { Resolve-NikioAndroidSdk $Repo @($Sdk) -EvidenceDir $Evidence | Out-Null } catch { $Rejected = $true }
+    if (-not $Rejected -or (Get-Content -Raw -LiteralPath $Marker).Trim() -cne "sdk-config-invalid") { throw "Invalid configuration not classified." }
+    Remove-Item -LiteralPath $Explicit
     if ((ConvertTo-NikioSdkProperty 'C:\My SDK\test') -cne 'C\:\\My\ SDK\\test') { throw "Java property escaping failed." }
     if ((ConvertTo-NikioSdkProperty ([string][char]0x0142)) -cne '\u0142') { throw "Unicode path escaping failed." }
     Initialize-NikioAndroidSdk $Repo @($Sdk)

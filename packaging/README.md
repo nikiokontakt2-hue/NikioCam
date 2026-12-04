@@ -79,3 +79,6 @@ Zastępuje wcześniejszy baseline 36, który nie spełnia AAR metadata RTSP-Serv
 
 ## v0.7.25 — testy wdrożenia bez uprawnień administratora
 Test realnego dowiązania może zostać oznaczony jako skipped wyłącznie przy Windows ERROR_PRIVILEGE_NOT_HELD (1314). Niezależny test reparse metadata nadal obowiązkowo sprawdza odrzucenie przez właściwy produkcyjny mechanizm, bez zmiany kodu ochrony i bez nadawania uprawnień. Zestaw deployment wykonuje wszystkie wcześniejsze obowiązkowe moduły i test fixture; nie przyjmuje pustych modułów. Błędy blokują DEV. Liczniki i ograniczone identyfikatory nieudanych testów trafiają do report-DEV i przycisku Kopiuj raport oraz prywatnego kanału, bez surowych wyjątków. Aktualna konfiguracja SDK 37.0 pozostaje bez zmian.
+
+## v0.7.26 — wybór kompletnego SDK
+Automatyczne wykrywanie wybiera pierwsze kompletne SDK dla wymaganego API, zamiast zatrzymać się na pierwszym niepełnym katalogu. Gdy kompletnego nie ma, zachowuje pierwszy wykryty katalog do jawnego przygotowania pakietów. Jawny `local.properties` zachowuje pierwszeństwo i nigdy nie jest nadpisywany. Raport DEV rozróżnia sdk-config-invalid, sdk-configured-missing i sdk-auto-missing; prywatne ścieżki pozostają lokalne. Nie zmieniono API 37.0, licencji, podpisów ani zabezpieczeń wdrożenia. W razie braku SDK użyj istniejącego przycisku Przygotuj Android SDK.

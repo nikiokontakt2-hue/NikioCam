@@ -10,7 +10,8 @@ function ConvertTo-NikioSdkProperty([string]$Path) {
     }
     return $Builder.ToString()
 }
-function Find-NikioAndroidSdk([string[]]$Candidates) {
+function Find-NikioAndroidSdk([string[]]$Candidates,[string]$Api = "") {
+    $First = $null
     foreach ($Candidate in $Candidates) {
         if ([string]::IsNullOrWhiteSpace($Candidate)) { continue }
         try {
@@ -18,11 +19,15 @@ function Find-NikioAndroidSdk([string[]]$Candidates) {
             $Directory = Get-Item -LiteralPath $Candidate -ErrorAction Stop
             if (-not $Directory.PSIsContainer) { continue }
             foreach ($Marker in @("platforms","platform-tools","cmdline-tools","build-tools")) {
-                if (Test-Path -LiteralPath (Join-Path $Directory.FullName $Marker) -PathType Container) { return $Directory.FullName }
+                if (Test-Path -LiteralPath (Join-Path $Directory.FullName $Marker) -PathType Container) {
+                    if (-not $First) { $First = $Directory.FullName }
+                    if (-not $Api -or @(Get-NikioSdkMissing $Directory.FullName $Api).Count -eq 0) { return $Directory.FullName }
+                    break
+                }
             }
         } catch { continue }
     }
-    return $null
+    return $First
 }
 function Test-JavaHome([string]$Path) {
     if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
@@ -135,10 +140,23 @@ function Get-NikioConfiguredSdk([string]$Repo) {
     if ($Decoded -notmatch '^[A-Za-z]:[\\/]' -or $Decoded -match '[\r\n\x00]') { throw "Nieprawidlowy sdk.dir; zachowano ustawienia." }
     return $Decoded
 }
-function Resolve-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-NikioSdkCandidates)) {
-    $Configured = Get-NikioConfiguredSdk $Repo
-    if ($Configured) { return (Find-NikioAndroidSdk @($Configured)) }
-    return (Find-NikioAndroidSdk $Candidates)
+function Resolve-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-NikioSdkCandidates),[string]$EvidenceDir = "") {
+    try { $Configured = Get-NikioConfiguredSdk $Repo }
+    catch {
+        if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-config-invalid" }
+        throw
+    }
+    # Explicit project configuration is authoritative, even if incomplete.
+    if ($Configured) {
+        $Sdk = Find-NikioAndroidSdk @($Configured)
+        if (-not $Sdk -and $EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-configured-missing" }
+        return $Sdk
+    }
+    # For automatic discovery, prefer a complete SDK over the first partial root.
+    # If none is complete, preserve the first root for explicit package setup.
+    $Sdk = Find-NikioAndroidSdk $Candidates (Get-NikioCompileSdk $Repo)
+    if (-not $Sdk -and $EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-auto-missing" }
+    return $Sdk
 }
 function Get-NikioCompileSdk([string]$Repo) {
     $Source = Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")
@@ -178,9 +196,8 @@ function Set-NikioSdkEnvironment([string]$Repo,[string]$Sdk) {
 }
 function Initialize-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-NikioSdkCandidates),[string]$EvidenceDir = "") {
     if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-discover" }
-    $Sdk = Resolve-NikioAndroidSdk $Repo $Candidates
+    $Sdk = Resolve-NikioAndroidSdk $Repo $Candidates -EvidenceDir $EvidenceDir
     if (-not $Sdk) {
-        if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-missing" }
         throw "Nie znaleziono Android SDK. Uzyj przycisku Przygotuj Android SDK w builderze."
     }
     if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-config-write" }
