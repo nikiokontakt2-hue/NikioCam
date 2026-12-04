@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.24. Następna: v0.7.25 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.25. Następna: v0.7.26 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -423,4 +423,12 @@ User provided copied actual v0.7.23 failure: :app:checkDebugAarMetadata, nine is
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.24, dokładne SDK 37.0, AAR metadata i pełny DEV. Napraw potwierdzone blokady, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.25 — Windows deployment fixture portability and actual regression evidence
+Fresh main dc901e8586ab8d955de192f3c78642bfc91f2565. User screenshot v0.7.24: DEV now deployment-tests/test_obs_deploy code 1, 11/11 Android policy tests, no EXE, 8 pending reports. By sequential build_all order Android build and Windows environment setup passed before deployment tests; not full DEV or hardware acceptance. SDK 37.0/AAR workaround no longer blocks this attempt, keep toolchain/dependencies unchanged. Issues #1 older sdk-missing at same SHA and #5 20:00 UTC heartbeat, #2–#4/#6 placeholders; current deployment failure not delivered. Exact Windows test exception not available. Concrete independent portability defect in test_obs_deploy.test_link and test_host_transaction.test_symlink_refused: unconditional creation of real symlink may fail with Windows ERROR_PRIVILEGE_NOT_HELD 1314 under normal user. Four test suites (OBS deployment, host transaction, integrity, installed audit) now use test-only real_link helper: skip real-link integration case only on Windows 1314, propagate other errors. Add independent mandatory per-suite reparse-metadata rejection tests exercising actual production validation using targeted test-only lstat injection. No production OBS/rollback/integrity/audit checks changed; no elevation, Developer Mode changes or test disabling. Actual OBS failure could have another cause; do not assert 1314 occurred without trace. Consolidate all 13 previous deployment modules plus fixture tests into explicit required deployment runner, fail on absent/empty module, actual unittest counts/failed identifiers in deployment.json and existing bounded report allowlist; optional evidence I/O still not a build gate. Copy summary includes failing test identifiers, not raw secrets; full package suite remains required downstream. Actual Linux 13/13 OBS and fixture unittest PASS, 4/4 independent runner checks PASS (subset with real tests, injected missing/empty module, normalized safe evidence); 8 exact staged code/test blob hashes matched, compileall PASS; 9 JS static source checks PASS. Other new Windows/host/audit/integrity tests and full deployment suite not executed here. No Windows native acceptance, actual cause of current failure or report delivery verified. No GitHub Actions. 63/100, previous 63, +0, 37 remaining. Title capability unavailable. Next: automatic update and inspect actual full deployment result; if failing, use new Copy report failed identifiers and actual traceback. No further SDK reinstall requested.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.25, pełne testy deployment, DEV i dostawę raportów. Napraw rzeczywiste regresje, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

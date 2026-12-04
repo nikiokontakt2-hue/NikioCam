@@ -56,7 +56,7 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
         }
         if ($EvidenceDir) {
             $evidence = [ordered]@{}
-            foreach ($suite in @("reporter","receiver","android")) {
+            foreach ($suite in @("reporter","receiver","android","deployment")) {
                 try {
                     $file = Join-Path $EvidenceDir ($suite + ".json")
                     $item = Get-Item -LiteralPath $file -ErrorAction Stop

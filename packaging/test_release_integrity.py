@@ -1,3 +1,4 @@
+from link_test_fixture import real_link, reparse_file
 import hashlib
 import json
 import tempfile
@@ -68,11 +69,13 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError): stage(self.root, self.target, SHA, VERSION)
 
     def test_link_rejected(self):
-        try:
-            (self.host / 'link').symlink_to(self.apk)
-        except OSError:
-            self.skipTest('symlinks unavailable')
+        real_link(self, self.host / 'link', self.apk)
         with self.assertRaises(ValueError): inventory(self.host)
+
+    def test_windows_reparse_refused(self):
+        with reparse_file(self.host / 'link'):
+            with self.assertRaisesRegex(ValueError, 'Links/reparse points'):
+                inventory(self.host)
 
     def test_stage_runtime_modified(self):
         self.prepare()

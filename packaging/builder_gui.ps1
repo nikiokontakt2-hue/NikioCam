@@ -523,6 +523,18 @@ try {
     $CopyButton.Add_Click({
         $Summary=@("NikioCam | BUILDER",$RunValue.Text,$StageValue.Text,$VersionValue.Text,$TargetShaValue.Text,$InstalledShaValue.Text,$BuildValue.Text,$TestsValue.Text,$ReleaseValue.Text,$ReleaseStage.Text,$AutoReleaseValue.Text,$ReportValue.Text,$AndroidValue.Text,$ObsValue.Text) -join [Environment]::NewLine
         $Dev = Read-State (Join-Path $Release "report-DEV.json")
+        if (-not $script:Worker -and $Dev.sha -ceq $script:TargetSha -and $Dev.result -eq "failed") {
+            foreach ($Suite in @("deployment","reporter","receiver","android")) {
+                $Record = $Dev.tests.$Suite
+                if ($Record) {
+                    foreach ($Name in @($Record.failed_tests | Select-Object -First 24)) {
+                        if ($Name -cmatch '^test_[A-Za-z0-9_]{1,64}\.[A-Za-z_][A-Za-z0-9_]{0,63}\.test_[A-Za-z0-9_]{1,64}$' -or ($Suite -eq "android" -and $Name -cmatch '^[A-Za-z]{1,64}Test$')) {
+                            $Summary += [Environment]::NewLine + "FAIL $Suite : $Name"
+                        }
+                    }
+                }
+            }
+        }
         if (-not $script:Worker -and $Dev.sha -ceq $script:TargetSha -and $Dev.result -eq "failed" -and $Dev.diagnostic.step -in @("gradle-clean","gradle-debug")) {
             $Stem = $Dev.diagnostic.step
             $Native = Read-State (Join-Path $Release ($Stem + "-result.json"))

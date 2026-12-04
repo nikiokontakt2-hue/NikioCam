@@ -81,45 +81,11 @@ try {
     }
     Write-Host "NIKIO_STAGE DEV 4/6 Testy regresyjne"
     $ReportStage = "deployment-tests"; $ReportStep = "deployment-suite"
-    $ReportStep = "test_builder_android"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s (Join-Path $PSScriptRoot ".") -p test_builder_android.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Android deployment policy tests failed." }
-    $ReportStep = "test_update_guard"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_update_guard.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "USB update guard tests failed." }
-    $ReportStep = "test_obs_deploy"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_deploy.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS deployment tests failed." }
-    $ReportStep = "test_obs_recovery"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_recovery.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS recovery tests failed." }
-    $ReportStep = "test_release_signing"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_release_signing.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Production APK verification tests failed." }
-    $ReportStep = "test_installer_policy"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_installer_policy.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Installer source policy tests failed." }
-    $ReportStep = "test_obs_process_policy"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_process_policy.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS process inspection tests failed." }
-    $ReportStep = "test_android_outcome"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_android_outcome.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Android installation outcome tests failed." }
-    $ReportStep = "test_diagnostic_policy"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_diagnostic_policy.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Diagnostic policy tests failed." }
-    $ReportStep = "test_component_diagnostic"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_component_diagnostic.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Component diagnostic tests failed." }
-    $ReportStep = "test_obs_install_transaction"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_install_transaction.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS install transaction tests failed." }
-    $ReportStep = "test_obs_install_integration"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_install_integration.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS install integration tests failed." }
-    $ReportStep = "test_host_transaction"
-    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_host_transaction.py
-    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Host transaction tests failed." }
+    $EvidenceRunner = Join-Path $PSScriptRoot "builder_test_evidence.py"
+    $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
+    if ($EvidenceDir) { & $Python $EvidenceRunner deployment $EvidenceDir }
+    else { & $Python $EvidenceRunner deployment }
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Deployment regression suite failed." }
     Write-Host "NIKIO_STAGE DEV 5/6 Odbiornik Windows"
     $ReportStage = "windows"; $ReportStep = "receiver-build"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir

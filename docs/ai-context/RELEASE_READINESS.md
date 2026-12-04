@@ -133,3 +133,6 @@ Rzeczywisty transkrypt Windows v0.7.22 potwierdza 45 skryptów, 43 asercje UI, 6
 
 ## Etap 1 — v0.7.24
 Rzeczywisty raport użytkownika v0.7.23 potwierdza checkDebugAarMetadata i wymaganie API 37 przez RTSP/RootEncoder. Usunięto błędny baseline API 36, jawne compileSdk release(37) minorApiLevel=0, dokładny pakiet platforms;android-37.0 i zgodne wykrywanie, testy regresji identyfikatora oraz diagnostyka. 18/18 testów heartbeat Python, 14 kontroli statycznych. Bez fizycznego PASS, pełnego Gradle i dostawy kolejki. 63/100 → 63/100 (+0), pozostało 37.
+
+## Etap 1 — v0.7.25
+Zrzut Windows v0.7.24 wskazuje deployment-tests/test_obs_deploy kod 1, po Android APK i konfiguracji środowiska Windows. 11/11 testów Android, brak EXE, kolejka 8. Potwierdzony defekt przenośności fixture symlink (brak danych o konkretnym wyjątku), odrębne obowiązkowe testy reparse i rzeczywisty skip wyłącznie przy Windows 1314; produkcyjna ochrona bez zmian. Pełny zestaw deployment z dowodami liczników i identyfikatorów błędów. 13/13 testów OBS/fixture, 4/4 niezależnych kontroli runnera, 9 kontroli statycznych. Bez pełnego odbioru Windows/RELEASE. 63/100 → 63/100 (+0), pozostało 37.

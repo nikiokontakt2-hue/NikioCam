@@ -1,3 +1,4 @@
+from link_test_fixture import real_link, reparse_file
 import os
 import tempfile
 import unittest
@@ -126,7 +127,7 @@ class HostTransactionTests(unittest.TestCase):
         self.assertEqual(fingerprint(self.root / 'CamDroid'), self.old)
 
     def test_symlink_refused(self):
-        (self.candidate / 'link').symlink_to(self.settings)
+        real_link(self, self.candidate / 'link', self.settings)
         with self.assertRaises(ValueError): publish(self.root, self.candidate, lambda: True)
         self.assertEqual(fingerprint(self.current), self.old)
 
@@ -139,3 +140,10 @@ class HostTransactionTests(unittest.TestCase):
         runtime(self.pending, b'pending')
         with self.assertRaises(ValueError): rollback(self.root, lambda: True)
         self.assertEqual(fingerprint(self.current), self.old)
+
+    def test_windows_reparse_refused(self):
+        with reparse_file(self.candidate / 'link'):
+            with self.assertRaisesRegex(ValueError, 'Unsafe runtime path'):
+                publish(self.root, self.candidate, lambda: True)
+        self.assertEqual(fingerprint(self.current), self.old)
+        self.assertEqual(self.settings.read_text(), 'keep settings')

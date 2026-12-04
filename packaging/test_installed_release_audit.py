@@ -1,3 +1,4 @@
+from link_test_fixture import real_link, reparse_file
 import json
 import tempfile
 import unittest
@@ -142,11 +143,14 @@ class InstalledReleaseTests(unittest.TestCase):
     def test_symlink_rejected(self):
         self.pack()
         self.runtime.unlink()
-        try:
-            self.runtime.symlink_to(self.plugin)
-        except OSError:
-            self.skipTest('symlinks unavailable')
+        real_link(self, self.runtime, self.plugin)
         with self.assertRaises(ValueError): self.run_audit()
+
+    def test_windows_reparse_refused(self):
+        self.pack()
+        with reparse_file(self.runtime):
+            with self.assertRaisesRegex(ValueError, 'Unexpected file or reparse point'):
+                self.run_audit()
 
     def test_ambiguous_uninstaller(self):
         self.pack()

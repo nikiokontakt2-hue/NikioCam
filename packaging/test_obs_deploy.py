@@ -1,3 +1,4 @@
+from link_test_fixture import real_link, reparse_file
 import os
 import tempfile
 import unittest
@@ -81,6 +82,14 @@ class ObsDeployTests(unittest.TestCase):
     def test_link(self):
         p = self.source / FILES[0]
         p.unlink()
-        p.symlink_to(self.target / FILES[0])
+        real_link(self, p, self.target / FILES[0])
         with self.assertRaises(ValueError):
             replace_plugin(self.root, self.source, lambda: True)
+
+    def test_windows_reparse_refused(self):
+        old = inventory(self.target)
+        with reparse_file(self.source / FILES[0]):
+            with self.assertRaisesRegex(ValueError, 'Link or reparse point refused'):
+                replace_plugin(self.root, self.source, lambda: True)
+        self.assertEqual(inventory(self.target), old)
+        self.assertFalse(self.backup.exists())

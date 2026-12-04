@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from builder_test_evidence import normalize_evidence, summarize, write_evidence, NAME_LIMIT
+from builder_test_evidence import normalize_evidence, summarize, write_evidence, NAME_LIMIT, DEPLOYMENT_MODULES, main
 from builder_report import safe_report, body
 from test_builder_report import sample
 
@@ -88,6 +88,40 @@ class EvidenceTests(unittest.TestCase):
             with patch('builder_test_evidence.os.replace', side_effect=OSError('secret')):
                 write_evidence(p, 'receiver', record(run=5))
             self.assertEqual(json.loads((p/'receiver.json').read_text()), record())
+
+    def test_deployment_runner_required_modules(self):
+        import sys
+        from unittest.mock import Mock
+        self.assertIn('test_obs_deploy', DEPLOYMENT_MODULES)
+        self.assertIn('test_host_transaction', DEPLOYMENT_MODULES)
+        self.assertIn('test_link_test_fixture', DEPLOYMENT_MODULES)
+        case = unittest.FunctionTestCase(lambda: None)
+        with tempfile.TemporaryDirectory() as folder:
+            original_path = sys.path[:]
+            try:
+                with patch('sys.argv', ['builder_test_evidence.py', 'deployment', folder]), \
+                     patch('builder_test_evidence.unittest.defaultTestLoader.loadTestsFromName',
+                           side_effect=lambda _: unittest.TestSuite([case])) as load:
+                    self.assertEqual(main(), 0)
+                    self.assertEqual([call.args[0] for call in load.call_args_list], list(DEPLOYMENT_MODULES))
+                result = json.loads((Path(folder) / 'deployment.json').read_text())
+                self.assertEqual(result['run'], len(DEPLOYMENT_MODULES))
+                self.assertTrue(result['successful'])
+                with patch('sys.argv', ['builder_test_evidence.py', 'deployment', folder]), \
+                     patch('builder_test_evidence.unittest.defaultTestLoader.loadTestsFromName',
+                           return_value=unittest.TestSuite()):
+                    with self.assertRaisesRegex(RuntimeError, 'Empty required deployment module'):
+                        main()
+            finally:
+                sys.path[:] = original_path
+
+    def test_deployment_identifiers_and_counts(self):
+        value = record(failed_tests=['test_obs_deploy.ObsDeployTests.test_link'])
+        report = safe_report(sample(stage='deployment-tests', result='failed', code=1,
+                                    tests={'deployment': value}), 'DEV')
+        self.assertEqual(report['tests']['deployment']['failed_tests'], value['failed_tests'])
+        self.assertIn('deployment: run=3, failures=1', body(report))
+        self.assertIn('test_obs_deploy.ObsDeployTests.test_link', body(report))
 
     def test_legacy_no_evidence(self):
         self.assertNotIn('tests', safe_report(sample(), 'DEV'))

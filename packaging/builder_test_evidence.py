@@ -7,7 +7,14 @@ import sys
 import unittest
 from pathlib import Path
 
-SUITES = ('reporter', 'receiver', 'android')
+SUITES = ('reporter', 'receiver', 'android', 'deployment')
+DEPLOYMENT_MODULES = (
+    'test_builder_android', 'test_update_guard', 'test_obs_deploy',
+    'test_obs_recovery', 'test_release_signing', 'test_installer_policy',
+    'test_obs_process_policy', 'test_android_outcome', 'test_diagnostic_policy',
+    'test_component_diagnostic', 'test_obs_install_transaction',
+    'test_obs_install_integration', 'test_host_transaction', 'test_link_test_fixture',
+)
 COUNTS = ('run', 'failures', 'errors', 'skipped', 'expected_failures', 'unexpected_successes')
 NAME_LIMIT = 24
 PY_NAME = re.compile(r'test_[A-Za-z0-9_]{1,64}\.[A-Za-z_][A-Za-z0-9_]{0,63}\.test_[A-Za-z0-9_]{1,64}', re.ASCII)
@@ -78,14 +85,24 @@ def write_evidence(directory, suite, record):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('suite', choices=('reporter', 'receiver'))
-    parser.add_argument('directory', type=Path)
+    parser.add_argument('suite', choices=('reporter', 'receiver', 'deployment'))
+    parser.add_argument('directory', type=Path, nargs='?')
     args = parser.parse_args()
     sys.path.insert(0, str(Path.cwd()))
-    start = Path(__file__).resolve().parent if args.suite == 'reporter' else Path.cwd() / 'tests'
-    suite = unittest.defaultTestLoader.discover(str(start), pattern='test_*.py')
+    start = Path(__file__).resolve().parent if args.suite in ('reporter', 'deployment') else Path.cwd() / 'tests'
+    if args.suite == 'deployment':
+        sys.path.insert(0, str(start))
+        suite = unittest.TestSuite()
+        for module in DEPLOYMENT_MODULES:
+            tests = unittest.defaultTestLoader.loadTestsFromName(module)
+            if not tests.countTestCases():
+                raise RuntimeError('Empty required deployment module: ' + module)
+            suite.addTests(tests)
+    else:
+        suite = unittest.defaultTestLoader.discover(str(start), pattern='test_*.py')
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    write_evidence(args.directory, args.suite, summarize(result))
+    if args.directory is not None:
+        write_evidence(args.directory, args.suite, summarize(result))
     return 0 if result.wasSuccessful() else 1
 
 
