@@ -76,6 +76,18 @@ class HeartbeatTests(unittest.TestCase):
         self.assertNotIn('sdk_setup_package', result)
         self.assertNotIn('sdk_setup_reason', result)
 
+    def test_minor_sdk_package_identity(self):
+        for package in ('platforms;android-37.0', 'platforms;android-37.1', 'platforms;android-36'):
+            state = dict(sdk_setup_status='failed', sdk_setup_step='packages', sdk_setup_code=1,
+                         sdk_setup_package=package, sdk_setup_missing=[package])
+            self.assertEqual(normalize_metadata(state), state)
+        for package in ('platforms;android-37.0/private', 'platforms;android-37.0.1', 'platforms;android-37.xyz'):
+            state = dict(sdk_setup_status='failed', sdk_setup_step='packages', sdk_setup_code=1,
+                         sdk_setup_package=package, sdk_setup_missing=[package])
+            result = normalize_metadata(state)
+            self.assertNotIn('sdk_setup_package', result)
+            self.assertNotIn('sdk_setup_missing', result)
+
     def test_no_build_success_claim(self):
         payload, _ = heartbeat_payload(HOUR, 'no_reports', {})
         self.assertIn('not a build, deployment or device-test result', payload['body'])

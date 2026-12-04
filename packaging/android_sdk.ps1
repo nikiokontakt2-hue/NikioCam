@@ -141,11 +141,22 @@ function Resolve-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-Nik
     return (Find-NikioAndroidSdk $Candidates)
 }
 function Get-NikioCompileSdk([string]$Repo) {
-    $Match = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")),'(?m)^\s*compileSdk\s+(\d{1,3})\b')
-    if (-not $Match.Success) { throw "Nie odczytano compileSdk." }
-    return $Match.Groups[1].Value
+    $Source = Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")
+    # Match the explicit released minor-SDK DSL; use the exact same identifier for
+    # Gradle, sdkmanager and the on-disk platform directory. No aliases or fallback.
+    $Minor = [regex]::Matches($Source,'(?m)^[ \t]*compileSdk\s*\{\s*version\s*=\s*release\((\d{1,3})\)\s*\{\s*minorApiLevel\s*=\s*(\d{1,2})\s*\}\s*\}')
+    $Legacy = [regex]::Matches($Source,'(?m)^[ \t]*compileSdk\s+(?:=\s*)?(\d{1,3})[ \t]*\r?$')
+    $Declarations = [regex]::Matches($Source,'(?m)^[ \t]*compileSdk(?:\s|\{)')
+    if ($Declarations.Count -ne 1 -or $Minor.Count + $Legacy.Count -ne 1) { throw "Nie odczytano jednoznacznego compileSdk." }
+    if ($Minor.Count -eq 1) {
+        return ($Minor[0].Groups[1].Value + "." + $Minor[0].Groups[2].Value)
+    }
+    $Api = $Legacy[0].Groups[1].Value
+    if ([int]$Api -ge 37) { throw "API 37+ wymaga jawnego minorApiLevel (np. 37.0)." }
+    return $Api
 }
 function Get-NikioSdkMissing([string]$Sdk,[string]$Api) {
+    if ($Api -cnotmatch '^\d{1,3}(?:\.\d{1,2})?$' -or ([int]($Api.Split('.')[0]) -ge 37 -and $Api -notmatch '\.')) { throw "Nieprawidlowy identyfikator platformy SDK." }
     if (-not (Test-Path -LiteralPath (Join-Path $Sdk ("platforms\android-" + $Api + "\android.jar")) -PathType Leaf)) { "platforms;android-$Api" }
     # AGP 9.3 uses Build Tools 36.0.0 by default.
     if (-not (Test-Path -LiteralPath (Join-Path $Sdk "build-tools\36.0.0\lib\apksigner.jar") -PathType Leaf) -or
@@ -183,7 +194,7 @@ function Initialize-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-
 # sdkmanager.bat is a CMD wrapper. Avoid passing semicolon-separated identifiers
 # through Windows PowerShell native-command quoting and CMD parsing.
 function New-NikioSdkPackageFile([string]$Directory,[string]$PackageId,[string]$Api) {
-    if ($Api -cnotmatch '^\d{1,3}$' -or $PackageId -cnotin @("platforms;android-$Api","build-tools;36.0.0","platform-tools")) { throw "Nieprawidlowy identyfikator pakietu SDK." }
+    if ($Api -cnotmatch '^\d{1,3}(?:\.\d{1,2})?$' -or ([int]($Api.Split('.')[0]) -ge 37 -and $Api -notmatch '\.') -or $PackageId -cnotin @("platforms;android-$Api","build-tools;36.0.0","platform-tools")) { throw "Nieprawidlowy identyfikator pakietu SDK." }
     $Path = Join-Path $Directory ("sdk-package-" + [Guid]::NewGuid().ToString("N") + ".txt")
     [IO.File]::WriteAllText($Path,$PackageId + [Environment]::NewLine,[Text.Encoding]::ASCII)
     return $Path

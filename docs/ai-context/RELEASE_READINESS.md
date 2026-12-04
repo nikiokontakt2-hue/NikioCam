@@ -130,3 +130,6 @@ Ekran v0.7.21 identyfikuje SDK packages / manager-exit / platforms;android-37 / 
 
 ## Etap 1 — v0.7.23
 Rzeczywisty transkrypt Windows v0.7.22 potwierdza 45 skryptów, 43 asercje UI, 6 parsera SHA, 24 DPAPI, atomowy zapis, WPF 51 kontrolek i testy SDK PASS, SDK gotowy. DEV nadal assembleDebug failed; brak natywnego wyjścia w transkrypcji. Naprawiono przechwytywanie obu strumieni, kod procesu i filtrowane pola diagnostyki; 13/13 testów Python, 13 kontroli statycznych. Nowy test procesu Windows oczekuje na lokalny DEV. 63/100 → 63/100 (+0), pozostało 37; bez pełnego odbioru.
+
+## Etap 1 — v0.7.24
+Rzeczywisty raport użytkownika v0.7.23 potwierdza checkDebugAarMetadata i wymaganie API 37 przez RTSP/RootEncoder. Usunięto błędny baseline API 36, jawne compileSdk release(37) minorApiLevel=0, dokładny pakiet platforms;android-37.0 i zgodne wykrywanie, testy regresji identyfikatora oraz diagnostyka. 18/18 testów heartbeat Python, 14 kontroli statycznych. Bez fizycznego PASS, pełnego Gradle i dostawy kolejki. 63/100 → 63/100 (+0), pozostało 37.

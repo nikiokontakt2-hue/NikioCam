@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.23. Następna: v0.7.24 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.24. Następna: v0.7.25 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -415,4 +415,12 @@ Fresh main 2ec394a8c5f169f984868082889e1d3b76273a17. User supplied actual local 
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.23, rzeczywiste stdout/stderr Gradle, kod i kategorię błędu, pełny DEV. Napraw ustaloną przyczynę, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.24 — fix confirmed AAR metadata blocker and SDK minor platform identity
+User provided copied actual v0.7.23 failure: :app:checkDebugAarMetadata, nine issues, visible RTSP-Server 1.4.2 and RootEncoder library/encoder/rtmp 2.8.0 require compile API 37 or later; current 36 incompatible. Previous API 36 change was incorrect because source-only API review missed dependency AAR requirements. Earlier platforms;android-37 install failed; upstream published platform identifiers include minor version. Verified AGP CompileSdkSpec release(minorApiLevel) API (added 8.13.0) https://developer.android.com/reference/tools/gradle-api/9.3/com/android/build/api/dsl/CompileSdkSpec and independently documented actual platform android-37.0 / workaround minorApiLevel=0 https://github.com/actions/runner-images/issues/13859 and https://github.com/flutter/flutter/issues/192478. Official Android minor API DSL https://developer.android.com/blog/posts/android-17-qpr-2-is-live-in-aosp . Restore compile API 37 using explicit release(37) { minorApiLevel = 0 }. Keep targetSdk 35, minSdk 23, AGP 9.3.1, Gradle 9.5, exact dependencies, signatures, camera implementation unchanged. SDK setup parses exact DSL and requests platforms;android-37.0, verifies platforms/android-37.0/android.jar, rejects bare 37+ and ambiguous declarations, allows legacy integer <=36, no aliases or bypass of AAR metadata. GUI distinguishes previous SDK setup API from required API and displays setup 37.0. Heartbeat allows bounded minor platform IDs without arbitrary paths. Preserve existing SDK packages and license consent. New Windows fixture checks exact 37.0 identity against installed 36/37/37.1, package file and parser rejection; not executed on Windows here. Actual 18/18 heartbeat unittest PASS in Linux with both exact source/test blob hashes matched, compileall PASS; 14 JS source checks PASS. Full SDK download, all nine AAR compatibility checks, real DEV and signed RELEASE still require local evidence. Issues #1–#6 checked: #1 older sdk-missing at current SHA, #5 prior heartbeat, other placeholders; user's current report queue 7, actual transport recovery unverified. No credential changes or repeated login requested. User should click Przygotuj Android SDK 37.0 after automatic update and approve license if prompted; DEV retries on successful setup. No GitHub Actions. 63/100, previous 63, +0, 37 remaining. Title capability unavailable.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.24, dokładne SDK 37.0, AAR metadata i pełny DEV. Napraw potwierdzone blokady, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

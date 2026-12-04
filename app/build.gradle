@@ -32,15 +32,20 @@ android {
         }
     }
     namespace 'com.wificamobs.app'
-    // Android 16 compile platform; target/runtime behavior remains unchanged.
-    compileSdk 36
+    // RootEncoder 2.8.0 and RTSP-Server 1.4.2 require API 37.
+    // API 37 platform packages include the minor version in their SDK identifier.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 0
+        }
+    }
 
     defaultConfig {
         applicationId 'com.wificamobs.app'
         minSdk 23
         targetSdk 35
-        versionCode 723
-        versionName '0.7.23-nikio'
+        versionCode 724
+        versionName '0.7.24-nikio'
     }
 
     buildFeatures {

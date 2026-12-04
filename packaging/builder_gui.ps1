@@ -4,6 +4,7 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 . (Join-Path $PSScriptRoot "builder_ui_policy.ps1")
 . (Join-Path $PSScriptRoot "gradle_capture.ps1")
+. (Join-Path $PSScriptRoot "android_sdk.ps1")
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 $WorkerPath = Join-Path $PSScriptRoot "watch_builder.ps1"
@@ -263,8 +264,11 @@ function Refresh-BuildState {
     }
     $FailureDetail = Get-NikioDevFailure $DevReport $script:TargetSha
     $SdkState = Read-State (Join-Path $Release "sdk-setup.json")
-    if ($SdkState.status -eq "ready") { $SdkButton.Content="Android SDK gotowy / sprawdz" }
-    elseif ($SdkState.status -eq "failed") { $SdkButton.Content="Ponow przygotowanie SDK"; if ($SdkState.step -match '^[a-z-]+$' -and $SdkState.package -match '^(platforms;android-\d{1,3}|build-tools;36\.0\.0|platform-tools)$') { $SdkButton.ToolTip = "Blad: " + $SdkState.package + " / " + $SdkState.step } else { $SdkButton.ToolTip = "Blad konfiguracji: zobacz log USB/OBS" } }
+    $RequiredSdk = ""
+    try { $RequiredSdk = Get-NikioCompileSdk $Repo } catch {}
+    if ($SdkState.status -eq "ready" -and $RequiredSdk -and $SdkState.api -ceq $RequiredSdk) { $SdkButton.Content="Android SDK gotowy / sprawdz"; $SdkButton.ToolTip = "API " + $RequiredSdk }
+    elseif ($SdkState.status -eq "ready" -and $RequiredSdk) { $SdkButton.Content="Przygotuj Android SDK " + $RequiredSdk; $SdkButton.ToolTip = "Wymagana inna platforma SDK; zachowaj dotychczasowe pakiety." }
+    elseif ($SdkState.status -eq "failed") { $SdkButton.Content="Ponow przygotowanie SDK"; if ($SdkState.step -match '^[a-z-]+$' -and $SdkState.package -match '^(platforms;android-\d{1,3}(?:\.\d{1,2})?|build-tools;36\.0\.0|platform-tools)$') { $SdkButton.ToolTip = "Blad: " + $SdkState.package + " / " + $SdkState.step } else { $SdkButton.ToolTip = "Blad konfiguracji: zobacz log USB/OBS" } }
     else { $SdkButton.Content="Przygotuj Android SDK" }
     Set-Label $BuildValue $(if ($FailureDetail) {$FailureDetail} else {$Text}) $Color
     if (-not $script:Worker -and -not $script:Closing) {

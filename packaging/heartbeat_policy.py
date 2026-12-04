@@ -41,10 +41,10 @@ def normalize_metadata(value):
         if type(native) is int and -2147483648 <= native <= 2147483647:
             fields['sdk_setup_native_code'] = native
         package = value.get('sdk_setup_package')
-        if isinstance(package, str) and re.fullmatch(r'platforms;android-\d{1,3}|build-tools;36\.0\.0|platform-tools', package):
+        if isinstance(package, str) and re.fullmatch(r'platforms;android-\d{1,3}(?:\.\d{1,2})?|build-tools;36\.0\.0|platform-tools', package):
             fields['sdk_setup_package'] = package
         missing = value.get('sdk_setup_missing')
-        if isinstance(missing, list) and len(missing) <= 3 and all(isinstance(item, str) and re.fullmatch(r'platforms;android-\d{1,3}|build-tools;36\.0\.0|platform-tools', item) for item in missing):
+        if isinstance(missing, list) and len(missing) <= 3 and all(isinstance(item, str) and re.fullmatch(r'platforms;android-\d{1,3}(?:\.\d{1,2})?|build-tools;36\.0\.0|platform-tools', item) for item in missing):
             fields['sdk_setup_missing'] = missing
     return fields
 
