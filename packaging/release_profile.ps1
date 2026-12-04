@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot "atomic_file.ps1")
+. (Join-Path $PSScriptRoot "android_sdk.ps1")
 # Production profile: encrypted at rest, tied to the current Windows user.
 function Get-NikioReleaseNames {
     @("NIKIO_RELEASE_JAVA","NIKIO_RELEASE_APKSIGNER_JAR","NIKIO_RELEASE_SIGNTOOL",
@@ -119,7 +120,11 @@ function Find-NikioReleaseTools([hashtable]$Values) {
         $Values["NIKIO_RELEASE_JAVA"] = [string]($Candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1)
     }
     if (-not $Values["NIKIO_RELEASE_APKSIGNER_JAR"]) {
-        $Roots = @($env:ANDROID_SDK_ROOT,$env:ANDROID_HOME,(Join-Path $env:LOCALAPPDATA "Android\Sdk"))
+        $Roots = @(Get-NikioSdkCandidates)
+        try {
+            $Configured = Resolve-NikioAndroidSdk (Split-Path -Parent $PSScriptRoot)
+            if ($Configured) { $Roots = @($Configured) + $Roots }
+        } catch {}
         foreach ($Root in $Roots) {
             if (-not $Root) { continue }
             $Tools = Join-Path $Root "build-tools"

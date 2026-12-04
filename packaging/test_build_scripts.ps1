@@ -158,3 +158,13 @@ if (-not $GuiSource.Contains('reports-disabled') -or $GuiSource.Contains('"auth"
     throw "Automatic reporting/opt-out contract broken."
 }
 Write-Host "PASS: automatic credential reuse and persistent opt-out source policy."
+
+$SdkSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "setup_android_sdk.ps1")
+if (-not $GuiSource.Contains('Start-SdkSetup') -or
+    -not $GuiSource.Contains('if ($Mode -eq "SDK" -and $Code -eq 0) { $script:RetryNext=$true;') -or
+    -not $SdkSource.Contains('Enter-NikioBuildLock $Repo') -or
+    -not $SdkSource.Contains('https://dl.google.com/android/repository/') -or
+    -not $SdkSource.Contains('Get-FileHash -LiteralPath $Zip -Algorithm SHA256') -or
+    -not $SdkSource.Contains('& $Manager "--sdk_root=$Sdk" --install @Missing') -or
+    -not $SdkSource.Contains('Save-SdkSetupState')) { throw "SDK setup contract broken." }
+Write-Host "PASS: explicit SDK setup, checksum and DEV retry source policy."

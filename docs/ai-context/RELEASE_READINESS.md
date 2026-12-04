@@ -118,3 +118,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Etap 1 — v0.7.19
 Zrzut Windows potwierdza start WPF v0.7.18 i 11 testów polityk Java PASS. DEV nadal kod 1 po testach, przed potwierdzonym APK/EXE. Automatyczne raportowanie domyślnie aktywne na polecenie użytkownika, z istniejącymi poświadczeniami oraz trwałym wyłączeniem; rozszerzone wykrywanie SDK i czytelna diagnostyka podetapu. 56/56 izolowanych testów Python, 16 kontroli statycznych. Bez pełnego odbioru Windows/RELEASE/instalacji. 63/100 → 63/100 (+0), pozostało 37.
+
+## Etap 1 — v0.7.20
+Potwierdzono rzeczywisty automatyczny raport v0.7.19 (Issues #1 i #5, SHA f6b7472666bf9a71543ce63fdd631fef120977fb), 11/11 Java PASS, DEV android/sdk kod 1. Raportowanie działa bez ręcznego logowania. Dodano przygotowanie SDK i ponowienie DEV po odbiorze pakietów, diagnostykę bez ścieżek/sekretów. 58/58 testów Python, 15 kontroli statycznych. Windows SDK setup i pełny build oczekują na dowody. 63/100 → 63/100 (+0), pozostało 37; bez zaliczenia nieukończonych kryteriów.

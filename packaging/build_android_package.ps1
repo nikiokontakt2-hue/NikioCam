@@ -18,66 +18,6 @@ if (-not (Test-Path $Gradle)) {
     throw "Nie znaleziono gradlew.bat w $Repo"
 }
 
-function Test-JavaHome([string]$Path) {
-    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
-    return ((Test-Path (Join-Path $Path "bin\java.exe")) -and (Test-Path (Join-Path $Path "bin\javac.exe")))
-}
-
-function Configure-Java {
-    # 1) Respeite JAVA_HOME existente quando ele for valido.
-    if (Test-JavaHome $env:JAVA_HOME) {
-        $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
-        Write-Host "Java wykryta przez JAVA_HOME: $env:JAVA_HOME"
-        return
-    }
-
-    # 2) Se java ja estiver no PATH, tente derivar JAVA_HOME dele.
-    $JavaCmd = Get-Command java.exe -ErrorAction SilentlyContinue
-    if ($JavaCmd) {
-        try {
-            $JavaExe = (Get-Item $JavaCmd.Source).FullName
-            $Derived = Split-Path -Parent (Split-Path -Parent $JavaExe)
-            if (Test-JavaHome $Derived) {
-                $env:JAVA_HOME = $Derived
-                $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
-                Write-Host "Java wykryta przez PATH: $env:JAVA_HOME"
-                return
-            }
-        } catch {
-            # Continua para a deteccao do JBR do Android Studio.
-        }
-    }
-
-    # 3) Android Studio traz um JDK/JBR proprio. Esse e o caminho mais comum
-    #    e evita obrigar o usuario final/dev a instalar outro Java separado.
-    $Candidates = @(
-        (Join-Path $env:ProgramFiles "Android\Android Studio\jbr"),
-        (Join-Path $env:ProgramFiles "Android\Android Studio\jre"),
-        (Join-Path $env:LOCALAPPDATA "Programs\Android Studio\jbr"),
-        (Join-Path $env:LOCALAPPDATA "Programs\Android Studio\jre")
-    )
-
-    foreach ($Candidate in $Candidates) {
-        if (Test-JavaHome $Candidate) {
-            $env:JAVA_HOME = $Candidate
-            $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
-            Write-Host "Java wykryta w Android Studio: $env:JAVA_HOME"
-            return
-        }
-    }
-
-    throw @"
-Nie znaleziono Java/JDK.
-
-O Android Studio normalmente inclui um JBR em:
-  C:\Program Files\Android\Android Studio\jbr
-
-Se seu Android Studio estiver em outro local, defina JAVA_HOME antes de executar:
-  `$env:JAVA_HOME = 'CAMINHO_DO_JDK'
-  `$env:Path = "`$env:JAVA_HOME\bin;`$env:Path"
-"@
-}
-
 Set-NikioDiagnosticStep $EvidenceDir "android" "jdk"
 Configure-Java
 
@@ -130,7 +70,7 @@ try {
 }
 
 Set-NikioDiagnosticStep $EvidenceDir "android" "sdk"
-Initialize-NikioAndroidSdk $Repo
+Initialize-NikioAndroidSdk $Repo -EvidenceDir $EvidenceDir
 
 Push-Location $Repo
 try {

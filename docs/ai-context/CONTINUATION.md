@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.19. Następna: v0.7.20 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.20. Następna: v0.7.21 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -383,4 +383,12 @@ User screenshot: actual WPF v0.7.18 launched on Windows, target c90619633899, DE
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, CONTINUATION.md, BUILDER_UI_STANDARD.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.19, automatyczne raportowanie bez logowania, podetap Android DEV i pełny build. Napraw potwierdzone blokady, testuj RELEASE i rollback. NIKIO STANDARD 2.8, duże paczki, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.20 — real reports confirmed, SDK provisioning
+Windows screenshot and actual private Issues #1 and #5 confirm automatic reporting without re-login, same f6b7472666bf9a71543ce63fdd631fef120977fb, 11/11 Android Java tests, DEV failed android/sdk (4880 ms), queue 0; prior v0.7.18 same SDK step. Exact nested exception unknown; no RELEASE, USB, OBS or runtime reports yet. Other Issues #2–#4/#6 still placeholders. No manual report action needed. Extended SDK detection from current/user/machine environment, ADB path, standard SDK paths and existing Java properties; preserve local.properties and configured SDK root, never overwrite. Shared Java and SDK discovery used by DEV, signed APK, USB and signing tool suggestions. Explicit Przygotuj Android SDK button opens a visible setup process under checkout lock, no admin/phone installation. Reuses valid tools and installs missing packages using official sdkmanager; if absent, downloads pinned Windows command-line tools 15859902 from dl.google.com and checks published SHA256 before extraction/execution. Official references: https://developer.android.com/studio/ and https://developer.android.com/tools/sdkmanager and https://developer.android.com/build/releases/agp-9-3-0-release-notes . Keep compileSdk 37, build-tools 36.0.0 per AGP 9.3 default, platform-tools. SDK manager displays licenses for actual user decision, no silent acceptance. On success retry DEV immediately if not paused; preserve manual pause/close. Diagnostics distinguish discovery/missing/config-write/packages; bounded SDK setup status in heartbeat. Display target version from same-SHA report after reload. 58/58 Python tests (existing 56 plus SDK heartbeat/context, expanded diagnostic steps), compileall PASS; 10 test/dependency blobs identical; 15 JS source checks, 51 WPF bindings. Expanded Windows SDK fixtures wired but not run locally; actual download, sdkmanager, licensing and Windows build not verified. 63/100, previous 63, +0, 37 remaining; first real reporter success is evidence but full criteria 08/09/10/11 remain incomplete. No GitHub Actions. Title unavailable.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md, BUILDER_UI_STANDARD.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.20, SDK, automatyczny retry DEV, raporty i RELEASE. Napraw rzeczywiste blokady, testuj instalację i rollback. Duże paczki, dokumentuj, commituj. Bez GitHub Actions.
 ```

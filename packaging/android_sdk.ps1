@@ -24,27 +24,158 @@ function Find-NikioAndroidSdk([string[]]$Candidates) {
     }
     return $null
 }
-function Initialize-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @($env:ANDROID_HOME,$env:ANDROID_SDK_ROOT,(Join-Path $env:LOCALAPPDATA "Android\Sdk"))) {
-    $Properties = Join-Path $Repo "local.properties"
-    if (Test-Path -LiteralPath $Properties) {
-        if (-not (Test-Path -LiteralPath $Properties -PathType Leaf)) { throw "local.properties nie jest plikiem." }
-        Write-Host "Android SDK: zachowano istniejacy local.properties."
+function Test-JavaHome([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    return ((Test-Path (Join-Path $Path "bin\java.exe")) -and (Test-Path (Join-Path $Path "bin\javac.exe")))
+}
+
+function Configure-Java {
+    # Refresh the installed machine/user environment without restarting the builder.
+    if (-not (Test-JavaHome $env:JAVA_HOME)) {
+        foreach ($Scope in @('User','Machine')) {
+            $HomePath = [Environment]::GetEnvironmentVariable('JAVA_HOME',$Scope)
+            if (Test-JavaHome $HomePath) { $env:JAVA_HOME = $HomePath; break }
+        }
+    }
+    # Use an existing valid Java installation.
+    if (Test-JavaHome $env:JAVA_HOME) {
+        $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
+        Write-Host "Java wykryta przez JAVA_HOME: $env:JAVA_HOME"
         return
     }
-    $Sdk = Find-NikioAndroidSdk $Candidates
-    if (-not $Sdk) { throw "Nie znaleziono Android SDK. Ustaw ANDROID_HOME lub zainstaluj SDK w Android Studio (SDK Manager). Nie zmieniono konfiguracji." }
-    $Content = "sdk.dir=" + (ConvertTo-NikioSdkProperty $Sdk) + [Environment]::NewLine
-    $Temp = Join-Path $Repo (".sdk-" + [Guid]::NewGuid().ToString("N") + ".tmp")
-    try {
-        [IO.File]::WriteAllText($Temp,$Content,[Text.Encoding]::ASCII)
-        # A concurrent user-created properties file must not be overwritten.
-        [IO.File]::Move($Temp,$Properties)
-    } finally { if (Test-Path -LiteralPath $Temp) { Remove-Item -LiteralPath $Temp -Force -ErrorAction SilentlyContinue } }
+
+    # 2) Se java ja estiver no PATH, tente derivar JAVA_HOME dele.
+    $JavaCmd = Get-Command java.exe -ErrorAction SilentlyContinue
+    if ($JavaCmd) {
+        try {
+            $JavaExe = (Get-Item $JavaCmd.Source).FullName
+            $Derived = Split-Path -Parent (Split-Path -Parent $JavaExe)
+            if (Test-JavaHome $Derived) {
+                $env:JAVA_HOME = $Derived
+                $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
+                Write-Host "Java wykryta przez PATH: $env:JAVA_HOME"
+                return
+            }
+        } catch {
+            # Continua para a deteccao do JBR do Android Studio.
+        }
+    }
+
+    # 3) Android Studio traz um JDK/JBR proprio. Esse e o caminho mais comum
+    #    e evita obrigar o usuario final/dev a instalar outro Java separado.
+    $Candidates = @(
+        (Join-Path $env:ProgramFiles "Android\Android Studio\jbr"),
+        (Join-Path $env:ProgramFiles "Android\Android Studio\jre"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Android Studio\jbr"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Android Studio\jre")
+    )
+
+    foreach ($Candidate in $Candidates) {
+        if (Test-JavaHome $Candidate) {
+            $env:JAVA_HOME = $Candidate
+            $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
+            Write-Host "Java wykryta w Android Studio: $env:JAVA_HOME"
+            return
+        }
+    }
+
+    throw @"
+Nie znaleziono Java/JDK.
+
+O Android Studio normalmente inclui um JBR em:
+  C:\Program Files\Android\Android Studio\jbr
+
+Se seu Android Studio estiver em outro local, defina JAVA_HOME antes de executar:
+  `$env:JAVA_HOME = 'CAMINHO_DO_JDK'
+  `$env:Path = "`$env:JAVA_HOME\bin;`$env:Path"
+"@
+}
+
+
+function Get-NikioSdkCandidates {
+    $List = @($env:ANDROID_HOME,$env:ANDROID_SDK_ROOT)
+    foreach ($Scope in @("User","Machine")) {
+        foreach ($Name in @("ANDROID_HOME","ANDROID_SDK_ROOT")) {
+            $List += [Environment]::GetEnvironmentVariable($Name,$Scope)
+        }
+    }
+    $List += (Join-Path $env:LOCALAPPDATA "Android\Sdk")
+    $List += (Join-Path $env:USERPROFILE "Android\Sdk")
+    if ($env:ProgramFiles) { $List += Join-Path $env:ProgramFiles "Android\android-sdk" }
+    $Adb = Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($Adb) {
+        $Parent = Split-Path -Parent $Adb.Source
+        if ((Split-Path -Leaf $Parent) -ieq "platform-tools") { $List += Split-Path -Parent $Parent }
+    }
+    return @($List | Where-Object { $_ } | Select-Object -Unique)
+}
+function Get-NikioConfiguredSdk([string]$Repo) {
+    $Path = Join-Path $Repo "local.properties"
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $Item = Get-Item -LiteralPath $Path -ErrorAction Stop
+    if ($Item.PSIsContainer -or $Item.Length -gt 65536) { throw "Nieprawidlowy local.properties." }
+    $Text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Item.FullName))
+    $MatchesFound = [regex]::Matches($Text,'(?m)^[ \t]*sdk\.dir[ \t]*[=:][ \t]*([^\r\n]+)')
+    if (-not $MatchesFound.Count) { return }
+    if ($MatchesFound.Count -ne 1) { throw "Niejednoznaczny sdk.dir; zachowano ustawienia." }
+    $Raw = $MatchesFound[0].Groups[1].Value
+    # Java properties escaping; do not rewrite the existing file.
+    $Decoded = [regex]::Replace($Raw,'\\(u[0-9a-fA-F]{4}|.)',[Text.RegularExpressions.MatchEvaluator]{
+        param($Match)
+        $Value = $Match.Groups[1].Value
+        if ($Value -cmatch '^u[0-9a-fA-F]{4}$') { return [string][char][Convert]::ToInt32($Value.Substring(1),16) }
+        switch -CaseSensitive ($Value) {
+            't' { return [string][char]9 }
+            'r' { return [string][char]13 }
+            'n' { return [string][char]10 }
+            'f' { return [string][char]12 }
+            default { return $Value }
+        }
+    })
+    if ($Decoded -notmatch '^[A-Za-z]:[\\/]' -or $Decoded -match '[\r\n\x00]') { throw "Nieprawidlowy sdk.dir; zachowano ustawienia." }
+    return $Decoded
+}
+function Resolve-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-NikioSdkCandidates)) {
+    $Configured = Get-NikioConfiguredSdk $Repo
+    if ($Configured) { return (Find-NikioAndroidSdk @($Configured)) }
+    return (Find-NikioAndroidSdk $Candidates)
+}
+function Get-NikioCompileSdk([string]$Repo) {
+    $Match = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")),'(?m)^\s*compileSdk\s+(\d{1,3})\b')
+    if (-not $Match.Success) { throw "Nie odczytano compileSdk." }
+    return $Match.Groups[1].Value
+}
+function Get-NikioSdkMissing([string]$Sdk,[string]$Api) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Sdk ("platforms\android-" + $Api + "\android.jar")) -PathType Leaf)) { "platforms;android-$Api" }
+    # AGP 9.3 uses Build Tools 36.0.0 by default.
+    if (-not (Test-Path -LiteralPath (Join-Path $Sdk "build-tools\36.0.0\lib\apksigner.jar") -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $Sdk "build-tools\36.0.0\aapt2.exe") -PathType Leaf)) { "build-tools;36.0.0" }
+    if (-not (Test-Path -LiteralPath (Join-Path $Sdk "platform-tools\adb.exe") -PathType Leaf)) { "platform-tools" }
+}
+function Set-NikioSdkEnvironment([string]$Repo,[string]$Sdk) {
+    $Properties = Join-Path $Repo "local.properties"
+    if (-not (Test-Path -LiteralPath $Properties)) {
+        $Content = "sdk.dir=" + (ConvertTo-NikioSdkProperty $Sdk) + [Environment]::NewLine
+        $Temp = Join-Path $Repo (".sdk-" + [Guid]::NewGuid().ToString("N") + ".tmp")
+        try {
+            [IO.File]::WriteAllText($Temp,$Content,[Text.Encoding]::ASCII)
+            [IO.File]::Move($Temp,$Properties)
+        } finally { if (Test-Path -LiteralPath $Temp) { Remove-Item -LiteralPath $Temp -Force -ErrorAction SilentlyContinue } }
+    }
     $env:ANDROID_HOME = $Sdk
     $env:ANDROID_SDK_ROOT = $Sdk
-    Write-Host "Android SDK: znaleziono zainstalowane narzedzia; utworzono local.properties."
-    $Api = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")),'(?m)^\s*compileSdk\s+(\d+)\b')
-    if ($Api.Success -and -not (Test-Path -LiteralPath (Join-Path $Sdk ("platforms\android-" + $Api.Groups[1].Value + "\android.jar")) -PathType Leaf)) {
-        Write-Warning ("Brak lokalnej platformy Android API " + $Api.Groups[1].Value + ". Gradle moze wymagac instalacji przez SDK Manager i zaakceptowanych licencji.")
+}
+function Initialize-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-NikioSdkCandidates),[string]$EvidenceDir = "") {
+    if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-discover" }
+    $Sdk = Resolve-NikioAndroidSdk $Repo $Candidates
+    if (-not $Sdk) {
+        if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-missing" }
+        throw "Nie znaleziono Android SDK. Uzyj przycisku Przygotuj Android SDK w builderze."
     }
+    if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-config-write" }
+    Set-NikioSdkEnvironment $Repo $Sdk
+    if ($EvidenceDir) { Set-NikioDiagnosticStep $EvidenceDir "android" "sdk-packages" }
+    $Missing = @(Get-NikioSdkMissing $Sdk (Get-NikioCompileSdk $Repo))
+    if ($Missing.Count) { throw ("Brak pakietow SDK: " + ($Missing -join ", ") + ". Uzyj Przygotuj Android SDK.") }
+    Write-Host "Android SDK: gotowy."
 }

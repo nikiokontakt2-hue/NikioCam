@@ -46,4 +46,14 @@ def context(root, get_head):
                 fields.update(release_auto_sha=sha, release_auto_status=status, release_auto_code=code)
     except (OSError, ValueError, TypeError, AttributeError):
         pass
+    try:
+        with (directory / 'sdk-setup.json').open('rb') as stream:
+            raw = stream.read(4097)
+        if len(raw) <= 4096:
+            record = json.loads(raw.decode('utf-8-sig'))
+            status, step, code = (record.get(k) for k in ('status', 'step', 'code'))
+            if status in ('running', 'ready', 'failed', 'deferred') and step in ('discover', 'download', 'extract', 'packages', 'configure', 'complete') and type(code) is int and code in (0, 1, 75):
+                fields.update(sdk_setup_status=status, sdk_setup_step=step, sdk_setup_code=code)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
     return fields

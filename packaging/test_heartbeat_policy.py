@@ -57,6 +57,12 @@ class HeartbeatTests(unittest.TestCase):
         state['release_auto_status'] = 'SECRET'
         self.assertEqual(normalize_metadata(state), {'release_auto_enabled': True})
 
+    def test_sdk_setup_fields(self):
+        state = dict(sdk_setup_status='failed', sdk_setup_step='packages', sdk_setup_code=1)
+        self.assertEqual(normalize_metadata(state), state)
+        for invalid in ('private/path', [], {}, None, True):
+            self.assertEqual(normalize_metadata(dict(state, sdk_setup_step=invalid)), {})
+
     def test_no_build_success_claim(self):
         payload, _ = heartbeat_payload(HOUR, 'no_reports', {})
         self.assertIn('not a build, deployment or device-test result', payload['body'])

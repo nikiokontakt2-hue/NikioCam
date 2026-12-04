@@ -104,7 +104,7 @@ function Select-Log([string]$Group) {
     Render-Log
 }
 function Refresh-Log([switch]$Force) {
-    if (-not $script:Worker) { return }
+    if (-not $script:Worker -or $script:WorkerMode -eq "SDK") { return }
     $Parts = foreach ($Path in @($script:StdOut,$script:StdErr)) {
         $Item = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
         if ($Item) { "$($Item.Length):$($Item.LastWriteTimeUtc.Ticks)" } else { "-" }
@@ -225,6 +225,8 @@ function Refresh-BuildState {
             if (-not $script:ExeVersion) { $script:ExeVersion = "-" }
         }
     } else { $script:ExeKey=""; $script:ExeVersion="-" }
+    $DevReport = Read-State (Join-Path $Release "report-DEV.json")
+    if (-not $script:TargetVersion -and $DevReport.sha -ceq $script:TargetSha -and $DevReport.version -cmatch '^[0-9.]+-nikio$') { $script:TargetVersion = $DevReport.version }
     $TargetVersion = if ($script:TargetVersion) { $script:TargetVersion } else { "-" }
     Set-Label $VersionValue ("EXE lokalny: " + $script:ExeVersion + " / Docelowa: " + $TargetVersion) $fg
     Set-Label $TargetShaValue ("Docelowy SHA: " + (Short-Sha $script:TargetSha)) $muted
@@ -232,7 +234,6 @@ function Refresh-BuildState {
     Set-Label $LastSuccessValue ("Ostatnia udana aktualizacja: " + (Get-NikioSuccessAge $BuiltAt ([datetimeoffset]::Now))) $good
     Set-Label $CheckValue ("Ostatnie sprawdzenie: " + $(if($script:LastCheck){$script:LastCheck}else{"-"})) $muted
     Set-Label $InstallValue $(if($Exists){"EXE: dostepny"}else{"EXE: brak"}) $(if($Exists){$good}else{$warn})
-    $DevReport = Read-State (Join-Path $Release "report-DEV.json")
     $Tests = @()
     if ($DevReport.sha -ceq $script:TargetSha -and $DevReport.tests) {
         foreach ($Property in $DevReport.tests.PSObject.Properties) {
@@ -254,6 +255,10 @@ function Refresh-BuildState {
         default { "Brak historii DEV" }
     }
     $FailureDetail = Get-NikioDevFailure $DevReport $script:TargetSha
+    $SdkState = Read-State (Join-Path $Release "sdk-setup.json")
+    if ($SdkState.status -eq "ready") { $SdkButton.Content="Android SDK gotowy / sprawdz" }
+    elseif ($SdkState.status -eq "failed") { $SdkButton.Content="Ponow przygotowanie SDK" }
+    else { $SdkButton.Content="Przygotuj Android SDK" }
     Set-Label $BuildValue $(if ($FailureDetail) {$FailureDetail} else {$Text}) $Color
     if (-not $script:Worker -and -not $script:Closing) {
         $Progress.IsIndeterminate = $false
@@ -267,7 +272,7 @@ function Refresh-BuildState {
     $AndroidButton.IsEnabled=$Ready; $ReleaseButton.IsEnabled=$Ready; $AuditButton.IsEnabled=$Ready; $SignedObsButton.IsEnabled=$Ready; $ObsButton.IsEnabled=$Ready
     $RetryButton.IsEnabled=$Idle; $OpenButton.IsEnabled=$Idle -and $Exists -and -not $Hold
     $Check.IsEnabled=$Idle -and $script:Enabled
-    $ReleaseConfigButton.IsEnabled=$Idle; $AutoReleaseButton.IsEnabled=$Idle
+    $ReleaseConfigButton.IsEnabled=$Idle; $AutoReleaseButton.IsEnabled=$Idle; $SdkButton.IsEnabled=$Idle
     foreach ($Button in @($AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton)) { $Button.IsEnabled=$Idle }
     $AutoRetryButton.IsEnabled=$Ready -and (Test-Path -LiteralPath $AutoConsent)
 }
@@ -337,6 +342,22 @@ function Launch-Worker([string]$Mode,[string]$Path,[string]$Extra="") {
         Set-Label $RunValue "Blad uruchomienia" $bad
         return $false
     }
+}
+function Start-SdkSetup {
+    if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
+    if ([Windows.Forms.MessageBox]::Show("Przygotowac Android SDK? Builder wykorzysta zainstalowane narzedzia albo pobierze brakujace oficjalne pakiety Google. Warunki: https://developer.android.com/studio. Licencje zatwierdzisz w oknie instalatora. Bez instalacji aplikacji na telefonie.","NikioCam SDK","YesNo") -ne "Yes") { return }
+    try {
+        $Path = Join-Path $PSScriptRoot "setup_android_sdk.ps1"
+        $Arg = '-NoProfile -ExecutionPolicy Bypass -File "' + $Path + '"'
+        $script:WorkerMode="SDK"
+        $script:Worker=Start-Process -FilePath $PowerShell -ArgumentList $Arg -WorkingDirectory $Repo -WindowStyle Normal -PassThru
+        $null=$script:Worker.Handle
+        $script:LogBuffers["COMPONENTS"]="Konfiguracja Android SDK w osobnym oknie instalatora."
+        Select-Log "COMPONENTS"
+        Set-Label $RunValue "ANDROID SDK" $accent
+        Set-Label $StageValue "Konfiguracja i licencje" $muted
+        Refresh-BuildState
+    } catch { Set-Label $RunValue "Blad startu SDK" $bad }
 }
 function Start-Cycle {
     if ($script:Worker -or -not $script:Enabled -or $script:Closing) { return }
@@ -422,6 +443,7 @@ function Complete-Cycle {
     if ($script:Closing) { $Form.Close(); return }
     if ($script:ReloadPending -and $script:Enabled) { $script:ExitCode=76; $Form.Close(); return }
     Refresh-BuildState; Refresh-ReleaseState; Refresh-ComponentState; Refresh-ReportState
+    if ($Mode -eq "SDK" -and $Code -eq 0) { $script:RetryNext=$true; if ($script:Enabled) { Start-Cycle; return } }
     if ($Mode -eq "DEV" -and $Code -eq 0 -and (Start-AutoRelease)) { return }
     if (-not $script:Enabled) { Set-Label $TimeValue "Nastepne sprawdzenie: -" $muted }
 }
@@ -429,7 +451,7 @@ try {
     $Xml = [xml][IO.File]::ReadAllText($LayoutPath)
     $Reader=[Xml.XmlNodeReader]::new($Xml)
     try { $Form=[Windows.Markup.XamlReader]::Load($Reader) } finally { $Reader.Close() }
-    foreach ($Name in @("MainTabs","RunValue","StageValue","TimeValue","CheckValue","LastSuccessValue","VersionValue","TargetShaValue","InstalledShaValue","Progress","TestsValue","InstallValue","BuildValue","Check","RetryButton","Toggle","OpenButton","ReleaseValue","ReleaseStage","ReleaseProgress","ReleaseButton","ReleaseConfigButton","DistButton","AuditButton","AutoReleaseButton","AutoReleaseValue","AutoRetryButton","ReportButton","ReportValue","ConnectReportsButton","IssuesButton","AndroidValue","AndroidButton","AutoAndroidButton","RecoverAndroidButton","RecoverHostButton","ObsValue","ObsButton","AutoObsButton","SignedObsButton","RecoverObsButton","DevLogBtn","AutoLogBtn","ReleaseLogBtn","ComponentLogBtn","FolderButton","CopyButton","Log","Site","Support")) {
+    foreach ($Name in @("MainTabs","RunValue","StageValue","TimeValue","CheckValue","LastSuccessValue","VersionValue","TargetShaValue","InstalledShaValue","Progress","TestsValue","InstallValue","BuildValue","SdkButton","Check","RetryButton","Toggle","OpenButton","ReleaseValue","ReleaseStage","ReleaseProgress","ReleaseButton","ReleaseConfigButton","DistButton","AuditButton","AutoReleaseButton","AutoReleaseValue","AutoRetryButton","ReportButton","ReportValue","ConnectReportsButton","IssuesButton","AndroidValue","AndroidButton","AutoAndroidButton","RecoverAndroidButton","RecoverHostButton","ObsValue","ObsButton","AutoObsButton","SignedObsButton","RecoverObsButton","DevLogBtn","AutoLogBtn","ReleaseLogBtn","ComponentLogBtn","FolderButton","CopyButton","Log","Site","Support")) {
         $Control=$Form.FindName($Name)
         if (-not $Control) { throw "Missing builder layout control: $Name" }
         Set-Variable -Name $Name -Value $Control
@@ -452,6 +474,7 @@ try {
             else { Set-Label $RunValue "WSTRZYMANO" $warn; Set-Label $TimeValue "Nastepne sprawdzenie: -" $muted }
         }
     })
+    $SdkButton.Add_Click({ Start-SdkSetup })
     $Check.Add_Click({ if ($script:Enabled -and -not $script:Worker) { Start-Cycle } })
     $RetryButton.Add_Click({
         if (-not $script:Worker -and -not $script:Closing) {

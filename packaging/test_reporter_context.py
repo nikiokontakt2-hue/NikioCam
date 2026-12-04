@@ -72,3 +72,15 @@ class ReporterContextTests(unittest.TestCase):
         self.assertNotIn('never-export', str(record))
         path.write_text('x'*4097)
         self.assertNotIn('release_auto_sha', context(self.root, lambda _: None))
+
+    def test_sdk_setup_bounded(self):
+        import json
+        path = self.root / 'release' / 'sdk-setup.json'
+        path.write_text(json.dumps(dict(status='failed', step='packages', code=1, secret='never-export')))
+        record = context(self.root, lambda _: None)
+        self.assertEqual(record['sdk_setup_status'], 'failed')
+        self.assertEqual(record['sdk_setup_step'], 'packages')
+        self.assertEqual(record['sdk_setup_code'], 1)
+        self.assertNotIn('never-export', str(record))
+        path.write_text('x'*4097)
+        self.assertNotIn('sdk_setup_status', context(self.root, lambda _: None))
