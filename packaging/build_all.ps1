@@ -1,4 +1,4 @@
-param([string]$ExpectedHead = "")
+param([string]$ExpectedHead = "", [switch]$ResumeHost)
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
@@ -14,6 +14,8 @@ try {
     exit 75
 }
 try {
+$RecoveryHold = Join-Path $Release "host-recovery.hold"
+if ((Test-Path -LiteralPath $RecoveryHold) -and -not $ResumeHost) { exit 75 }
 Start-Transcript -Path $Log
 $ReportSha = ""; $ReportVersion = ""; $ReportStage = "preflight"; $ReportCode = 1
 $EvidenceDir = ""
@@ -109,6 +111,9 @@ try {
     $ReportStep = "test_obs_install_integration"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_obs_install_integration.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "OBS install integration tests failed." }
+    $ReportStep = "test_host_transaction"
+    & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_host_transaction.py
+    if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Host transaction tests failed." }
     $ReportStage = "windows"; $ReportStep = "receiver-build"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
@@ -147,6 +152,11 @@ try {
     [IO.File]::Move($TempManifest, $Manifest)
     if ($ReportSha) {
         Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "success" 0 $EvidenceDir $ReportStep $ReportClock.ElapsedMilliseconds
+    }
+    # Clear explicit recovery hold only under the common build lock after complete DEV.
+    if ($ResumeHost -and (Test-Path -LiteralPath $RecoveryHold)) {
+        if (-not $ReportSha) { throw "Recovery hold requires a clean successful DEV." }
+        Remove-Item -LiteralPath $RecoveryHold -Force
     }
     Write-Host "OK: $Manifest" -ForegroundColor Green
 } catch [System.OperationCanceledException] {

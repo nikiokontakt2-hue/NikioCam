@@ -30,6 +30,12 @@ if (-not (Test-Path $versionInfo)) { throw "Nie znaleziono metadanych wersji: $v
 
 # Never remove the current EXE before the replacement has passed its smoke test.
 $Dist = Join-Path $PSScriptRoot "dist"
+New-Item -ItemType Directory -Force -Path $Dist | Out-Null
+$Transaction = Join-Path $PSScriptRoot "..\..\packaging\host_transaction.py"
+Set-NikioDiagnosticStep $EvidenceDir "windows" "host-recovery"
+& $pythonExe $Transaction recover $Dist
+if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver recovery deferred.") }
+if ($LASTEXITCODE -ne 0) { throw "Receiver recovery failed; copies retained." }
 $Stage = Join-Path $PSScriptRoot "build\nikio-stage"
 $Work = Join-Path $PSScriptRoot "build\nikio-pyinstaller"
 $Spec = Join-Path $PSScriptRoot "build\nikio-spec"
@@ -119,20 +125,9 @@ if ($Probe.ExitCode -ne 0) {
 
 Assert-NikioReceiverIdle
 Set-NikioDiagnosticStep $EvidenceDir "windows" "exe-publish"
-$Current = Join-Path $Dist "NikioCam"
-$Previous = Join-Path $Dist "NikioCam.previous"
-if (Test-Path $Current) {
-    if (Test-Path $Previous) { Remove-Item -Recurse -Force $Previous }
-    Move-Item -LiteralPath $Current -Destination $Previous
-}
-try {
-    Move-Item -LiteralPath $Candidate -Destination $Current
-} catch {
-    if (-not (Test-Path $Current) -and (Test-Path $Previous)) {
-        Move-Item -LiteralPath $Previous -Destination $Current
-    }
-    throw
-}
+& $pythonExe $Transaction publish $Dist $Candidate
+if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver publication deferred.") }
+if ($LASTEXITCODE -ne 0) { throw "Receiver publication failed; recoverable copies retained." }
 Write-Host ""
 Write-Host "OK: dist\NikioCam\NikioCam.exe" -ForegroundColor Green
 Write-Host "Poprzednia wersja (jesli istniala): dist\NikioCam.previous"

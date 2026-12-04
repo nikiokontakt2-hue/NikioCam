@@ -170,6 +170,7 @@ function Refresh-BuildState {
         }
     } catch { Set-Label $BuildValue "Blad stanu" $bad; return }
     $kind = Get-NikioBuildStatus $state (Test-Path -LiteralPath $Exe)
+    if (Test-Path -LiteralPath (Join-Path $Release "host-recovery.hold")) { $kind = "RECOVERY" }
     $sha = ""
     if ($state -and $state.sha -match '^[0-9a-f]{40}$') { $sha = " | " + $state.sha.Substring(0,8) }
     switch ($kind) {
@@ -177,13 +178,14 @@ function Refresh-BuildState {
         "FAILED" { Set-Label $BuildValue ("Blad " + $state.exit_code + $sha) $bad }
         "ATTEMPTED" { Set-Label $BuildValue ("Rozpoczety" + $sha) $warn }
         "DEFERRED" { Set-Label $BuildValue "Odroczony" $warn }
+        "RECOVERY" { Set-Label $BuildValue "Odzyskiwanie / wstrzymano" $warn }
         "MISSING" { Set-Label $BuildValue "Brak EXE" $warn }
         "NONE" { Set-Label $BuildValue "Brak historii" $muted }
         default { Set-Label $BuildValue "Nieznany stan" $warn }
     }
     $AndroidButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
-    $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending)
-    $RetryButton.Enabled = (-not $script:Worker -and -not $script:Closing -and $kind -in @("FAILED","ATTEMPTED"))
+    $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -ne "RECOVERY")
+    $RetryButton.Enabled = (-not $script:Worker -and -not $script:Closing -and $kind -in @("FAILED","ATTEMPTED","RECOVERY"))
     $OpenButton.Enabled = (-not $script:Worker -and -not $script:Closing -and (Test-Path -LiteralPath $Exe))
 }
 function Refresh-ComponentState {
@@ -238,16 +240,21 @@ function Start-ReleaseCandidate {
 }
 function Start-Component([string]$Component,[switch]$Recover) {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
-    $message = if ($Recover) { "Zamknij OBS i odbiornik. Upewnij sie, ze nie trwa instalacja APK ani inna aktualizacja. Wykonac odzyskiwanie $Component? AUTO zostanie wylaczone. OBS: wznow przerwane odzyskiwanie lub zamien aktualna wtyczke z poprzednia." }
+    $message = if ($Component -eq "host") { "Zamknij OBS i NikioCam. Odzyskac przerwana podmiane lub zamienic odbiornik z poprzednia wersja? AUTO zostanie wstrzymane do recznego Ponow." }
+        elseif ($Recover) { "Zamknij OBS i odbiornik. Upewnij sie, ze nie trwa instalacja APK ani inna aktualizacja. Wykonac odzyskiwanie $Component? AUTO zostanie wylaczone. OBS: wznow przerwane odzyskiwanie lub zamien aktualna wtyczke z poprzednia." }
         elseif ($Component -eq "android") { "Zatrzymaj kamere i zamknij odbiornik. Zainstalowac zweryfikowany APK USB?" }
         else { "Zamknij OBS i odbiornik. Zbudowac i zainstalowac wtyczke OBS, zachowac poprzednie kopie i przeniesc zgodna stara instalacje, jesli istnieje? Konfliktujace instalacje nie beda zmieniane." }
     if ([Windows.Forms.MessageBox]::Show($message,"NikioCam","YesNo") -ne "Yes") { return }
     $path = Join-Path $PSScriptRoot "deploy_component.ps1"
+    if ($Component -eq "host") { $path = Join-Path $PSScriptRoot "recover_host.ps1" }
     $script:History = Limit-NikioLog ($Log.Text + "`r`n--- " + $Component + " ---`r`n")
     $script:LastOutputKey = ""
-    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '" -Component ' + $Component
-    if ($Recover) { $arg += " -Recover" }
-    elseif ($Component -eq "obs") { $arg += " -MigrateLegacy" }
+    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '"'
+    if ($Component -ne "host") {
+        $arg += " -Component " + $Component
+        if ($Recover) { $arg += " -Recover" }
+        elseif ($Component -eq "obs") { $arg += " -MigrateLegacy" }
+    }
     try {
         $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
         $script:WorkerMode = $Component.ToUpper()
@@ -379,7 +386,8 @@ try {
     $AutoObsButton = New-Button "OBS AUTO: OFF" 145
     $RecoverAndroidButton = New-Button "Odblokuj Android" 155
     $RecoverObsButton = New-Button "Cofnij / odzyskaj OBS" 185
-    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
+    $RecoverHostButton = New-Button "Cofnij / odzyskaj PC" 185
+    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 
     $Log = New-Object Windows.Forms.TextBox
@@ -405,6 +413,7 @@ try {
     $ObsButton.Add_Click({ Start-Component "obs" })
     $RecoverAndroidButton.Add_Click({ Start-Component "android" -Recover })
     $RecoverObsButton.Add_Click({ Start-Component "obs" -Recover })
+    $RecoverHostButton.Add_Click({ Start-Component "host" -Recover })
     $AutoObsButton.Add_Click({
         if ($script:Worker -or $script:Closing) { return }
         $consent = Join-Path $Release "obs-auto.enabled"
@@ -479,7 +488,7 @@ try {
                 if ($remaining -eq 0) { Start-Cycle }
             }
             $idle = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending)
-            foreach ($b in @($ObsButton,$AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton)) { $b.Enabled = $idle }
+            foreach ($b in @($ObsButton,$AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton)) { $b.Enabled = $idle }
             $Check.Enabled = ($script:Enabled -and $idle)
         } catch {
             Set-Label $RunValue "Blad GUI" $bad

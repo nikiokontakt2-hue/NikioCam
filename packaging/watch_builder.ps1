@@ -8,6 +8,7 @@ $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $StatePath = Join-Path $Release "builder-state.json"
+$RecoveryHold = Join-Path $Release "host-recovery.hold"
 $Exe = Join-Path $Repo "windows\receiver\dist\NikioCam\NikioCam.exe"
 $Builder = Join-Path $Repo "BUILDER-NikioCam.vbs"
 try {
@@ -74,16 +75,21 @@ try {
             if ($State -and $State.sha -eq $Sha -and $State.status -eq "success" -and -not (Test-Path -LiteralPath $Exe)) {
                 $State = $null
             }
-            if ($State -and $State.sha -eq $Sha -and -not $Retry) {
+            if ((Test-Path -LiteralPath $RecoveryHold) -and -not $Retry) {
+                $CycleCode = 75
+                $Notice = "Receiver recovery hold; use manual Retry to resume builds."
+            } elseif ($State -and $State.sha -eq $Sha -and -not $Retry) {
                 $Notice = "Waiting for new commit: $($Sha.Substring(0,12)) ($($State.status))"
             } elseif (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) {
                 $CycleCode = 75
                 $Notice = "Update available; close NikioCam when finished streaming. Not interrupting."
             } else {
+                $BuildArgs = @("-ExpectedHead", $Sha)
+                if ($Retry -and (Test-Path -LiteralPath $RecoveryHold)) { $BuildArgs += "-ResumeHost" }
                 Save-State $Sha "attempting" -1
                 $Retry = $false
                 Write-Host "Building $Sha" -ForegroundColor Cyan
-                & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_all.ps1") -ExpectedHead $Sha
+                & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_all.ps1") @BuildArgs
                 $Code = $LASTEXITCODE
                 $CycleCode = $Code
                 if ($Code -eq 75) {
@@ -114,7 +120,7 @@ try {
         }
         # Independent component deployments, only after the current successful DEV.
         try {
-            if ($CycleCode -eq 0) {
+            if ($CycleCode -eq 0 -and -not (Test-Path -LiteralPath $RecoveryHold)) {
                 $current = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json
                 $localHead = & git rev-parse HEAD
                 if ($LASTEXITCODE -eq 0 -and $current.status -eq "success" -and $current.sha -eq $Sha -and $localHead -eq $Sha) {

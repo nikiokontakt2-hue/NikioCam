@@ -39,3 +39,6 @@ After the same clean HEAD passes DEV and the separate signed Android build above
 
 ## v0.7.06
 OBS legacy migration and installation recovery are integrated in manual builder update; no destructive backup rotation. See LOCAL_ACCEPTANCE_PL.md. Production Windows host installer still fresh-only; full host migration, uninstaller signature and real signed release acceptance remain open. No automatic production deployment.
+
+## v0.7.07
+Builder receiver distribution now uses journaled publication/rollback with a manual recovery hold, archives old DEV proof and requires fresh successful DEV before signed packaging. Program Files/Inno upgrade migration remains unimplemented; do not treat builder dist recovery as installer upgrade support. Actual signed production build and physical acceptance remain open.
