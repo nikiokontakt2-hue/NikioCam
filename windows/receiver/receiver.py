@@ -43,6 +43,7 @@ from control_policy import AutoRollback, queue_explicit, pending_for_device
 from draft_merge import merge_draft, draft_conflicts, confirmed_auto_write
 from session_health import SessionHealth, trend_text
 from session_audit import SessionAudit
+from runtime_evidence import Recorder, NAME as RUNTIME_EVIDENCE_NAME, build_sha
 from diagnostic_charts import render_html
 from verified_profile import VerifiedProfile
 from phone_clock import PhoneClock
@@ -70,7 +71,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.7.08"
+APP_VERSION = "0.7.09"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -624,6 +625,9 @@ class UnifiedReceiverWindow:
         self.camera_history = deque(maxlen=30)
         self.session_health = SessionHealth()
         self.session_audit = SessionAudit()
+        self.runtime_recorder = None if self_test else Recorder(
+            Path.home() / RUNTIME_EVIDENCE_NAME, APP_VERSION,
+            build_sha(_resource_path('assets/nikio-build-identity.json'), APP_VERSION))
         self.verified_profile = VerifiedProfile(Path.home() / '.nikio_verified_profiles.json')
         self.phone_clock = PhoneClock()
         self.pending_diagnostics = False
@@ -1110,6 +1114,8 @@ class UnifiedReceiverWindow:
             self.audio_monitor.stop()
             self.obs_audio_bridge.close()
             pyglet.clock.unschedule(self.update)
+            if self.runtime_recorder is not None:
+                self.runtime_recorder.wait()
             self.window.close()
             pyglet.app.exit()
             return
@@ -1133,6 +1139,7 @@ class UnifiedReceiverWindow:
         now = time.monotonic()
         if self.worker is not None and self.worker.is_alive() and not self.stopping_worker and self.session_audit.due(now):
             self.session_audit.receiver(now, vars(self.last_stats), standby=bool(self.standby.state))
+            self._record_runtime(now)
         self._sync_preview_epoch()
         preview_due = not self.eco_preview or now - self._last_preview_at >= 1 / 30.0
         frame_changed = self._consume_latest_frame() if self.preview_enabled and not self.window_hidden and not self.stopping_worker and preview_due else False
@@ -2719,10 +2726,22 @@ class UnifiedReceiverWindow:
         if use_usb: self.worker.usb_serial = expected_serial
         self.phone_clock.reset()
         self.verified_profile.begin()
-        self.session_audit.begin(time.monotonic())
+        now = time.monotonic()
+        self.session_audit.begin(now)
+        if self.runtime_recorder is not None:
+            self.runtime_recorder.begin(now, time.process_time())
         self.worker.start()
         self.status_text = "Łączenie RTSP/TCP…"
         self._ui_dirty = True
+
+    def _record_runtime(self, now, final=False):
+        if self.runtime_recorder is None:
+            return
+        try:
+            self.runtime_recorder.observe(now, time.process_time(), self.session_audit.summary(now),
+                                          bool(self.active_usb), self.video_output, final=final)
+        except (OSError, ValueError, RuntimeError):
+            pass  # diagnostic failure must not stop video or the STOP path
 
     def stop_receiver(self) -> None:
         self.auto_arm_until = 0.0
@@ -2730,7 +2749,9 @@ class UnifiedReceiverWindow:
         self.auto_tune.stop("AUTO: rozłączono")
         self.session_health.missing()
         self.session_health.event(time.monotonic(), "receiver_stop")
-        self.session_audit.finish(time.monotonic(), vars(self.last_stats))
+        now = time.monotonic()
+        self.session_audit.finish(now, vars(self.last_stats))
+        self._record_runtime(now, final=True)
         self.verified_profile.missing()
         if self.phone_read_cancel is not None:
             self.phone_read_cancel.set()

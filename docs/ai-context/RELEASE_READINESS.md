@@ -85,3 +85,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.08
 63/100 → 63/100 (+0 p.p.), pozostało 37. Implementacja migracji równoległej instalatora (oddzielne rejestracje, kanały, wersje i skróty), konfiguracja podpisywania Setup i deinstalatora przez Inno. 15/15 rzeczywistych kontroli statycznych. Bez fizycznego odbioru instalatora i podpisów, bez dodatkowych punktów.
+
+## Aktualizacja v0.7.09
+63/100 → 63/100 (+0 p.p.), pozostało 37. Automatyczna obserwacja sesji USB/OBS, FPS, opóźnienie względne, CPU, przerwy próbkowania, termika i bateria; bez dodatkowych komend do telefonu. 14/14 nowych testów izolowanych, 4/4 składnia i zgodność blobów. Nie zaliczono fizycznego odbioru, podpisów ani rzeczywistej stabilności 12 godzin.

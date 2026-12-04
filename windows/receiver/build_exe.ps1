@@ -49,7 +49,7 @@ Set-NikioDiagnosticStep $EvidenceDir "windows" "pip-dependencies"
 & $pythonExe -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac zaleznosci." }
 Set-NikioDiagnosticStep $EvidenceDir "windows" "python-compile"
-& $pythonExe -m compileall -q receiver.py receiver_core.py preview_slot.py receiver_cleanup.py latency_policy.py video_bridge.py bridge_lifecycle.py latest_mailbox.py media_buffers.py audio_bridge.py audio_epoch.py audio_monitor.py av_timing.py virtual_camera.py virtual_canvas.py virtual_policy.py ui_policy.py camera_controls.py auto_tune.py session_health.py session_audit.py diagnostic_charts.py verified_profile.py phone_clock.py tripod_policy.py standby_policy.py control_policy.py draft_merge.py local_apk.py quality_policy.py i18n.py i18n_extra_europe.py i18n_extra_world.py i18n_runtime_legacy.py messages_pl.py usb_transport.py usb_setup.py usb_priority.py windows_startup.py hardware_decode.py decoder_policy.py runtime_policy.py render_policy.py preview_policy.py preview_work.py stream_health.py instance_guard.py tests
+& $pythonExe -m compileall -q receiver.py receiver_core.py preview_slot.py receiver_cleanup.py latency_policy.py video_bridge.py bridge_lifecycle.py latest_mailbox.py media_buffers.py audio_bridge.py audio_epoch.py audio_monitor.py av_timing.py virtual_camera.py virtual_canvas.py virtual_policy.py ui_policy.py camera_controls.py auto_tune.py session_health.py session_audit.py runtime_evidence.py diagnostic_charts.py verified_profile.py phone_clock.py tripod_policy.py standby_policy.py control_policy.py draft_merge.py local_apk.py quality_policy.py i18n.py i18n_extra_europe.py i18n_extra_world.py i18n_runtime_legacy.py messages_pl.py usb_transport.py usb_setup.py usb_priority.py windows_startup.py hardware_decode.py decoder_policy.py runtime_policy.py render_policy.py preview_policy.py preview_work.py stream_health.py instance_guard.py tests
 if ($LASTEXITCODE -ne 0) { throw "Kod Python zawiera blad skladni." }
 $EvidenceRunner = Join-Path $PSScriptRoot "..\..\packaging\builder_test_evidence.py"
 Set-NikioDiagnosticStep $EvidenceDir "windows" "reporter-tests"
@@ -70,6 +70,18 @@ Set-NikioDiagnosticStep $EvidenceDir "windows" "pyinstaller-install"
 & $pythonExe -m pip install --upgrade pyinstaller
 if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac PyInstaller." }
 
+# Record the build identity, never substitute the later checkout SHA.
+$BuildIdentity = Join-Path $Work "nikio-build-identity.json"
+$Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$BuildVersion = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "receiver.py")), 'APP_VERSION = "([0-9.]+)"')
+if (-not $BuildVersion.Success) { throw "Receiver version unavailable." }
+$Identity = @{version=$BuildVersion.Groups[1].Value}
+$BuiltHead = & git -C $Root rev-parse HEAD
+if ($LASTEXITCODE -eq 0 -and $BuiltHead -cmatch '^[0-9a-f]{40}$') {
+    $Dirty = & git -C $Root status --porcelain --untracked-files=no
+    if ($LASTEXITCODE -eq 0 -and -not $Dirty) { $Identity.sha = $BuiltHead }
+}
+$Identity | ConvertTo-Json -Compress | Set-Content -Encoding UTF8 -LiteralPath $BuildIdentity
 $pyInstallerArgs = @(
     "-m", "PyInstaller",
     "--noconfirm",
@@ -82,6 +94,7 @@ $pyInstallerArgs = @(
     "--specpath", $Spec,
     "--icon", $iconIco,
     "--version-file", $versionInfo,
+    "--add-data", "$BuildIdentity;assets",
     "--add-data", "$windowIcon16;assets",
     "--add-data", "$windowIcon32;assets",
     "--add-data", "$windowIcon48;assets",

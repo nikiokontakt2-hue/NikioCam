@@ -14,6 +14,7 @@ from reporter_context import context as reporter_context
 from report_history import archive_failure
 from heartbeat_policy import send_heartbeat
 from component_diagnostic import component_report, MODES as COMPONENT_MODES
+from runtime_report import NAME as RUNTIME_EVIDENCE_NAME, send_runtime
 
 REPO = 'nikiokontakt2-hue/NikioCam-Diagnostics'
 BASE = 'https://api.github.com/repos/' + REPO
@@ -303,10 +304,20 @@ def main():
                 if status in ('no_reports', 'pending', 'up_to_date', 'report_error'):
                     token = credential()
                     if token:
-                        signal = heartbeat(directory, lambda method, suffix, data: api(token, method, suffix, data), lambda: (directory / 'reporting.enabled').is_file(), status,
+                        call = lambda method, suffix, data: api(token, method, suffix, data)
+                        enabled = lambda: (directory / 'reporting.enabled').is_file()
+                        signal = heartbeat(directory, call, enabled, status,
                                            reporter_context(directory.parent, checkout_head))
                         if signal != 'sent':
                             status = signal
+                        else:
+                            try:
+                                runtime_status = send_runtime(Path.home() / RUNTIME_EVIDENCE_NAME, directory,
+                                                              call, enabled, destination_status, atomic_text)
+                                if runtime_status not in ('sent', 'no_reports'):
+                                    status = runtime_status
+                            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                                status = 'report_error'
                     else:
                         status = 'auth_required'
             except error.HTTPError as exc:
