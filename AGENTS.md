@@ -63,3 +63,5 @@ Kod: nikiokontakt2-hue/NikioCam, main, bez zmian widoczności. Jedyny docelowy k
 
 ## Priorytet kończenia dużych obszarów (decyzja użytkownika)
 Realizuj maksymalnie duże, spójne paczki domykające obszary RELEASE_READINESS.md: pełny RELEASE i podpisy, instalacja/aktualizacja/rollback, odbiór USB/OBS, interfejs i wydajność. Priorytetem jest kompletność produktu v1.0, nie liczba wersji. Nie przeznaczaj osobnych sesji na kosmetykę, pojedyncze drobne usprawnienia ani powtarzające się poprawki diagnostyki bez dowodu ich wpływu na ukończenie. Drobiazgi grupuj na końcu. Nie pomijaj krytycznych regresji, ochrony danych, rzeczywistych testów i automatycznej diagnostyki niezbędnej do zamknięcia konkretnej bramki. Brak sprzętowego dowodu nie pozwala zwiększać wyniku. Nie rozszerzaj zakresu poza v1.0.
+
+- Builder UI must follow [docs/ai-context/BUILDER_UI_STANDARD.md](docs/ai-context/BUILDER_UI_STANDARD.md): same WPF NIKIO DEV/RELEASE/AUTO design, dedicated Android/OBS/rollback tab, bounded mode logs and real status. Preserve all security gates and verify actual Windows layout and update behavior. Reference NikioYouTubeManager is read-only.

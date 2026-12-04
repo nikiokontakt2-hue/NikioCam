@@ -1,4 +1,5 @@
 # Explicit signed distribution, using one checkout lock and no secret arguments.
+param([ValidatePattern('^([0-9a-f]{40})?$')][string]$ExpectedHead = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
@@ -14,6 +15,7 @@ try {
     if (Test-Path -LiteralPath (Join-Path $Repo "release\host-recovery.hold")) { exit 75 }
     $Head = & git -C $Repo rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $Head -cnotmatch '^[0-9a-f]{40}$') { throw "Invalid source HEAD." }
+    if ($ExpectedHead -and $Head -cne $ExpectedHead) { exit 75 }
     $Branch = & git -C $Repo branch --show-current
     if ($LASTEXITCODE -ne 0 -or $Branch -cne "main") { throw "Production requires main." }
     $Dirty = & git -C $Repo status --porcelain --untracked-files=no
@@ -23,6 +25,7 @@ try {
     $Sha = $Head; $Version = $match.Groups[1].Value
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) { throw "Complete DEV first." }
+    Write-Host "NIKIO_STAGE RELEASE 1/5 Konfiguracja podpisow i DEV"
     Import-NikioReleaseProfile $Repo "Build"
     foreach ($Name in @("NIKIO_RELEASE_JAVA","NIKIO_RELEASE_APKSIGNER_JAR","NIKIO_RELEASE_SIGNTOOL","NIKIO_WINDOWS_CERT_THUMBPRINT","NIKIO_RELEASE_TIMESTAMP_URL","NIKIO_RELEASE_KEYSTORE","NIKIO_RELEASE_STORE_PASSWORD","NIKIO_RELEASE_KEY_ALIAS","NIKIO_RELEASE_KEY_PASSWORD","NIKIO_RELEASE_CERT_SHA256","NIKIO_WINDOWS_CERT_SHA256")) {
         if (-not [Environment]::GetEnvironmentVariable($Name)) { throw "Missing local signing configuration: $Name" }
@@ -53,6 +56,7 @@ try {
     $Step = "dev-snapshot"
     & $Python (Join-Path $PSScriptRoot "release_integrity.py") verify $Repo $Sha $Version
     if ($LASTEXITCODE -ne 0) { throw "Current DEV integrity verification failed." }
+    Write-Host "NIKIO_STAGE RELEASE 2/5 Podpisany APK"
     $Step = "production-apk"
     $RequestId = [Guid]::NewGuid().ToString("N")
     $env:NIKIO_RELEASE_SIGNING = "1"

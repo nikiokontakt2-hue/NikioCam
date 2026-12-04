@@ -51,6 +51,12 @@ class HeartbeatTests(unittest.TestCase):
         self.assertNotEqual(original, heartbeat_payload(HOUR, 'up_to_date', {})[1])
         self.assertNotEqual(original, heartbeat_payload('2026-12-03T17:00:00Z', 'pending', {})[1])
 
+    def test_auto_fields(self):
+        state = dict(release_auto_enabled=True, release_auto_sha='b'*40, release_auto_status='candidate', release_auto_code=0)
+        self.assertEqual(normalize_metadata(state), state)
+        state['release_auto_status'] = 'SECRET'
+        self.assertEqual(normalize_metadata(state), {'release_auto_enabled': True})
+
     def test_no_build_success_claim(self):
         payload, _ = heartbeat_payload(HOUR, 'no_reports', {})
         self.assertIn('not a build, deployment or device-test result', payload['body'])

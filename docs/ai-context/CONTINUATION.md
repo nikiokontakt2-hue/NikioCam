@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.17. Następna: v0.7.18 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.18. Następna: v0.7.19 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -366,4 +366,13 @@ Fresh main 1e8682b94e0156d04ff8cfc63a513bf329d54ebd; checked private Issues #1�
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.17, konfigurację podpisów, raportowanie, pełny DEV, RELEASE, instalację i rollback. Zamknij etap 73% na rzeczywistych dowodach. Duże paczki, bez mikroaktualizacji. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.18 — unified NIKIO WPF builder and first actual Windows regression fix
+User supplied comparison screenshots and actual v0.7.17 Windows preflight failure: release_profile.ps1 line 92 File.Replace third argument invalid path; 38 scripts parsed before failure. Reporting was OFF; user had only just received initial bootstrap. Fresh HEAD 932d15bc5bce06792429d4f579c419be5237aff8; Issues #1–#6 still initialization only, private repository. Read NikioYouTubeManager WPF reference at 4d9497e5923b86397ce9750801eb8d6b6010153e without changing that repo. Replaced WinForms dashboard with WPF XAML matching NIKIO colors/structure, DEV and RELEASE panels, responsive component tab, stage progress (6 DEV / 5 RELEASE), last successful manifest age, actual EXE version and target SHA, test counts, safe stop, distinct bounded logs and local safe summary copy. Retained all Android/OBS/recovery and signed distribution routes. Added opt-in automatic signed candidate after current successful DEV, same-SHA guard under signing checkout lease, no-repeat attempt ledger, explicit Retry, verifies newly created ZIP checksum; no automatic installation or publication. Reports distinguish origin and heartbeat includes bounded AUTO state. Fixed real PS5.1 null backup binding across profile, watch state, report files, and component state through same-directory atomic File.Replace with real temporary backup, deletion only after success. All 42 PS scripts scanned for unsafe null backup, none found. Process handle cached before exit to avoid blank code; missing code fails closed. New Windows tests: atomic file publication/replacement/failure, WPF XAML loading without showing window, auto eligibility/stage/age policies, updated AST entry point and contract tests. Executed locally: 52/52 Python unittest PASS (DEV completion, reporter auth, diagnostic policy, reporter context, heartbeat transport); compileall PASS; 10 tested Python blobs match staged tree. JS source checks 16/16, XAML nesting/names/bindings (50 controls), source scan only. No PowerShell or WPF runtime in container; actual DPAPI replacement, Windows DEV, signed RELEASE, physical install/rollback remain unverified. User receives one-time updater BAT for existing LocalAppData checkout: safe GUI close, checkout/build locks, expected origin and main, clean tracked files, ff-only pull, VBS -Retry. Old watcher can fail before pull, so not enough to wait for AUTO. 63/100, previous 63, +0, 37 remaining. No GitHub Actions. Title unavailable.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md, BUILDER_UI_STANDARD.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.18 WPF, naprawę File.Replace, DEV, raporty i RELEASE AUTO/ręczny. Domknij etap 73% na dowodach. Duże paczki, testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

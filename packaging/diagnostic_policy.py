@@ -24,6 +24,9 @@ def normalize_diagnostic(value, stage):
     status = value.get('component_status')
     if stage == 'deployment' and status in ('attempting', 'deferred', 'success', 'recovered', 'failed'):
         result['component_status'] = status
+    origin = value.get('release_origin')
+    if stage in ('preflight', 'installer', 'distribution') and origin in ('auto', 'manual', 'audit'):
+        result['release_origin'] = origin
     target = value.get('target_sha')
     if stage == 'preflight' and isinstance(target, str) and re.fullmatch('[0-9a-f]{40}', target):
         result['target_sha'] = target

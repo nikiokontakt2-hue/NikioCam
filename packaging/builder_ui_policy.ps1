@@ -1,4 +1,4 @@
-# Pure helpers used by the WinForms builder. No I/O or process creation.
+# Pure helpers used by the WPF builder. No I/O or process creation.
 function Get-NikioCountdown([double]$Now, [double]$Deadline) {
     return [int][Math]::Max(0, [Math]::Ceiling($Deadline - $Now))
 }
@@ -23,4 +23,37 @@ function Limit-NikioLog([string]$Text, [int]$Limit = 24000) {
     if ($Limit -lt 1) { throw "Invalid log limit." }
     if ($Text.Length -le $Limit) { return $Text }
     return $Text.Substring($Text.Length - $Limit)
+}
+
+function Get-NikioLogGroup([string]$Mode) {
+    if ($Mode -in @("DEV","AUTO","RELEASE")) { return $Mode }
+    if ($Mode -eq "AUDIT") { return "RELEASE" }
+    return "COMPONENTS"
+}
+function Get-NikioAutoEligibility($Dev,$Auto,[bool]$Enabled,[bool]$Retry,[string]$Target) {
+    if (-not $Enabled -or -not $Dev -or $Dev.status -ne "success" -or $Dev.sha -cnotmatch '^[0-9a-f]{40}$' -or $Dev.sha -cne $Target) { return $false }
+    if ($Retry) { return $true }
+    return (-not $Auto -or $Auto.sha -cne $Target -or $Auto.status -eq "deferred")
+}
+function Get-NikioSuccessAge([string]$Raw,[datetimeoffset]$Now) {
+    if (-not $Raw) { return "brak danych" }
+    try { $When = [datetimeoffset]::Parse($Raw,[Globalization.CultureInfo]::InvariantCulture) } catch { return "brak danych" }
+    if ($When -gt $Now) { return "sprawdz zegar" }
+    $Span = $Now - $When
+    $Parts = @()
+    if ($Span.Days -gt 0) { $Parts += "$($Span.Days) d" }
+    if ($Span.Hours -gt 0 -or $Parts.Count) { $Parts += "$($Span.Hours) h" }
+    if ($Span.Minutes -gt 0 -or $Parts.Count) { $Parts += "$($Span.Minutes) min" }
+    $Parts += "$($Span.Seconds) s"
+    return (($Parts -join " ") + " temu")
+}
+function Get-NikioStage([string]$Text,[string]$Mode) {
+    $Kind = if ($Mode -eq "DEV") { "DEV" } elseif ($Mode -in @("AUTO","RELEASE")) { "RELEASE" } else { return }
+    $Matches = [regex]::Matches($Text,("NIKIO_STAGE " + $Kind + " ([1-6])/([56]) ([^\r\n]{1,100})"))
+    if (-not $Matches.Count) { return }
+    $Last = $Matches[$Matches.Count-1]
+    $Number = [int]$Last.Groups[1].Value
+    $Total = [int]$Last.Groups[2].Value
+    if ($Number -gt $Total -or ($Kind -eq "DEV" -and $Total -ne 6) -or ($Kind -eq "RELEASE" -and $Total -ne 5)) { return }
+    return @{number=$Number;total=$Total;name=$Last.Groups[3].Value}
 }

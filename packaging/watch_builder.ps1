@@ -5,6 +5,7 @@ $env:GCM_INTERACTIVE = "Never"
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "builder_remote.ps1")
+. (Join-Path $PSScriptRoot "atomic_file.ps1")
 $Release = Join-Path $Repo "release"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $StatePath = Join-Path $Release "builder-state.json"
@@ -22,11 +23,7 @@ function Save-State([string]$Sha, [string]$Status, [int]$Code) {
     $Temp = "$StatePath.tmp"
     @{sha=$Sha; status=$Status; exit_code=$Code; utc=[DateTime]::UtcNow.ToString("o")} |
         ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $Temp
-    if (Test-Path -LiteralPath $StatePath) {
-        [IO.File]::Replace($Temp, $StatePath, $null)
-    } else {
-        [IO.File]::Move($Temp, $StatePath)
-    }
+    Publish-NikioAtomicFile $Temp $StatePath
 }
 
 function Repair-Shortcuts {
@@ -68,6 +65,7 @@ try {
             $Dirty = & git status --porcelain --untracked-files=no
             if ($LASTEXITCODE -ne 0 -or $Dirty) { throw "Tracked local changes; not overwriting." }
             $Sha = Get-NikioRemoteHead $Repo
+            Write-Host "NIKIO_TARGET $Sha"
             $State = $null
             if (Test-Path -LiteralPath $StatePath) {
                 $State = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json

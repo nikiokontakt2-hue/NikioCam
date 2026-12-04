@@ -75,6 +75,7 @@ try {
     $ReportStep = "production-apk"
     & $Python $Tool prepare $Repo $Stage $Sha $Version $ApkDirectory $Java $ApksignerJar
     if ($LASTEXITCODE -ne 0) { $Code = $LASTEXITCODE; throw "Current DEV or production APK verification failed." }
+    Write-Host "NIKIO_STAGE RELEASE 3/5 OBS i podpisy Windows"
     $ReportStage = "installer"; $ReportStep = "obs-build"
     & (Join-Path $Repo "obs-plugin\build_windows.ps1") -BuildLease $Lease.Stream -OutputDirectory $Stage
     if ($LASTEXITCODE -ne 0) { $Code = $LASTEXITCODE; throw "Production OBS build failed." }
@@ -86,6 +87,7 @@ try {
     $PluginHash = Sign-ProductionWindows $Plugin
     & $Python $Tool seal $Repo $Stage $Sha $Version $HostHash $PluginHash
     if ($LASTEXITCODE -ne 0) { $Code = $LASTEXITCODE; throw "Production input sealing failed." }
+    Write-Host "NIKIO_STAGE RELEASE 4/5 Podpisany instalator"
     $ReportStep = "installer-build"
     Assert-ProductionHead
     & (Join-Path $PSScriptRoot "build_installer.ps1") -BuildLease $Lease.Stream -CandidateRoot $Stage -CompilerSignTool $CompilerSignTool
@@ -96,6 +98,7 @@ try {
     if ((Verify-ProductionWindows $HostExe) -cne $HostHash -or (Verify-ProductionWindows $Plugin) -cne $PluginHash) {
         throw "Signed installer inputs changed."
     }
+    Write-Host "NIKIO_STAGE RELEASE 5/5 Pakiet i integralnosc"
     $ReportStage = "distribution"; $ReportStep = "production-package"
     Assert-ProductionHead
     & $Python $Tool package $Repo $Stage $Sha $Version $SetupHash

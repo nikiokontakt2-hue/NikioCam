@@ -1,27 +1,21 @@
 param([switch]$Retry)
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-[System.Windows.Forms.Application]::EnableVisualStyles()
 . (Join-Path $PSScriptRoot "builder_ui_policy.ps1")
-
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 $WorkerPath = Join-Path $PSScriptRoot "watch_builder.ps1"
 $PolicyPath = Join-Path $PSScriptRoot "builder_ui_policy.ps1"
+$LayoutPath = Join-Path $PSScriptRoot "builder_ui.xaml"
 $Exe = Join-Path $Repo "windows\receiver\dist\NikioCam\NikioCam.exe"
 $StatePath = Join-Path $Release "builder-state.json"
-$StdOut = Join-Path $Release "builder-ui.stdout.log"
-$StdErr = Join-Path $Release "builder-ui.stderr.log"
+$AutoPath = Join-Path $Release "release-auto.json"
+$AutoConsent = Join-Path $Release "release-auto.enabled"
 $PowerShell = Join-Path $PSHOME "powershell.exe"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
-try {
-    $GuiLock = [IO.File]::Open((Join-Path $Release "builder-gui.lock"), "OpenOrCreate", "ReadWrite", "None")
-} catch {
-    [void][Windows.Forms.MessageBox]::Show("Builder jest juz uruchomiony w tym katalogu.", "NikioCam")
-    exit 2
-}
-
+try { $GuiLock = [IO.File]::Open((Join-Path $Release "builder-gui.lock"),"OpenOrCreate","ReadWrite","None") }
+catch { [void][Windows.MessageBox]::Show("Builder jest juz uruchomiony w tym katalogu.","NikioCam"); exit 2 }
 $script:Clock = [Diagnostics.Stopwatch]::StartNew()
 $script:Deadline = 0.0
 $script:ReportDeadline = 0.0
@@ -32,168 +26,162 @@ $script:RetryNext = [bool]$Retry
 $script:Closing = $false
 $script:ReloadPending = $false
 $script:ExitCode = 0
-$script:History = ""
-$script:LastOutputKey = ""
-$script:UiHash = (Get-FileHash -LiteralPath $PSCommandPath).Hash
-$script:PolicyHash = (Get-FileHash -LiteralPath $PolicyPath).Hash
 $script:GuiPath = $PSCommandPath
-$bg = [Drawing.Color]::FromArgb(18,24,34)
-$panel = [Drawing.Color]::FromArgb(29,39,53)
-$fg = [Drawing.Color]::FromArgb(232,239,248)
-$muted = [Drawing.Color]::FromArgb(159,177,198)
-$accent = [Drawing.Color]::FromArgb(69,131,211)
-$good = [Drawing.Color]::FromArgb(105,211,158)
-$warn = [Drawing.Color]::FromArgb(245,186,101)
-$bad = [Drawing.Color]::FromArgb(246,127,132)
-
-function New-Label([string]$Text, [int]$Size, [Drawing.Color]$Color, [bool]$Bold = $false) {
-    $l = New-Object Windows.Forms.Label
-    $l.Text = $Text
-    $l.ForeColor = $Color
-    $l.Dock = "Fill"
-    $style = if ($Bold) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular }
-    $l.Font = [Drawing.Font]::new("Segoe UI", $Size, $style)
-    $l.AutoEllipsis = $true
-    $l.TextAlign = "MiddleLeft"
-    return $l
+$script:UiHashes = @{}
+foreach ($Path in @($script:GuiPath,$PolicyPath,$LayoutPath)) { $script:UiHashes[$Path] = (Get-FileHash -LiteralPath $Path).Hash }
+$script:TargetSha = ""
+$script:TargetVersion = ""
+$script:LastCheck = ""
+$script:StageSeen = $false
+$script:LogView = "DEV"
+$script:LogBuffers = @{DEV="";AUTO="";RELEASE="";COMPONENTS=""}
+$script:LogPrefix = ""
+$script:LastOutputKey = ""
+$script:JsonCache = @{}
+$script:ExeKey = ""
+$script:ExeVersion = "-"
+$script:Started = $false
+$script:LastDevCode = -1
+$script:ReportPending = 0
+$script:QueueNext = 0.0
+$script:StdOut = ""
+$script:StdErr = ""
+$fg = "#EEF2FA"; $muted = "#9AAAC0"; $accent = "#A78BFA"; $good = "#67D99E"; $warn = "#F0C778"; $bad = "#FFAAAA"
+$script:Brushes = @{}
+foreach ($Color in @($fg,$muted,$accent,$good,$warn,$bad)) { $script:Brushes[$Color] = [Windows.Media.BrushConverter]::new().ConvertFromString($Color) }
+function Set-Label($Label,[string]$Text,[string]$Color) {
+    if ($Label.Text -cne $Text) { $Label.Text = $Text }
+    $Label.Foreground = $script:Brushes[$Color]
 }
-function New-Button([string]$Text, [int]$Width, [bool]$Primary = $false) {
-    $b = New-Object Windows.Forms.Button
-    $b.Text = $Text
-    $b.Width = $Width
-    $b.Height = 36
-    $b.Margin = [Windows.Forms.Padding]::new(0,0,8,0)
-    $b.FlatStyle = "Flat"
-    $b.FlatAppearance.BorderSize = 0
-    $b.BackColor = if ($Primary) { $accent } else { $panel }
-    $b.ForeColor = $fg
-    $b.Font = [Drawing.Font]::new("Segoe UI", 10)
-    $b.UseVisualStyleBackColor = $false
-    return $b
+function Read-State([string]$Path) {
+    try {
+        $Info = Get-Item -LiteralPath $Path -ErrorAction Stop
+        if ($Info.Length -gt 8388608) { throw "oversized state" }
+        $Key = "$($Info.LastWriteTimeUtc.Ticks)|$($Info.Length)"
+        $Cached = $script:JsonCache[$Path]
+        if ($Cached -and $Cached.key -ceq $Key) { return $Cached.value }
+        $Value = Get-Content -Raw -LiteralPath $Path -Encoding UTF8 | ConvertFrom-Json
+        $script:JsonCache[$Path] = @{key=$Key;value=$Value}
+        return $Value
+    } catch { $script:JsonCache.Remove($Path) }
 }
-function Add-Card($Parent, [int]$Column, [string]$Heading) {
-    $card = New-Object Windows.Forms.TableLayoutPanel
-    $card.Dock = "Fill"
-    $card.RowCount = 2
-    $card.ColumnCount = 1
-    $card.Padding = [Windows.Forms.Padding]::new(12)
-    $card.Margin = [Windows.Forms.Padding]::new(0,0,10,0)
-    $card.BackColor = $panel
-    [void]$card.RowStyles.Add([Windows.Forms.RowStyle]::new("Absolute", 23))
-    [void]$card.RowStyles.Add([Windows.Forms.RowStyle]::new("Percent", 100))
-    $card.Controls.Add((New-Label $Heading 10 $muted),0,0)
-    $value = New-Label "-" 15 $fg $true
-    $card.Controls.Add($value,0,1)
-    $Parent.Controls.Add($card,$Column,0)
-    return $value
-}
-function Set-Label($Label, [string]$Text, [Drawing.Color]$Color) {
-    if ($Label.Text -ne $Text) { $Label.Text = $Text }
-    if ($Label.ForeColor -ne $Color) { $Label.ForeColor = $Color }
+function Short-Sha([string]$Sha) {
+    if ($Sha -cmatch '^[0-9a-f]{40}$') { return $Sha.Substring(0,12) }
+    return "-"
 }
 function Read-Tail([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { return "" }
-    $stream = $null
-    $reader = $null
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return "" }
+    $Stream = $null; $Reader = $null
     try {
-        $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
-        $stream = [IO.File]::Open($Path, "Open", "Read", $share)
-        [void]$stream.Seek([Math]::Max(0,$stream.Length-49152),[IO.SeekOrigin]::Begin)
-        $reader = [IO.StreamReader]::new($stream,[Text.Encoding]::UTF8,$true,4096,$false)
-        $buffer = New-Object char[] 49152
-        $length = $reader.ReadBlock($buffer, 0, $buffer.Length)
-        return [string]::new($buffer, 0, $length)
-    } catch [IO.IOException] {
-        return ""
-    } finally {
-        if ($reader) { $reader.Dispose() } elseif ($stream) { $stream.Dispose() }
+        $Stream = [IO.File]::Open($Path,"Open","Read",([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        [void]$Stream.Seek([Math]::Max(0,$Stream.Length-49152),[IO.SeekOrigin]::Begin)
+        $Reader = [IO.StreamReader]::new($Stream,[Text.Encoding]::UTF8,$true,4096,$false)
+        $Buffer = New-Object char[] 49152
+        $Length = $Reader.ReadBlock($Buffer,0,$Buffer.Length)
+        return [string]::new($Buffer,0,$Length)
+    } catch [IO.IOException] { return "" }
+    finally { if ($Reader) { $Reader.Dispose() } elseif ($Stream) { $Stream.Dispose() } }
+}
+function Get-LogPath([string]$Group,[string]$Kind) { Join-Path $Release ("gui-" + $Group + "." + $Kind + ".log") }
+function Render-Log {
+    $Value = [string]$script:LogBuffers[$script:LogView]
+    if (-not $Value) { $Value = "Brak logow " + $script:LogView + ". Pelne transkrypcje w folderze release." }
+    if ($Log.Text -cne $Value) {
+        $Follow = ($Log.ExtentHeight - $Log.ViewportHeight - $Log.VerticalOffset) -le 8
+        $Offset = $Log.VerticalOffset
+        $Log.Text = $Value
+        if ($Follow) { $Log.ScrollToEnd() } else { $Log.ScrollToVerticalOffset($Offset) }
     }
 }
+function Select-Log([string]$Group) {
+    $script:LogView = $Group
+    switch ($Group) {
+        "DEV" { $DevLogBtn.IsChecked = $true }
+        "AUTO" { $AutoLogBtn.IsChecked = $true }
+        "RELEASE" { $ReleaseLogBtn.IsChecked = $true }
+        default { $ComponentLogBtn.IsChecked = $true }
+    }
+    Render-Log
+}
 function Refresh-Log([switch]$Force) {
-    $parts = foreach ($path in @($StdOut,$StdErr)) {
-        $item = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
-        if ($item) { "$($item.Length):$($item.LastWriteTimeUtc.Ticks)" } else { "-" }
+    if (-not $script:Worker) { return }
+    $Parts = foreach ($Path in @($script:StdOut,$script:StdErr)) {
+        $Item = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+        if ($Item) { "$($Item.Length):$($Item.LastWriteTimeUtc.Ticks)" } else { "-" }
     }
-    $key = $parts -join "|"
-    if (-not $Force -and $key -eq $script:LastOutputKey) { return }
-    $script:LastOutputKey = $key
-    $current = (Read-Tail $StdOut) + (Read-Tail $StdErr)
-    $text = Limit-NikioLog ($script:History + $current)
-    if ($Log.Text -ne $text) {
-        $Log.Text = $text
-        $Log.SelectionStart = $Log.TextLength
-        $Log.ScrollToCaret()
+    $Key = $Parts -join "|"
+    if (-not $Force -and $Key -ceq $script:LastOutputKey) { return }
+    $script:LastOutputKey = $Key
+    $Output = Read-Tail $script:StdOut
+    $Errors = Read-Tail $script:StdErr
+    $Group = Get-NikioLogGroup $script:WorkerMode
+    $script:LogBuffers[$Group] = Limit-NikioLog ($script:LogPrefix + $Output + [Environment]::NewLine + $Errors) 48000
+    if ($script:WorkerMode -eq "DEV") {
+        $Target = [regex]::Matches($Output,'NIKIO_TARGET ([a-f0-9]{40})')
+        if ($Target.Count) {
+            $NewSha = $Target[$Target.Count-1].Groups[1].Value
+            if ($script:TargetSha -cne $NewSha) { $script:TargetVersion = "" }
+            $script:TargetSha = $NewSha
+        }
+        $Version = [regex]::Matches($Output,'NIKIO_VERSION ([0-9.]+-nikio)')
+        if ($Version.Count) { $script:TargetVersion = $Version[$Version.Count-1].Groups[1].Value }
     }
+    $Stage = Get-NikioStage $Output $script:WorkerMode
+    if ($Stage) {
+        $script:StageSeen = $true
+        $Text = "Etap $($Stage.number)/$($Stage.total) - $($Stage.name)"
+        if ($script:WorkerMode -eq "DEV") {
+            Set-Label $RunValue "KOMPILOWANIE" $accent
+            Set-Label $StageValue $Text $muted
+            $Progress.IsIndeterminate = $false; $Progress.Value = $Stage.number - 1
+        } else {
+            Set-Label $ReleaseStage $Text $muted
+            $ReleaseProgress.IsIndeterminate = $false; $ReleaseProgress.Value = $Stage.number - 1
+        }
+    }
+    if ($script:LogView -eq $Group) { Render-Log }
 }
 function Invoke-ReporterTick {
     if ($script:Closing -or $script:Clock.Elapsed.TotalSeconds -lt $script:ReportDeadline) { return }
     $script:ReportDeadline = $script:Clock.Elapsed.TotalSeconds + 60
-    try {
-        . (Join-Path $PSScriptRoot "builder_report.ps1")
-        Start-NikioReportWorker $Repo
-    } catch {}
-    Refresh-ReportState
+    try { . (Join-Path $PSScriptRoot "builder_report.ps1"); Start-NikioReportWorker $Repo } catch {}
 }
-
 function Refresh-ReportState {
-    if (-not (Test-Path -LiteralPath (Join-Path $Release "reporting.enabled"))) {
-        Set-Label $ReportValue "Wylaczone" $muted
-        return
+    $On = Test-Path -LiteralPath (Join-Path $Release "reporting.enabled")
+    $ReportButton.IsChecked = $On
+    if (-not $On) { Set-Label $ReportValue "Wylaczone" $muted; return }
+    if ($script:Clock.Elapsed.TotalSeconds -ge $script:QueueNext) {
+        $script:QueueNext = $script:Clock.Elapsed.TotalSeconds + 5
+        $Count = 0
+        foreach ($Mode in @("DEV","RELEASE")) { $Count += @(Get-ChildItem -LiteralPath (Join-Path $Release ("report-queue-" + $Mode)) -Filter "*.json" -File -ErrorAction SilentlyContinue).Count }
+        $script:ReportPending = $Count
     }
-    $status = ""
-    try { $status = (Get-Content -Raw -LiteralPath (Join-Path $Release "report-status.txt") -ErrorAction Stop).Trim() } catch {}
-    switch ($status) {
-        "up_to_date" { Set-Label $ReportValue "Aktualne" $good }
-        "no_reports" { Set-Label $ReportValue "Brak raportow" $warn }
-        "reporter_issue_missing" { Set-Label $ReportValue "Brak Issue REPORTER" $warn }
-        "pending" { Set-Label $ReportValue "Kolejka raportow" $warn }
-        "issue_lookup_limit" { Set-Label $ReportValue "Limit Issues" $warn }
-        "private_required" { Set-Label $ReportValue "Wymagane private" $warn }
-        "issues_required" { Set-Label $ReportValue "Wlacz Issues" $warn }
-        "destination_unavailable" { Set-Label $ReportValue "Brak repo / dostepu" $warn }
-        "auth_required" { Set-Label $ReportValue "Brak uprawnien" $warn }
-        "network_error" { Set-Label $ReportValue "Offline" $warn }
-        "report_error" { Set-Label $ReportValue "Blad raportu" $bad }
-        "python_missing" { Set-Label $ReportValue "Brak Python" $warn }
-        "reporter_launch_failed" { Set-Label $ReportValue "Blad startu raportera" $bad }
-        "duplicate_issue" { Set-Label $ReportValue "Duplikat Issues" $warn }
-        default { Set-Label $ReportValue "Oczekiwanie" $muted }
+    $Status = ""
+    try { $Status = (Get-Content -Raw -LiteralPath (Join-Path $Release "report-status.txt") -ErrorAction Stop).Trim() } catch {}
+    $Color = $warn
+    $Text = switch ($Status) {
+        "up_to_date" { $Color=$good; "Raporty aktualne" }
+        "no_reports" { "Brak raportow" }
+        "pending" { "Kolejka raportow" }
+        "auth_required" { "Wymagana autoryzacja" }
+        "destination_unavailable" { "Brak repo / dostepu" }
+        "private_required" { "Wymagane private" }
+        "issues_required" { "Wlacz Issues" }
+        "network_error" { "Offline" }
+        "python_missing" { "Brak Python" }
+        "reporter_launch_failed" { $Color=$bad; "Blad startu reportera" }
+        "report_error" { $Color=$bad; "Blad raportu" }
+        "reporter_issue_missing" { "Brak Issue REPORTER" }
+        "issue_lookup_limit" { "Limit Issues" }
+        "duplicate_issue" { "Duplikat Issues" }
+        default { "Oczekiwanie na reporter" }
     }
-}
-function Refresh-BuildState {
-    Refresh-ReportState
-    Refresh-ComponentState
-    $state = $null
-    try {
-        if (Test-Path -LiteralPath $StatePath) {
-            $state = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json
-        }
-    } catch { Set-Label $BuildValue "Blad stanu" $bad; return }
-    $kind = Get-NikioBuildStatus $state (Test-Path -LiteralPath $Exe)
-    if (Test-Path -LiteralPath (Join-Path $Release "host-recovery.hold")) { $kind = "RECOVERY" }
-    $sha = ""
-    if ($state -and $state.sha -match '^[0-9a-f]{40}$') { $sha = " | " + $state.sha.Substring(0,8) }
-    switch ($kind) {
-        "SUCCESS" { Set-Label $BuildValue ("OK" + $sha) $good }
-        "FAILED" { Set-Label $BuildValue ("Blad " + $state.exit_code + $sha) $bad }
-        "ATTEMPTED" { Set-Label $BuildValue ("Rozpoczety" + $sha) $warn }
-        "DEFERRED" { Set-Label $BuildValue "Odroczony" $warn }
-        "RECOVERY" { Set-Label $BuildValue "Odzyskiwanie / wstrzymano" $warn }
-        "MISSING" { Set-Label $BuildValue "Brak EXE" $warn }
-        "NONE" { Set-Label $BuildValue "Brak historii" $muted }
-        default { Set-Label $BuildValue "Nieznany stan" $warn }
-    }
-    $AndroidButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
-    $ReleaseButton.Enabled = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending -and $kind -eq "SUCCESS")
-    $AuditButton.Enabled = $ReleaseButton.Enabled
-    $SignedObsButton.Enabled = $ReleaseButton.Enabled
-    $RetryButton.Enabled = (-not $script:Worker -and -not $script:Closing -and $kind -in @("FAILED","ATTEMPTED","RECOVERY"))
-    $OpenButton.Enabled = (-not $script:Worker -and -not $script:Closing -and (Test-Path -LiteralPath $Exe))
+    Set-Label $ReportValue ("$Text | Oczekujace: " + $script:ReportPending) $Color
 }
 function Refresh-ComponentState {
     foreach ($item in @(@{name="android";label=$AndroidValue;button=$AutoAndroidButton},@{name="obs";label=$ObsValue;button=$AutoObsButton})) {
         $enabled = Test-Path -LiteralPath (Join-Path $Release ($item.name + "-auto.enabled"))
-        $item.button.Text = $item.name.ToUpper() + " AUTO: " + $(if ($enabled) { "ON" } else { "OFF" })
+        $item.button.Content = $item.name.ToUpper() + " AUTO: " + $(if ($enabled) { "ON" } else { "OFF" })
         try {
             $s = Get-Content -Raw -LiteralPath (Join-Path $Release ("deploy-" + $item.name + ".json")) -ErrorAction Stop | ConvertFrom-Json
             $suffix = if ($s.sha -match '^[0-9a-f]{40}$') { " | " + $s.sha.Substring(0,7) } else { "" }
@@ -207,69 +195,181 @@ function Refresh-ComponentState {
         } catch { Set-Label $item.label "Brak raportu" $muted }
     }
 }
-function Refresh-ReleaseState {
-    try {
-        $report = Get-Content -Raw -LiteralPath (Join-Path $Release "report-RELEASE.json") -ErrorAction Stop | ConvertFrom-Json
-        switch ($report.result) {
-            "failed" { Set-Label $ReleaseValue "Blad" $bad }
-            "incomplete" {
-                if ($report.diagnostic.step -eq "installed-audit" -and $report.code -eq 0) { Set-Label $ReleaseValue "Pliki instalacji OK / testy" $warn }
-                elseif ($report.diagnostic.step -eq "production-package" -and $report.code -eq 0) { Set-Label $ReleaseValue "Podpisany ZIP / odbior" $warn }
-                else { Set-Label $ReleaseValue "Niepelny" $warn }
-            }
-            "success" { Set-Label $ReleaseValue "OK (raport)" $good }
-            default { Set-Label $ReleaseValue "-" $muted }
+
+function Refresh-BuildState {
+    $State = Read-State $StatePath
+    $Receipt = Read-State (Join-Path $Release "last-success-DEV.json")
+    $Exists = Test-Path -LiteralPath $Exe -PathType Leaf
+    $Hold = Test-Path -LiteralPath (Join-Path $Release "host-recovery.hold")
+    $Kind = Get-NikioBuildStatus $State $Exists
+    if ($Hold) { $Kind = "RECOVERY" }
+    $InstalledSha = "-"
+    $BuiltAt = ""
+    if ($Receipt -and $Receipt.sha -cmatch '^[0-9a-f]{40}$' -and $Receipt.manifest -cmatch '^build-\d{8}-\d{6}-\d{3}\.json$') {
+        $Manifest = Read-State (Join-Path $Release $Receipt.manifest)
+        if ($Manifest.git_head -ceq $Receipt.sha -and $Manifest.version -ceq $Receipt.version -and $Receipt.result -eq "success") {
+            $InstalledSha = Short-Sha $Receipt.sha
+            $BuiltAt = [string]$Manifest.built_at
+            if ($script:TargetSha -ceq $Receipt.sha) { $script:TargetVersion = $Receipt.version }
         }
-    } catch { Set-Label $ReleaseValue "-" $muted }
+    }
+    if ($Exists) {
+        $Item = Get-Item -LiteralPath $Exe
+        $Key = "$($Item.LastWriteTimeUtc.Ticks)|$($Item.Length)"
+        if ($Key -cne $script:ExeKey) {
+            $script:ExeKey = $Key
+            $script:ExeVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion
+            if (-not $script:ExeVersion) { $script:ExeVersion = "-" }
+        }
+    } else { $script:ExeKey=""; $script:ExeVersion="-" }
+    $TargetVersion = if ($script:TargetVersion) { $script:TargetVersion } else { "-" }
+    Set-Label $VersionValue ("EXE lokalny: " + $script:ExeVersion + " / Docelowa: " + $TargetVersion) $fg
+    Set-Label $TargetShaValue ("Docelowy SHA: " + (Short-Sha $script:TargetSha)) $muted
+    Set-Label $InstalledShaValue ("Potwierdzony DEV SHA: " + $InstalledSha) $muted
+    Set-Label $LastSuccessValue ("Ostatnia udana aktualizacja: " + (Get-NikioSuccessAge $BuiltAt ([datetimeoffset]::Now))) $good
+    Set-Label $CheckValue ("Ostatnie sprawdzenie: " + $(if($script:LastCheck){$script:LastCheck}else{"-"})) $muted
+    Set-Label $InstallValue $(if($Exists){"EXE: dostepny"}else{"EXE: brak"}) $(if($Exists){$good}else{$warn})
+    $DevReport = Read-State (Join-Path $Release "report-DEV.json")
+    $Tests = @()
+    if ($DevReport.sha -ceq $script:TargetSha -and $DevReport.tests) {
+        foreach ($Property in $DevReport.tests.PSObject.Properties) {
+            $Record = $Property.Value
+            if ($null -ne $Record.run -and $null -ne $Record.failures -and $null -ne $Record.errors) {
+                $Tests += "$($Property.Name): $($Record.run), F:$($Record.failures), E:$($Record.errors), S:$($Record.skipped)"
+            }
+        }
+    }
+    Set-Label $TestsValue ("Testy: " + $(if($Tests.Count){$Tests -join " | "}else{"-"})) $muted
+    $Color = $muted
+    $Text = switch ($Kind) {
+        "SUCCESS" { $Color=$good; "Ostatni DEV: OK" }
+        "FAILED" { $Color=$bad; "Ostatni DEV: blad " + $State.exit_code }
+        "ATTEMPTED" { $Color=$warn; "DEV: rozpoczecie / przerwany" }
+        "DEFERRED" { $Color=$warn; "DEV: odroczony" }
+        "RECOVERY" { $Color=$warn; "Odzyskiwanie / wstrzymano" }
+        "MISSING" { $Color=$warn; "Brak EXE" }
+        default { "Brak historii DEV" }
+    }
+    Set-Label $BuildValue $Text $Color
+    if (-not $script:Worker -and -not $script:Closing) {
+        $Progress.IsIndeterminate = $false
+        if ($Kind -eq "SUCCESS" -and $State.sha -ceq $script:TargetSha -and $script:LastDevCode -eq 0) { $Progress.Value=6; Set-Label $RunValue "GOTOWY" $good; Set-Label $StageValue "DEV aktualny i potwierdzony" $muted }
+        elseif ($Kind -in @("FAILED","ATTEMPTED","RECOVERY") -or $script:LastDevCode -eq 1) { Set-Label $RunValue "WYMAGA UWAGI" $warn; Set-Label $StageValue $Text $Color }
+        elseif ($Kind -eq "DEFERRED" -or $script:LastDevCode -eq 75) { Set-Label $RunValue "ODROCZONO" $warn }
+        if (-not $script:Enabled) { Set-Label $RunValue "WSTRZYMANO" $warn }
+    }
+    $Idle = -not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending
+    $Ready = $Idle -and $Kind -eq "SUCCESS" -and $State.sha -ceq $script:TargetSha -and $script:LastDevCode -eq 0
+    $AndroidButton.IsEnabled=$Ready; $ReleaseButton.IsEnabled=$Ready; $AuditButton.IsEnabled=$Ready; $SignedObsButton.IsEnabled=$Ready; $ObsButton.IsEnabled=$Ready
+    $RetryButton.IsEnabled=$Idle; $OpenButton.IsEnabled=$Idle -and $Exists -and -not $Hold
+    $Check.IsEnabled=$Idle -and $script:Enabled
+    $ReleaseConfigButton.IsEnabled=$Idle; $AutoReleaseButton.IsEnabled=$Idle
+    foreach ($Button in @($AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton)) { $Button.IsEnabled=$Idle }
+    $AutoRetryButton.IsEnabled=$Ready -and (Test-Path -LiteralPath $AutoConsent)
 }
-function Start-InstalledReleaseAudit([switch]$DeployObs) {
-    if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
-    $dialog = New-Object Windows.Forms.OpenFileDialog
+function Refresh-ReleaseState {
+    $Report = Read-State (Join-Path $Release "report-RELEASE.json")
+    $Auto = Read-State $AutoPath
+    $On = Test-Path -LiteralPath $AutoConsent
+    $AutoReleaseButton.IsChecked = $On
+    if (-not $On) { Set-Label $AutoReleaseValue "Wylaczony" $muted }
+    elseif (-not $Auto) {
+        if (Test-Path -LiteralPath $AutoPath) { Set-Label $AutoReleaseValue "Uszkodzony stan AUTO - wybierz Ponow AUTO" $bad }
+        else { Set-Label $AutoReleaseValue "Oczekuje na poprawny DEV" $warn }
+    }
+    else {
+        $Text = switch ($Auto.status) {
+            "candidate" { "Podpisany kandydat / odbior" }
+            "attempting" { "W toku / przerwany" }
+            "deferred" { "Odroczony" }
+            "failed" { "Blad " + $Auto.code }
+            default { "Nieznany stan" }
+        }
+        $Color = if ($Auto.status -eq "failed") { $bad } else { $warn }
+        Set-Label $AutoReleaseValue ($Text + " | " + (Short-Sha $Auto.sha)) $Color
+    }
+    if ($script:Worker -and $script:WorkerMode -in @("AUTO","RELEASE","AUDIT")) { return }
+    $ReleaseProgress.IsIndeterminate=$false
+    if (-not $Report) { Set-Label $ReleaseValue "Reczny RELEASE: na zadanie" $muted; $ReleaseProgress.Value=0; return }
+    $Text = "RELEASE: " + $Report.result
+    $Color=$warn
+    switch ($Report.result) {
+        "failed" { $Text="RELEASE: blad"; $Color=$bad; $ReleaseProgress.Value=0 }
+        "incomplete" {
+            if ($Report.diagnostic.step -eq "installed-audit" -and $Report.code -eq 0) { $Text="Pliki instalacji OK / odbior"; $ReleaseProgress.Value=5 }
+            elseif ($Report.diagnostic.step -eq "production-package" -and $Report.code -eq 0) { $Text="Podpisany ZIP / odbior"; $ReleaseProgress.Value=5 }
+            else { $Text="RELEASE: niepelny"; $ReleaseProgress.Value=0 }
+        }
+        "success" { $Text="RELEASE: raport OK"; $Color=$good; $ReleaseProgress.Value=5 }
+    }
+    if ($Report.sha -cne $script:TargetSha) { $Color=$muted; $ReleaseProgress.Value=0; $Text += " (starszy SHA)" }
+    Set-Label $ReleaseValue $Text $Color
+    Set-Label $ReleaseStage ("SHA: " + (Short-Sha $Report.sha) + " | " + [string]$Report.diagnostic.step) $muted
+}
+function Launch-Worker([string]$Mode,[string]$Path,[string]$Extra="") {
+    if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return $false }
+    $Group = Get-NikioLogGroup $Mode
+    $script:WorkerMode = $Mode
+    $script:StdOut = Get-LogPath $Group "stdout"
+    $script:StdErr = Get-LogPath $Group "stderr"
+    $script:LogPrefix = Limit-NikioLog ($script:LogBuffers[$Group] + [Environment]::NewLine + "--- " + (Get-Date -Format "HH:mm:ss") + " | " + $Mode + " ---" + [Environment]::NewLine) 36000
+    $script:LastOutputKey = ""; $script:StageSeen=$false
+    $script:Deadline = $script:Clock.Elapsed.TotalSeconds + 30
+    $Arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $Path + '"' + $Extra
     try {
-        $dialog.Title = "Wybierz lokalny podpisany pakiet aktualnej wersji"
-        $dialog.Filter = "NikioCam signed ZIP|NikioCam-SIGNED-CANDIDATE.zip"
-        $dialog.InitialDirectory = Join-Path $Release "production"
-        $dialog.CheckFileExists = $true
-        if ($dialog.ShowDialog($Form) -ne [Windows.Forms.DialogResult]::OK) { return }
-        $archive = $dialog.FileName
-    } finally { $dialog.Dispose() }
-    if ($DeployObs -and [Windows.Forms.MessageBox]::Show("Zainstalowac podpisana wtyczke OBS z wybranego RELEASE? Zamknij OBS i NikioCam. DEV OBS AUTO zostanie wylaczone; poprzednia wtyczka pozostanie do rollbacku.", "NikioCam RELEASE", "YesNo") -ne "Yes") { return }
-    $path = Join-Path $PSScriptRoot "audit_installed_release.ps1"
-    if ($DeployObs) { $path = Join-Path $PSScriptRoot "deploy_component.ps1" }
-    $script:History = Limit-NikioLog ($Log.Text + [Environment]::NewLine + "--- INSTALLED RELEASE AUDIT ---" + [Environment]::NewLine)
-    $script:LastOutputKey = ""
-    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '" -Archive "' + $archive + '"'
-    if ($DeployObs) { $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '" -Component obs -SignedArchive "' + $archive + '"' }
-    try {
-        $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
-        $script:WorkerMode = if ($DeployObs) { "OBS" } else { "AUDIT" }
-        Set-Label $RunValue $(if ($DeployObs) { "SIGNED OBS" } else { "RELEASE AUDIT" }) $accent
-        Set-Label $TimeValue "W toku..." $muted
-        if (-not $DeployObs) { Set-Label $ReleaseValue "Weryfikacja instalacji" $accent }
+        $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $Arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $script:StdOut -RedirectStandardError $script:StdErr -PassThru
+        $null = $script:Worker.Handle
+        if ($Mode -eq "DEV") { Set-Label $RunValue "SPRAWDZANIE" $accent; Set-Label $StageValue "Sprawdzanie repozytorium" $muted; $Progress.Value=0; $Progress.IsIndeterminate=$true }
+        elseif ($Mode -in @("RELEASE","AUTO","AUDIT")) { Set-Label $ReleaseValue ("RELEASE: " + $Mode) $accent; Set-Label $ReleaseStage "Uruchamianie" $muted; $ReleaseProgress.Value=0; $ReleaseProgress.IsIndeterminate=$true }
+        else { Set-Label $RunValue $Mode $accent }
+        Set-Label $TimeValue "Nastepne sprawdzenie: w toku" $muted
+        if ($Mode -ne "DEV" -or $script:LogView -eq "DEV") { Select-Log $Group }
         Refresh-BuildState
-    } catch { $script:Worker = $null; Set-Label $ReleaseValue "Blad startu" $bad }
+        return $true
+    } catch {
+        if ($script:Worker) { return $true }
+        $script:LogBuffers[$Group] = Limit-NikioLog ($script:LogPrefix + $_.Exception.Message) 48000
+        Render-Log
+        Set-Label $RunValue "Blad uruchomienia" $bad
+        return $false
+    }
+}
+function Start-Cycle {
+    if ($script:Worker -or -not $script:Enabled -or $script:Closing) { return }
+    if ($script:ReloadPending) { $script:ExitCode=76; $Form.Close(); return }
+    $Extra = " -Once"
+    if ($script:RetryNext) { $Extra += " -Retry" }
+    [void](Launch-Worker "DEV" $WorkerPath $Extra)
 }
 function Start-ReleaseCandidate {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
-    $path = Join-Path $PSScriptRoot "build_signed_release.ps1"
-    if ([Windows.Forms.MessageBox]::Show("Zbudowac podpisany APK, host, OBS i instalator z aktualnego DEV? Wymaga lokalnych kluczy i narzedzi. Bez instalacji i publikacji.", "NikioCam RELEASE", "YesNo") -ne "Yes") { return }
-    $script:History = Limit-NikioLog ($Log.Text + "`r`n--- SIGNED RELEASE ---`r`n")
-    $script:LastOutputKey = ""
-    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '"'
-    try {
-        $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
-        $script:WorkerMode = "RELEASE"
-        Set-Label $RunValue "RELEASE" $accent
-        Set-Label $ReleaseValue "Budowanie" $accent
-        Set-Label $TimeValue "W toku..." $muted
-        $AndroidButton.Enabled = $false
-        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false
-        $RetryButton.Enabled = $false
-        $OpenButton.Enabled = $false
-    } catch {
-        $script:Worker = $null
-        Set-Label $ReleaseValue "Blad startu" $bad
-    }
+    if ([Windows.Forms.MessageBox]::Show("Zbudowac podpisany APK, host, OBS i instalator z aktualnego DEV? Wymaga lokalnych kluczy i narzedzi. Bez instalacji i publikacji.","NikioCam RELEASE","YesNo") -ne "Yes") { return }
+    [void](Launch-Worker "RELEASE" (Join-Path $PSScriptRoot "build_signed_release.ps1") (" -ExpectedHead " + $script:TargetSha))
+}
+function Start-AutoRelease([switch]$RetryAuto) {
+    if ($script:Worker -or $script:Closing -or $script:ReloadPending -or (-not $script:Enabled -and -not $RetryAuto)) { return $false }
+    $Dev = Read-State $StatePath; $Auto = Read-State $AutoPath
+    if ($script:LastDevCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $Release "host-recovery.hold"))) { return $false }
+    if (-not $Auto -and (Test-Path -LiteralPath $AutoPath) -and -not $RetryAuto) { Set-Label $AutoReleaseValue "Uszkodzony stan AUTO - wybierz Ponow AUTO" $bad; return $false }
+    if (-not (Get-NikioAutoEligibility $Dev $Auto (Test-Path -LiteralPath $AutoConsent) ([bool]$RetryAuto) $script:TargetSha)) { return $false }
+    if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { return $false }
+    $Extra = " -ExpectedHead " + $script:TargetSha
+    if ($RetryAuto) { $Extra += " -Retry" }
+    return (Launch-Worker "AUTO" (Join-Path $PSScriptRoot "build_release_auto.ps1") $Extra)
+}
+function Start-InstalledReleaseAudit([switch]$DeployObs) {
+    if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
+    $Dialog = New-Object Microsoft.Win32.OpenFileDialog
+    $Dialog.Title="Wybierz lokalny podpisany pakiet aktualnej wersji"
+    $Dialog.Filter="NikioCam signed ZIP|NikioCam-SIGNED-CANDIDATE.zip"
+    $Dialog.InitialDirectory=Join-Path $Release "production"
+    $Dialog.CheckFileExists=$true
+    if (-not $Dialog.ShowDialog($Form)) { return }
+    $Archive=$Dialog.FileName
+    if ($DeployObs) {
+        if ([Windows.Forms.MessageBox]::Show("Zainstalowac podpisana wtyczke OBS? Zamknij OBS i NikioCam. DEV OBS AUTO zostanie wylaczone; poprzednia wtyczka pozostanie do rollbacku.","NikioCam RELEASE","YesNo") -ne "Yes") { return }
+        [void](Launch-Worker "OBS" (Join-Path $PSScriptRoot "deploy_component.ps1") (' -Component obs -SignedArchive "' + $Archive + '"'))
+    } else { [void](Launch-Worker "AUDIT" (Join-Path $PSScriptRoot "audit_installed_release.ps1") (' -Archive "' + $Archive + '"')) }
 }
 function Start-Component([string]$Component,[switch]$Recover) {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
@@ -280,172 +380,108 @@ function Start-Component([string]$Component,[switch]$Recover) {
     if ([Windows.Forms.MessageBox]::Show($message,"NikioCam","YesNo") -ne "Yes") { return }
     $path = Join-Path $PSScriptRoot "deploy_component.ps1"
     if ($Component -eq "host") { $path = Join-Path $PSScriptRoot "recover_host.ps1" }
-    $script:History = Limit-NikioLog ($Log.Text + "`r`n--- " + $Component + " ---`r`n")
-    $script:LastOutputKey = ""
-    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $path + '"'
+    $Extra = ""
     if ($Component -ne "host") {
-        $arg += " -Component " + $Component
-        if ($Recover) { $arg += " -Recover" }
-        elseif ($Component -eq "obs") { $arg += " -MigrateLegacy" }
+        $Extra += " -Component " + $Component
+        if ($Recover) { $Extra += " -Recover" }
+        elseif ($Component -eq "obs") { $Extra += " -MigrateLegacy" }
     }
-    try {
-        $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
-        $script:WorkerMode = $Component.ToUpper()
-        Set-Label $RunValue $script:WorkerMode $accent
-        Set-Label $TimeValue "W toku..." $muted
-        $AndroidButton.Enabled = $false
-        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false
-        $RetryButton.Enabled = $false
-        $OpenButton.Enabled = $false
-    } catch { $script:Worker = $null; Set-Label $RunValue "Blad startu" $bad }
+    [void](Launch-Worker ($Component.ToUpper()) $path $Extra)
 }
-function Start-Cycle {
-    if ($script:Worker -or -not $script:Enabled -or $script:Closing) { return }
-    if ($script:ReloadPending) {
-        $script:ExitCode = 76
-        $Form.Close()
-        return
-    }
-    $script:History = Limit-NikioLog ($Log.Text + "`r`n--- " + (Get-Date -Format "HH:mm:ss") + " ---`r`n")
-    $script:LastOutputKey = ""
-    $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $WorkerPath + '" -Once'
-    if ($script:RetryNext) { $arg += " -Retry" }
-    try {
-        $script:Worker = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
-        $script:WorkerMode = "DEV"
-        $AndroidButton.Enabled = $false
-        $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false
-        Set-Label $RunValue "Praca w tle" $accent
-        Set-Label $TimeValue "W toku..." $muted
-        $RetryButton.Enabled = $false
-        $OpenButton.Enabled = $false
-    } catch {
-        $script:Worker = $null
-        $script:History = Limit-NikioLog ($script:History + $_.Exception.Message + "`r`n")
-        $Log.Text = $script:History
-        Set-Label $RunValue "Blad uruchomienia" $bad
-        $script:Deadline = $script:Clock.Elapsed.TotalSeconds + 30
-    }
-}
+
 function Complete-Cycle {
     $script:Worker.WaitForExit()
-    $code = $script:Worker.ExitCode
+    $Code = $script:Worker.ExitCode
+    if ($null -eq $Code) { $Code=1 }
     Refresh-Log -Force
-    $script:History = Limit-NikioLog ($Log.Text + "`r`nKod cyklu: $code`r`n")
-    $Log.Text = $script:History
-    $script:Worker.Dispose()
-    $script:Worker = $null
-    if ($script:WorkerMode -eq "DEV" -and $code -ne 75) { $script:RetryNext = $false }
-    if ($script:WorkerMode -eq "RELEASE") {
-        switch ($code) {
-            0 { Set-Label $ReleaseValue "Podpisany ZIP / odbior" $warn }
-            75 { Set-Label $ReleaseValue "Odroczony" $warn }
-            default { Set-Label $ReleaseValue "Blad" $bad }
-        }
+    $Mode=$script:WorkerMode; $Group=Get-NikioLogGroup $Mode
+    $script:LogBuffers[$Group]=Limit-NikioLog ($script:LogBuffers[$Group]+[Environment]::NewLine+"Kod cyklu: $Code"+[Environment]::NewLine) 48000
+    $script:Worker.Dispose(); $script:Worker=$null
+    Render-Log
+    if ($Mode -eq "DEV") {
+        $script:LastDevCode=$Code; $script:LastCheck=Get-Date -Format "dd.MM.yyyy HH:mm:ss"
+        $Progress.IsIndeterminate=$false
+        if ($Code -ne 75) { $script:RetryNext=$false }
+        if ($Code -eq 0) {
+            $Dev=Read-State $StatePath
+            if ($Dev.status -eq "success" -and $Dev.sha -ceq $script:TargetSha) { $Progress.Value=6 }
+        } elseif ($Code -eq 75) { Set-Label $RunValue "ODROCZONO" $warn }
+        else { Set-Label $RunValue "BLAD DEV" $bad }
+    } elseif ($Mode -in @("RELEASE","AUTO","AUDIT")) {
+        $ReleaseProgress.IsIndeterminate=$false
+        if ($Code -eq 0) { $ReleaseProgress.Value=5 } elseif ($Code -ne 75) { Set-Label $ReleaseValue "Blad RELEASE" $bad }
     }
-    switch (Get-NikioCycleStatus $code) {
-        "OK" { Set-Label $RunValue "Oczekiwanie" $good }
-        "DEFERRED" { Set-Label $RunValue "Odroczono" $warn }
-        default { Set-Label $RunValue "Blad cyklu" $bad }
+    $script:Deadline=$script:Clock.Elapsed.TotalSeconds+30
+    foreach ($Path in @($script:GuiPath,$PolicyPath,$LayoutPath)) {
+        try { if ((Get-FileHash -LiteralPath $Path).Hash -cne $script:UiHashes[$Path]) { $script:ReloadPending=$true } } catch {}
     }
-    Refresh-BuildState
-    Refresh-ReleaseState
-    $script:Deadline = $script:Clock.Elapsed.TotalSeconds + 30
-    try {
-        if ((Get-FileHash -LiteralPath $script:GuiPath).Hash -ne $script:UiHash -or
-            (Get-FileHash -LiteralPath $PolicyPath).Hash -ne $script:PolicyHash) {
-            $script:ReloadPending = $true
-        }
-    } catch { Set-Label $RunValue "Blad odczytu GUI" $bad }
     if ($script:Closing) { $Form.Close(); return }
-    if ($script:ReloadPending -and $script:Enabled) { $script:ExitCode = 76; $Form.Close(); return }
-    if (-not $script:Enabled) { Set-Label $RunValue "Wstrzymano" $warn; Set-Label $TimeValue "-" $muted }
-    else { Set-Label $TimeValue "00:30" $fg }
+    if ($script:ReloadPending -and $script:Enabled) { $script:ExitCode=76; $Form.Close(); return }
+    Refresh-BuildState; Refresh-ReleaseState; Refresh-ComponentState; Refresh-ReportState
+    if ($Mode -eq "DEV" -and $Code -eq 0 -and (Start-AutoRelease)) { return }
+    if (-not $script:Enabled) { Set-Label $TimeValue "Nastepne sprawdzenie: -" $muted }
 }
-
 try {
-    $Form = New-Object Windows.Forms.Form
-    $Form.Text = "BUILDER (NikioCam)"
-    $Form.Size = [Drawing.Size]::new(1000,680)
-    $Form.MinimumSize = [Drawing.Size]::new(900,580)
-    $Form.StartPosition = "CenterScreen"
-    $Form.BackColor = $bg
-    $Form.ForeColor = $fg
-    $Form.AutoScaleMode = "Dpi"
-    $root = New-Object Windows.Forms.TableLayoutPanel
-    $root.Dock = "Fill"
-    $root.BackColor = $bg
-    $root.Padding = [Windows.Forms.Padding]::new(20)
-    $root.ColumnCount = 1
-    $root.RowCount = 5
-    foreach ($height in @(68,92,112)) { [void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new("Absolute",$height)) }
-    [void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new("Percent",100))
-    [void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new("Absolute",44))
-    $Form.Controls.Add($root)
-
-    $header = New-Object Windows.Forms.TableLayoutPanel
-    $header.Dock = "Fill"; $header.RowCount = 2; $header.ColumnCount = 1
-    [void]$header.RowStyles.Add([Windows.Forms.RowStyle]::new("Absolute",38))
-    [void]$header.RowStyles.Add([Windows.Forms.RowStyle]::new("Percent",100))
-    $header.Controls.Add((New-Label "NikioCam  /  BUILDER" 23 $fg $true),0,0)
-    $header.Controls.Add((New-Label "Lokalna kompilacja Android + Windows  |  GitHub main  |  bez GitHub Actions" 10 $muted),0,1)
-    $root.Controls.Add($header,0,0)
-
-    $cards = New-Object Windows.Forms.TableLayoutPanel
-    $cards.Dock = "Fill"; $cards.ColumnCount = 7; $cards.RowCount = 1
-    foreach ($i in 1..7) { [void]$cards.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new("Percent", (100.0/7))) }
-    $RunValue = Add-Card $cards 0 "STATUS BUILDERA"
-    $TimeValue = Add-Card $cards 1 "NASTEPNE SPRAWDZENIE"
-    $BuildValue = Add-Card $cards 2 "OSTATNI BUILD"
-    $ReportValue = Add-Card $cards 3 "RAPORTY GITHUB"
-    $ReleaseValue = Add-Card $cards 4 "RELEASE"
-    $AndroidValue = Add-Card $cards 5 "ANDROID USB"
-    $ObsValue = Add-Card $cards 6 "OBS"
-    $root.Controls.Add($cards,0,1)
-
-    $actions = New-Object Windows.Forms.FlowLayoutPanel
-    $actions.Dock = "Fill"; $actions.WrapContents = $true; $actions.AutoScroll = $true
-    $actions.Padding = [Windows.Forms.Padding]::new(0,8,0,0)
-    $Toggle = New-Button "Wstrzymaj" 120 $true
-    $Check = New-Button "Sprawdz teraz" 136
-    $RetryButton = New-Button "Ponow build" 125
-    $OpenButton = New-Button "Otworz NikioCam" 155
-    $FolderButton = New-Button "Logi / release" 135
-    $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
-    $ReleaseConfigButton = New-Button "Konfiguracja podpisow" 195
-    $ConnectReportsButton = New-Button "Polacz raporty GitHub" 195
-    $ReleaseButton = New-Button "Podpisany RELEASE" 175
-    $AuditButton = New-Button "Sprawdz instalacje RELEASE" 205
-    $SignedObsButton = New-Button "Zainstaluj podpisany OBS" 205
-    $AndroidButton = New-Button "Aktualizuj Android USB" 185
-    $AutoAndroidButton = New-Button "Auto Android: wlacz/wylacz" 205
-    $ObsButton = New-Button "Aktualizuj OBS" 145
-    $AutoObsButton = New-Button "OBS AUTO: OFF" 145
-    $RecoverAndroidButton = New-Button "Odblokuj Android" 155
-    $RecoverObsButton = New-Button "Cofnij / odzyskaj OBS" 185
-    $RecoverHostButton = New-Button "Cofnij / odzyskaj PC" 185
-    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$OpenButton,$FolderButton,$ReportButton,$ConnectReportsButton,$ReleaseConfigButton,$ReleaseButton,$AuditButton,$SignedObsButton)) { $actions.Controls.Add($b) }
-    $root.Controls.Add($actions,0,2)
-
-    $Log = New-Object Windows.Forms.TextBox
-    $Log.Multiline = $true; $Log.ReadOnly = $true; $Log.WordWrap = $false
-    $Log.ScrollBars = "Both"; $Log.Dock = "Fill"
-    $Log.BackColor = [Drawing.Color]::FromArgb(12,17,25)
-    $Log.ForeColor = $fg; $Log.BorderStyle = "FixedSingle"
-    $Log.Font = [Drawing.Font]::new("Consolas",10)
-    $Log.Text = "Log lokalnego buildera. Pelne transkrypcje build-*.log pozostaja w release.`r`n"
-    $root.Controls.Add($Log,0,3)
-
-    $footer = New-Object Windows.Forms.FlowLayoutPanel
-    $footer.Dock = "Fill"; $footer.WrapContents = $false
-    $footer.Padding = [Windows.Forms.Padding]::new(0,6,0,0)
-    $support = New-Button "Wesprzyj Nikio" 145
-    $site = New-Button "nikio.pl" 100
-    $footer.Controls.Add($support); $footer.Controls.Add($site)
-    $footer.Controls.Add((New-Label "TikTok @nikio1337  |  YouTube @nikiogaming" 10 $muted))
-    $footer.Controls[$footer.Controls.Count-1].AutoSize = $true
-    $root.Controls.Add($footer,0,4)
-
+    $Xml = [xml][IO.File]::ReadAllText($LayoutPath)
+    $Reader=[Xml.XmlNodeReader]::new($Xml)
+    try { $Form=[Windows.Markup.XamlReader]::Load($Reader) } finally { $Reader.Close() }
+    foreach ($Name in @("MainTabs","RunValue","StageValue","TimeValue","CheckValue","LastSuccessValue","VersionValue","TargetShaValue","InstalledShaValue","Progress","TestsValue","InstallValue","BuildValue","Check","RetryButton","Toggle","OpenButton","ReleaseValue","ReleaseStage","ReleaseProgress","ReleaseButton","ReleaseConfigButton","DistButton","AuditButton","AutoReleaseButton","AutoReleaseValue","AutoRetryButton","ReportButton","ReportValue","ConnectReportsButton","IssuesButton","AndroidValue","AndroidButton","AutoAndroidButton","RecoverAndroidButton","RecoverHostButton","ObsValue","ObsButton","AutoObsButton","SignedObsButton","RecoverObsButton","DevLogBtn","AutoLogBtn","ReleaseLogBtn","ComponentLogBtn","FolderButton","CopyButton","Log","Site","Support")) {
+        $Control=$Form.FindName($Name)
+        if (-not $Control) { throw "Missing builder layout control: $Name" }
+        Set-Variable -Name $Name -Value $Control
+    }
+    foreach ($Group in @("DEV","AUTO","RELEASE","COMPONENTS")) {
+        $script:LogBuffers[$Group]=Limit-NikioLog ((Read-Tail (Get-LogPath $Group "stdout"))+[Environment]::NewLine+(Read-Tail (Get-LogPath $Group "stderr"))) 48000
+    }
+    $DevLogBtn.Add_Checked({ $script:LogView="DEV"; Render-Log })
+    $AutoLogBtn.Add_Checked({ $script:LogView="AUTO"; Render-Log })
+    $ReleaseLogBtn.Add_Checked({ $script:LogView="RELEASE"; Render-Log })
+    $ComponentLogBtn.Add_Checked({ $script:LogView="COMPONENTS"; Render-Log })
+    $Toggle.Add_Click({
+        $script:Enabled=-not $script:Enabled
+        if ($script:Enabled) {
+            $Toggle.Content="Zatrzymaj bezpiecznie"
+            if (-not $script:Worker) { $script:Deadline=0; Start-Cycle }
+        } else {
+            $Toggle.Content="Start"
+            if ($script:Worker) { Set-Label $RunValue "Zatrzymanie po cyklu" $warn }
+            else { Set-Label $RunValue "WSTRZYMANO" $warn; Set-Label $TimeValue "Nastepne sprawdzenie: -" $muted }
+        }
+    })
+    $Check.Add_Click({ if ($script:Enabled -and -not $script:Worker) { Start-Cycle } })
+    $RetryButton.Add_Click({
+        if (-not $script:Worker -and -not $script:Closing) {
+            $script:RetryNext=$true; $script:Enabled=$true; $Toggle.Content="Zatrzymaj bezpiecznie"; Start-Cycle
+        }
+    })
+    $OpenButton.Add_Click({
+        if (-not $script:Worker -and (Test-Path -LiteralPath $Exe)) {
+            try { Start-Process -FilePath $Exe -WorkingDirectory (Split-Path -Parent $Exe) }
+            catch { [void][Windows.MessageBox]::Show($_.Exception.Message,"NikioCam") }
+        }
+    })
+    $AutoReleaseButton.Add_Click({
+        if ($script:Worker -or $script:Closing) { Refresh-ReleaseState; return }
+        if ($AutoReleaseButton.IsChecked) {
+            if ([Windows.Forms.MessageBox]::Show("Automatycznie budowac lokalny podpisany kandydat po poprawnym DEV, raz na SHA? Wymaga wlasnych certyfikatow. Nie instaluje i nie publikuje.","NikioCam RELEASE AUTO","YesNo") -eq "Yes") { New-Item -ItemType File -Path $AutoConsent -Force | Out-Null }
+        } elseif (Test-Path -LiteralPath $AutoConsent) { Remove-Item -LiteralPath $AutoConsent -Force }
+        Refresh-ReleaseState; Refresh-BuildState
+        if ($script:Enabled) { [void](Start-AutoRelease) }
+    })
+    $AutoRetryButton.Add_Click({ [void](Start-AutoRelease -RetryAuto) })
+    $DistButton.Add_Click({
+        $Folder=Join-Path $Release "production"
+        if (Test-Path -LiteralPath $Folder) { Start-Process explorer.exe -ArgumentList ('"'+$Folder+'"') }
+        else { [void][Windows.MessageBox]::Show("Brak lokalnych paczek RELEASE.","NikioCam") }
+    })
+    $IssuesButton.Add_Click({ Start-Process "https://github.com/nikiokontakt2-hue/NikioCam-Diagnostics/issues" })
+    $FolderButton.Add_Click({ Start-Process explorer.exe -ArgumentList ('"'+$Release+'"') })
+    $CopyButton.Add_Click({
+        $Summary=@("NikioCam | BUILDER",$RunValue.Text,$StageValue.Text,$VersionValue.Text,$TargetShaValue.Text,$InstalledShaValue.Text,$BuildValue.Text,$TestsValue.Text,$ReleaseValue.Text,$ReleaseStage.Text,$AutoReleaseValue.Text,$ReportValue.Text,$AndroidValue.Text,$ObsValue.Text) -join [Environment]::NewLine
+        try { [Windows.Clipboard]::SetText($Summary) } catch { [void][Windows.MessageBox]::Show("Nie mozna skopiowac raportu.","NikioCam") }
+    })
+    $Site.Add_Click({ Start-Process "https://nikio.pl" })
+    $Support.Add_Click({ Start-Process "https://tipply.pl/@nikio" })
     $AndroidButton.Add_Click({ Start-Component "android" })
     $ObsButton.Add_Click({ Start-Component "obs" })
     $RecoverAndroidButton.Add_Click({ Start-Component "android" -Recover })
@@ -484,7 +520,7 @@ try {
         } catch { [void][Windows.Forms.MessageBox]::Show("Nie uruchomiono konfiguracji podpisow.","NikioCam") }
     })
     $ConnectReportsButton.Add_Click({
-        if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
+        if ($script:Closing -or $script:ReloadPending) { return }
         $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
         if (-not $gh) {
             [void][Windows.Forms.MessageBox]::Show("Brak GitHub CLI. Zainstaluj oficjalny gh albo uzyj istniejacych poswiadczen Git Credential Manager z dostepem do prywatnego NikioCam-Diagnostics.","NikioCam")
@@ -503,42 +539,16 @@ try {
     $SignedObsButton.Add_Click({ Start-InstalledReleaseAudit -DeployObs })
     $ReportButton.Add_Click({
         $consent = Join-Path $Release "reporting.enabled"
-        if (Test-Path -LiteralPath $consent) { Remove-Item -LiteralPath $consent -Force }
-        elseif ([Windows.Forms.MessageBox]::Show("Zezwolic na automatyczna wysylke bezpiecznych raportow technicznych do prywatnego NikioCam-Diagnostics? Wymagane wlaczone Issues. Bez surowych logow i sekretow.", "NikioCam", "YesNo") -eq "Yes") {
+        if (-not $ReportButton.IsChecked -and (Test-Path -LiteralPath $consent)) { Remove-Item -LiteralPath $consent -Force }
+        elseif ($ReportButton.IsChecked -and -not (Test-Path -LiteralPath $consent) -and [Windows.Forms.MessageBox]::Show("Zezwolic na automatyczna wysylke bezpiecznych raportow technicznych do prywatnego NikioCam-Diagnostics? Wymagane wlaczone Issues. Bez surowych logow i sekretow.", "NikioCam", "YesNo") -eq "Yes") {
             New-Item -ItemType File -Path $consent -Force | Out-Null
         }
         try { . (Join-Path $PSScriptRoot "builder_report.ps1"); Start-NikioReportWorker $Repo } catch {}
         Refresh-ReportState
     })
-    $Toggle.Add_Click({
-        $script:Enabled = -not $script:Enabled
-        if ($script:Enabled) {
-            $Toggle.Text = "Wstrzymaj"
-            if (-not $script:Worker) { $script:Deadline = 0; Start-Cycle }
-        } else {
-            $Toggle.Text = "Wznow"
-            if ($script:Worker) { Set-Label $RunValue "Wstrzymanie po cyklu" $warn }
-            else { Set-Label $RunValue "Wstrzymano" $warn; Set-Label $TimeValue "-" $muted }
-        }
-    })
-    $Check.Add_Click({ if ($script:Enabled -and -not $script:Worker) { Start-Cycle } })
-    $RetryButton.Add_Click({
-        if (-not $script:Worker -and -not $script:Closing) {
-            $script:RetryNext = $true; $script:Enabled = $true; $Toggle.Text = "Wstrzymaj"; Start-Cycle
-        }
-    })
-    $OpenButton.Add_Click({
-        if (-not $script:Worker -and (Test-Path -LiteralPath $Exe)) {
-            try { Start-Process -FilePath $Exe -WorkingDirectory (Split-Path -Parent $Exe) }
-            catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,"NikioCam") }
-        }
-    })
-    $FolderButton.Add_Click({ Start-Process explorer.exe -ArgumentList ('"' + $Release + '"') })
-    $support.Add_Click({ Start-Process "https://tipply.pl/@nikio" })
-    $site.Add_Click({ Start-Process "https://nikio.pl" })
 
-    $Timer = New-Object Windows.Forms.Timer
-    $Timer.Interval = 1000
+    $Timer=New-Object Windows.Threading.DispatcherTimer
+    $Timer.Interval=[TimeSpan]::FromSeconds(1)
     $Timer.Add_Tick({
         try {
             Invoke-ReporterTick
@@ -546,36 +556,40 @@ try {
                 Refresh-Log
                 if ($script:Worker.HasExited) { Complete-Cycle }
             } elseif ($script:Enabled -and -not $script:Closing) {
-                $remaining = Get-NikioCountdown $script:Clock.Elapsed.TotalSeconds $script:Deadline
-                Set-Label $TimeValue ("00:{0:00}" -f $remaining) $fg
-                if ($remaining -eq 0) { Start-Cycle }
+                $Remaining=Get-NikioCountdown $script:Clock.Elapsed.TotalSeconds $script:Deadline
+                Set-Label $TimeValue ("Nastepne sprawdzenie: " + $Remaining + " s") $accent
+                if ($Remaining -eq 0) { Start-Cycle }
             }
-            $idle = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending)
-            foreach ($b in @($ObsButton,$AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$ReleaseConfigButton,$ConnectReportsButton)) { $b.Enabled = $idle }
-            $Check.Enabled = ($script:Enabled -and $idle)
+            if (-not $script:Closing) { Refresh-BuildState; Refresh-ReleaseState; Refresh-ComponentState; Refresh-ReportState }
         } catch {
             Set-Label $RunValue "Blad GUI" $bad
-            $script:History = Limit-NikioLog ($Log.Text + "`r`n" + $_.Exception.Message)
-            $Log.Text = $script:History
+            $Group=Get-NikioLogGroup $script:WorkerMode
+            $script:LogBuffers[$Group]=Limit-NikioLog ($script:LogBuffers[$Group]+[Environment]::NewLine+$_.Exception.Message) 48000
+            Render-Log
         }
     })
-    $Form.Add_Shown({ Refresh-BuildState; Refresh-ReleaseState; Invoke-ReporterTick; Start-Cycle; $Timer.Start() })
-    $Form.Add_FormClosing({
-        param($sender,$event)
+    $Form.Add_SizeChanged({ $MainTabs.MaxHeight = [Math]::Max(250,[Math]::Min(500,$Form.ActualHeight-260)) })
+    $Form.Add_ContentRendered({
+        if ($script:Started) { return }
+        $script:Started=$true
+        Refresh-BuildState; Refresh-ReleaseState; Refresh-ComponentState; Refresh-ReportState
+        Render-Log; Invoke-ReporterTick; Start-Cycle; $Timer.Start()
+    })
+    $Form.Add_Closing({
+        param($Sender,$Event)
         if ($script:Worker) {
-            $event.Cancel = $true
-            $script:Closing = $true; $script:Enabled = $false
-            $Toggle.Enabled = $false; $Check.Enabled = $false; $RetryButton.Enabled = $false; $ReleaseButton.Enabled = $false; $AuditButton.Enabled = $false; $SignedObsButton.Enabled = $false; $AndroidButton.Enabled = $false
+            $Event.Cancel=$true; $script:Closing=$true; $script:Enabled=$false
+            $Toggle.IsEnabled=$false; $Check.IsEnabled=$false; $RetryButton.IsEnabled=$false
+            $ReleaseButton.IsEnabled=$false; $AuditButton.IsEnabled=$false; $SignedObsButton.IsEnabled=$false; $AndroidButton.IsEnabled=$false
             Set-Label $RunValue "Zamkniecie po cyklu" $warn
         } else { $Timer.Stop() }
     })
-    [Windows.Forms.Application]::Run($Form)
+    [void]$Form.ShowDialog()
 } catch {
-    [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,"NikioCam - blad buildera")
-    $script:ExitCode = 1
+    [void][Windows.MessageBox]::Show($_.Exception.Message,"NikioCam - blad buildera")
+    $script:ExitCode=1
 } finally {
-    if ($Timer) { $Timer.Dispose() }
-    if ($Form) { $Form.Dispose() }
+    if ($Timer) { $Timer.Stop() }
     $GuiLock.Dispose()
 }
 exit $script:ExitCode

@@ -25,6 +25,11 @@ def normalize_metadata(value):
         count = value.get(key)
         if type(count) is int and 0 <= count <= 129:
             fields[key] = count
+    if type(value.get('release_auto_enabled')) is bool:
+        fields['release_auto_enabled'] = value['release_auto_enabled']
+    auto_sha, auto_status, auto_code = (value.get(k) for k in ('release_auto_sha', 'release_auto_status', 'release_auto_code'))
+    if isinstance(auto_sha, str) and re.fullmatch('[0-9a-f]{40}', auto_sha) and auto_status in ('attempting', 'failed', 'deferred', 'candidate') and type(auto_code) is int and -2147483648 <= auto_code <= 2147483647:
+        fields.update(release_auto_sha=auto_sha, release_auto_status=auto_status, release_auto_code=auto_code)
     return fields
 
 

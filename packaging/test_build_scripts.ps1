@@ -18,8 +18,8 @@ foreach ($Script in $Scripts) {
         foreach ($duplicate in $duplicates) { $Failed += "builder_gui.ps1: duplicate function $($duplicate.Name)" }
         $entryPoints = $Ast.FindAll({param($Node)
             $Node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
-            $Node.Static -and $Node.Expression.Extent.Text -eq '[Windows.Forms.Application]' -and
-            $Node.Member.Extent.Text -eq 'Run'
+            -not $Node.Static -and $Node.Expression.Extent.Text -eq '$Form' -and
+            $Node.Member.Extent.Text -eq 'ShowDialog'
         }, $true)
         if (@($entryPoints).Count -ne 1) { $Failed += "builder_gui.ps1: expected one GUI entry point" }
     }
@@ -53,7 +53,11 @@ foreach ($Name in @("build_all.ps1","build_release_candidate.ps1","build_product
 
 & (Join-Path $PSScriptRoot "test_builder_remote.ps1")
 
+& (Join-Path $PSScriptRoot "test_atomic_file.ps1")
+
 & (Join-Path $PSScriptRoot "test_release_profile.ps1")
+
+& (Join-Path $PSScriptRoot "test_builder_layout.ps1")
 
 # DEV cannot report success or publish its manifest before its required integrity receipt.
 # This source-policy test complements parser checks; it is not a Windows build.
@@ -123,3 +127,18 @@ if (-not $ReleaseSource.Contains('Import-NikioReleaseProfile $Repo "Build"') -or
     throw "Local signed release profile contract broken."
 }
 Write-Host "PASS: local signed RELEASE profile source policy."
+
+# Prevent the reported PS5.1 null backup binding regression in all scripts.
+foreach ($Script in $Scripts) {
+    $Source = Get-Content -Raw -LiteralPath $Script.FullName
+    if ($Source -match '\[IO\.File\]::Replace\([^\r\n]*,\s*\$null\s*\)') { throw "Unsafe null File.Replace backup in $($Script.Name)." }
+}
+$AutoSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_release_auto.ps1")
+if (-not $GuiSource.Contains('if ($Mode -eq "DEV" -and $Code -eq 0 -and (Start-AutoRelease))') -or
+    -not $AutoSource.Contains('release-auto.enabled') -or
+    -not $AutoSource.Contains('build_signed_release.ps1") -ExpectedHead $ExpectedHead') -or
+    -not $AutoSource.Contains('Save-AutoState "candidate" 0') -or
+    -not $ReleaseSource.Contains('if ($ExpectedHead -and $Head -cne $ExpectedHead) { exit 75 }')) {
+    throw "RELEASE AUTO safety contract broken."
+}
+Write-Host "PASS: atomic persistence and opt-in same-SHA RELEASE AUTO source policy."

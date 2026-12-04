@@ -1,5 +1,6 @@
 """Bounded metadata for reporter heartbeat; never export paths or command output."""
 import re
+import json
 from itertools import islice
 
 MODES = ('DEV', 'RELEASE', 'ANDROID', 'OBS')
@@ -34,4 +35,15 @@ def context(root, get_head):
                 fields[mode.lower() + '_queued'] = count
             except OSError:
                 pass
+    fields['release_auto_enabled'] = (directory / 'release-auto.enabled').is_file()
+    try:
+        with (directory / 'release-auto.json').open('rb') as stream:
+            raw = stream.read(4097)
+        if len(raw) <= 4096:
+            record = json.loads(raw.decode('utf-8-sig'))
+            sha, status, code = (record.get(k) for k in ('sha', 'status', 'code'))
+            if isinstance(sha, str) and re.fullmatch('[0-9a-f]{40}', sha) and status in ('attempting', 'failed', 'deferred', 'candidate') and type(code) is int and -2147483648 <= code <= 2147483647:
+                fields.update(release_auto_sha=sha, release_auto_status=status, release_auto_code=code)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
     return fields

@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot "atomic_file.ps1")
 # Production profile: encrypted at rest, tied to the current Windows user.
 function Get-NikioReleaseNames {
     @("NIKIO_RELEASE_JAVA","NIKIO_RELEASE_APKSIGNER_JAR","NIKIO_RELEASE_SIGNTOOL",
@@ -89,8 +90,7 @@ function Save-NikioReleaseProfile([hashtable]$Values,[string]$Repo,[string]$Path
         $Stream = [IO.File]::Open($Temp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
         try { $Stream.Write($Encrypted,0,$Encrypted.Length); $Stream.Flush($true) }
         finally { $Stream.Dispose() }
-        if (Test-Path -LiteralPath $Path) { [IO.File]::Replace($Temp,$Path,$null) }
-        else { [IO.File]::Move($Temp,$Path) }
+        Publish-NikioAtomicFile $Temp $Path
     } finally {
         [Array]::Clear($Plain,0,$Plain.Length)
         if (Test-Path -LiteralPath $Temp) { Remove-Item -LiteralPath $Temp -Force -ErrorAction SilentlyContinue }

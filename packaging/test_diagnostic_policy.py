@@ -44,3 +44,11 @@ class DiagnosticPolicyTests(unittest.TestCase):
         self.assertEqual(normalize_diagnostic(value, 'deployment'), value)
         self.assertEqual(normalize_diagnostic(value, 'preflight'), {})
         self.assertEqual(normalize_diagnostic({'component_status': 'secret'}, 'deployment'), {})
+
+    def test_release_origin_allowlist(self):
+        for stage in ('preflight', 'installer', 'distribution'):
+            for origin in ('auto', 'manual', 'audit'):
+                self.assertEqual(normalize_diagnostic({'release_origin': origin}, stage), {'release_origin': origin})
+        for invalid in ('secret/path', [], {}, None, True):
+            self.assertEqual(normalize_diagnostic({'release_origin': invalid}, 'distribution'), {})
+        self.assertEqual(normalize_diagnostic({'release_origin': 'auto'}, 'android'), {})

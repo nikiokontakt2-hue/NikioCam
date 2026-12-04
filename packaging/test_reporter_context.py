@@ -57,3 +57,18 @@ class ReporterContextTests(unittest.TestCase):
         def fail(_):
             raise OSError('private')
         self.assertNotIn('checkout_sha', context(self.root, fail))
+
+    def test_auto_state_bounded_and_redacted(self):
+        import json
+        directory = self.root / 'release'
+        (directory / 'release-auto.enabled').touch()
+        path = directory / 'release-auto.json'
+        path.write_text(json.dumps(dict(sha='b'*40, status='failed', code=1, secret='never-export')))
+        record = context(self.root, lambda _: None)
+        self.assertTrue(record['release_auto_enabled'])
+        self.assertEqual(record['release_auto_sha'], 'b'*40)
+        self.assertEqual(record['release_auto_status'], 'failed')
+        self.assertEqual(record['release_auto_code'], 1)
+        self.assertNotIn('never-export', str(record))
+        path.write_text('x'*4097)
+        self.assertNotIn('release_auto_sha', context(self.root, lambda _: None))

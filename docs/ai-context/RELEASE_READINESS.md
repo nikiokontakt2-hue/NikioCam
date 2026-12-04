@@ -112,3 +112,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Etap 1 — v0.7.17
 63/100 → 63/100 (+0 p.p.), pozostało 37. Usunięto brak konfiguracji graficznej podpisów (lokalny DPAPI) i dodano jawne logowanie do GitHub oraz wybór istniejących poświadczeń z dostępem do prywatnego repo. 93/93 testów Python (85 istniejących, 8 nowych z symulacją API), 12 asercji kodu źródłowego; bez fizycznego PASS. Test DPAPI/PowerShell oczekuje na Windows. Zamknięcie etapu 73% wymaga rzeczywistych raportów i wykonania kryteriów 08/09/10, bez zmiany wag.
+
+## Etap 1 — v0.7.18
+63/100 → 63/100 (+0 p.p.), pozostało 37. Pierwszy rzeczywisty błąd Windows z ekranu v0.7.17: File.Replace w DPAPI, brak prawidłowej ścieżki kopii. Naprawiono cztery ścieżki atomowej publikacji i wprowadzono spójny WPF builder, opt-in RELEASE AUTO. 52/52 izolowanych testów Python, 16 kontroli statycznych i skan 42 skryptów bez null backup. Weryfikacja rzeczywistego Windows/DPAPI, pełnego DEV, RELEASE i instalacji nadal wymagana. Użytkownik dopiero otrzymał builder; raportowanie było wyłączone. Brak podwyższenia punktacji bez potwierdzenia.

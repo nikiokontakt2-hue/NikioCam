@@ -65,16 +65,21 @@ try {
         $EvidenceDir = $candidate
     } catch { Write-Warning "Liczniki testow niedostepne; testy beda wykonane." }
     Write-Host "HEAD: $Head; tracked changes: $Dirty"
+    Write-Host "NIKIO_VERSION $ReportVersion"
+    Write-Host "NIKIO_STAGE DEV 1/6 Preflight i testy skryptow"
     $ReportStep = "script-tests"
     & (Join-Path $PSScriptRoot "test_build_scripts.ps1")
+    Write-Host "NIKIO_STAGE DEV 2/6 Android APK"
     $ReportStage = "android"; $ReportStep = "android-build"
     & (Join-Path $PSScriptRoot "build_android_package.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Android nieudany." }
+    Write-Host "NIKIO_STAGE DEV 3/6 Srodowisko Windows"
     $ReportStage = "setup"; $ReportStep = "windows-setup"
     if (-not (Test-Path "windows\receiver\.venv\Scripts\python.exe")) {
         & (Join-Path $Repo "windows\receiver\setup_windows.ps1") -BuildLease $Lease.Stream
         if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Setup Windows nieudany." }
     }
+    Write-Host "NIKIO_STAGE DEV 4/6 Testy regresyjne"
     $ReportStage = "deployment-tests"; $ReportStep = "deployment-suite"
     $ReportStep = "test_builder_android"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s (Join-Path $PSScriptRoot ".") -p test_builder_android.py
@@ -115,9 +120,11 @@ try {
     $ReportStep = "test_host_transaction"
     & (Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe") -m unittest discover -s $PSScriptRoot -p test_host_transaction.py
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Host transaction tests failed." }
+    Write-Host "NIKIO_STAGE DEV 5/6 Odbiornik Windows"
     $ReportStage = "windows"; $ReportStep = "receiver-build"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Build Windows nieudany." }
+    Write-Host "NIKIO_STAGE DEV 6/6 Integralnosc i manifest"
     $ReportStage = "manifest"; $ReportStep = "artifact-check"
     $FinalHead = & git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $FinalHead -ne $Head) { throw "HEAD changed during build; no manifest published." }

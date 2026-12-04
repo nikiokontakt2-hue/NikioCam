@@ -22,4 +22,31 @@ Assert-Equal (Get-NikioBuildStatus @{status="deferred"} $true) "DEFERRED"
 Assert-Equal (Get-NikioBuildStatus @{status="bad"} $true) "UNKNOWN"
 Assert-Equal (Limit-NikioLog "abcdef" 3) "def"
 Assert-Equal (Limit-NikioLog "abc" 10) "abc"
+Assert-Equal (Get-NikioLogGroup "AUDIT") "RELEASE"
+Assert-Equal (Get-NikioLogGroup "ANDROID") "COMPONENTS"
+Assert-Equal (Get-NikioLogGroup "AUTO") "AUTO"
+$sha = "a"*40
+$dev = @{status="success";sha=$sha}
+$auto = @{status="candidate";sha=$sha}
+Assert-Equal (Get-NikioAutoEligibility $dev $null $true $false $sha) $true
+Assert-Equal (Get-NikioAutoEligibility $dev $null $false $false $sha) $false
+Assert-Equal (Get-NikioAutoEligibility $dev $auto $true $false $sha) $false
+Assert-Equal (Get-NikioAutoEligibility $dev $auto $true $true $sha) $true
+Assert-Equal (Get-NikioAutoEligibility $dev @{status="failed";sha=$sha} $true $false $sha) $false
+Assert-Equal (Get-NikioAutoEligibility $dev @{status="attempting";sha=$sha} $true $false $sha) $false
+Assert-Equal (Get-NikioAutoEligibility $dev @{status="deferred";sha=$sha} $true $false $sha) $true
+Assert-Equal (Get-NikioAutoEligibility $dev @{status="failed";sha=("b"*40)} $true $false $sha) $true
+Assert-Equal (Get-NikioAutoEligibility @{status="failed";sha=$sha} $null $true $true $sha) $false
+Assert-Equal (Get-NikioAutoEligibility $dev $null $true $true ("b"*40)) $false
+Assert-Equal (Get-NikioSuccessAge "2026-12-04T10:00:00Z" ([datetimeoffset]"2026-12-04T11:02:03Z")) "1 h 2 min 3 s temu"
+Assert-Equal (Get-NikioSuccessAge "" ([datetimeoffset]::Now)) "brak danych"
+Assert-Equal (Get-NikioSuccessAge "2026-12-05T00:00:00Z" ([datetimeoffset]"2026-12-04T11:02:03Z")) "sprawdz zegar"
+$stage=Get-NikioStage "NIKIO_STAGE DEV 1/6 Preflight" "DEV"
+Assert-Equal $stage.number 1
+Assert-Equal $stage.total 6
+$stage=Get-NikioStage ("NIKIO_STAGE RELEASE 1/5 Input"+[Environment]::NewLine+"NIKIO_STAGE RELEASE 4/5 Installer") "AUTO"
+Assert-Equal $stage.number 4
+Assert-Equal $stage.name "Installer"
+Assert-Equal ($null -eq (Get-NikioStage "NIKIO_STAGE DEV 6/5 Bad" "DEV")) $true
+Assert-Equal ($null -eq (Get-NikioStage "NIKIO_STAGE RELEASE 1/5 Input" "DEV")) $true
 Write-Host "PASS: $Cases builder UI policy assertions."

@@ -8,6 +8,7 @@ param(
 if ($SignedArchive -and ($Component -ne "obs" -or $Automatic -or $Recover -or $MigrateLegacy)) { throw "Signed OBS requires explicit manual deployment." }
 if ($MigrateLegacy -and ($Component -ne "obs" -or $Automatic -or $Recover)) { throw "Migration requires explicit manual OBS update." }
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "atomic_file.ps1")
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
@@ -30,8 +31,7 @@ function Save-ComponentState([string]$Status,[int]$Code) {
     @{sha=$Head; version=$Version; operation=$Operation; status=$Status; code=$Code;
         elapsed_ms=$Clock.ElapsedMilliseconds; utc=[DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")} |
         ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $Temp
-    if (Test-Path -LiteralPath $StatePath) { [IO.File]::Replace($Temp,$StatePath,$null) }
-    else { [IO.File]::Move($Temp,$StatePath) }
+    Publish-NikioAtomicFile $Temp $StatePath
 }
 if ($Automatic) {
     if (-not (Test-Path -LiteralPath (Join-Path $Release ($Component + "-auto.enabled")))) { exit 0 }

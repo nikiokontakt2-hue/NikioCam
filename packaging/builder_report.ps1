@@ -1,10 +1,10 @@
+. (Join-Path $PSScriptRoot "atomic_file.ps1")
 # Local fixed-field reports. Reporting failures must never change a build result.
 # Callers hold the common build lease while writing reports.
 function Write-NikioReportFile([string]$Path, [string]$Json) {
     $temp = "$Path.tmp"
     $Json | Set-Content -Encoding UTF8 -LiteralPath $temp
-    if (Test-Path -LiteralPath $Path) { [IO.File]::Replace($temp,$Path,$null) }
-    else { [IO.File]::Move($temp,$Path) }
+    Publish-NikioAtomicFile $temp $Path
 }
 function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$Mode,
     [string]$Sha, [string]$Version, [string]$Stage, [string]$Result, [int]$Code, [string]$EvidenceDir = "", [string]$Step = "", [long]$ElapsedMs = -1, [string]$TargetSha = "") {
@@ -32,6 +32,9 @@ function Save-NikioReport([string]$Root, [ValidateSet("DEV","RELEASE")][string]$
         }
          $report["diagnostic"] = @{step=$Step; elapsed_ms=$ElapsedMs}
         if ($Stage -eq "preflight" -and $TargetSha -cmatch '^[0-9a-f]{40}$') { $report["diagnostic"]["target_sha"] = $TargetSha }
+        if ($Mode -eq "RELEASE") {
+            $report["diagnostic"]["release_origin"] = if ($env:NIKIO_RELEASE_ORIGIN -eq "AUTO") { "auto" } elseif ($Step -eq "installed-audit") { "audit" } else { "manual" }
+        }
         $lastDev = Join-Path $dir "last-success-DEV.json"
         if ($Mode -eq "RELEASE") {
             try {
