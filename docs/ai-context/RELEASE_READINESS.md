@@ -91,3 +91,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Aktualizacja v0.7.10
 63/100 → 63/100 (+0 p.p.), pozostało 37. Odbiornik kończy sesję również przy nieoczekiwanym wyjściu workera; dodano pomiary pamięci, dekodera i liczników oraz usunięto odrzucanie prawidłowych ułamkowych metryk. 32/32 testów izolowanych (w tym symulowany Win32 i API), 9/9 składnia, 9/9 zgodność blobów. Bez odbioru fizycznego ani podpisanego RELEASE. Brak dodatkowych punktów.
+
+## Aktualizacja v0.7.11
+63/100 → 63/100 (+0 p.p.), pozostało 37. Android: zasoby PL/EN dla głównych elementów interfejsu i ważnych komunikatów oraz instrukcja pierwszego USB. Kontrole statyczne zasobów i referencji, brak kompilacji Android/Windows i rzeczywistej weryfikacji czytelności. Nie zaliczono całej bramki UI ani odbioru sprzętowego.

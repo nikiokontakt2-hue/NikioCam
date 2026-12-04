@@ -143,13 +143,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                             || !updatePrefs().edit().putString(UPDATE_KEY, UpdateReservation.value(BuildConfig.VERSION_CODE, token)).commit()) {
                         setResultCode(42); return;
                     }
-                    status("Aktualizacja USB: START zablokowany.");
+                    status(getString(R.string.ui_update_reserved));
                 } else {
                     if (!UpdateReservation.canRelease(BuildConfig.VERSION_CODE, stored, token)
                             || !updatePrefs().edit().remove(UPDATE_KEY).commit()) {
                         setResultCode(42); return;
                     }
-                    status("Rezerwacja aktualizacji zwolniona. START pozostaje reczny.");
+                    status(getString(R.string.ui_reservation_released));
                 }
                 setResultData("NIKIO_UPDATE:" + token);
                 setResultCode(reserve ? 40 : 41);
@@ -248,7 +248,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 thermalStopped = true;
                 exitBlackScreen(false);
                 stopStreaming();
-                status("Temperatura krytyczna: kamera zatrzymana. Poczekaj na schłodzenie i uruchom ręcznie.");
+                status(getString(R.string.ui_critical_temp));
                 return;
             }
             thermalAction = target < networkTargetMbps ? "Ochrona: ograniczony bitrate" : "";
@@ -283,7 +283,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (!isStreamingNow()) {
                 exitBlackScreen(false);
                 stopStreaming();
-                status("Transmisja zakończyła się nieoczekiwanie. Uruchom ręcznie.");
+                status(getString(R.string.ui_unexpected_end));
                 return;
             }
             if (highSpeedSource != null && !highSpeedSource.isRunning()
@@ -291,13 +291,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 String reason = highSpeedSource.getLastError();
                 exitBlackScreen(false);
                 stopStreaming();
-                status("Błąd aparatu: " + reason);
+                status(getString(R.string.ui_camera_error) + reason);
                 return;
             }
             if (foregroundToken != null && !StreamForegroundService.notificationsAvailable(MainActivity.this)) {
                 exitBlackScreen(false);
                 stopStreaming();
-                status("Wyłączono powiadomienia kamery. Transmisja zatrzymana.");
+                status(getString(R.string.ui_notification_off));
                 return;
             }
             long now = android.os.SystemClock.elapsedRealtime();
@@ -376,12 +376,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 if (!foregroundPending) return;
                 foregroundHandler.removeCallbacksAndMessages(null);
                 foregroundPending = false;
-                streamButton.setText("URUCHOM KAMERĘ");
+                streamButton.setText(getString(R.string.ui_start));
                 highSpeedTestButton.setEnabled(cameraReady && !highSpeedProbeRunning);
                 if (!activityResumed || foregroundMicRequested != (micSwitch.isChecked() && hasAudioPermission())) {
                     stopBackgroundSupport();
                     streamButton.setEnabled(cameraReady);
-                    status("Uruchom kamerę ponownie z otwartą aplikacją.");
+                    status(getString(R.string.ui_restart_visible));
                     return;
                 }
                 streamButton.setEnabled(cameraReady);
@@ -392,7 +392,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 stopBackgroundSupport();
                 if (isStreamingNow() || highSpeedStream != null) stopStreaming();
                 if (pending) streamButton.setEnabled(cameraReady);
-                status("Tryb ekranu wyłączonego zakończony." + (intent.hasExtra(StreamForegroundService.EXTRA_ERROR) ? " " + intent.getStringExtra(StreamForegroundService.EXTRA_ERROR) : ""));
+                status(getString(R.string.ui_background_ended) + (intent.hasExtra(StreamForegroundService.EXTRA_ERROR) ? " " + intent.getStringExtra(StreamForegroundService.EXTRA_ERROR) : ""));
             }
         }
     };
@@ -575,7 +575,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void setupStaticSpinners() {
         setSpinnerStrings(fpsSpinner, new String[]{"30"});
-        setSpinnerStrings(profileSpinner, new String[]{"Wydajność – 720p30 / 8 Mbps", "Zbalansowany – 1080p60 / 20 Mbps", "Jakość – 1080p60 / 30 Mbps"});
+        setSpinnerStrings(profileSpinner, new String[]{getString(R.string.ui_profile_eco), getString(R.string.ui_profile_balanced), getString(R.string.ui_profile_quality)});
         profileSpinner.setSelection(1);
         applyProfileButton.setOnClickListener(v -> applyQualityProfile());
         diagnosticButton.setOnClickListener(v -> copyDiagnostics());
@@ -593,21 +593,21 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         desiredAudioKey = prefs.getString("audio_input_key", "auto");
         int savedBitrate = prefs.getInt("bitrate", 20);
         autoBitrateSwitch.setChecked(prefs.getBoolean("auto_bitrate", false));
-        setSpinnerStrings(focusDistanceSpinner, new String[]{"Ostrość automatyczna", "Nieskończoność", "2 m", "1 m", "50 cm", "25 cm", "12,5 cm"});
+        setSpinnerStrings(focusDistanceSpinner, new String[]{getString(R.string.ui_focus_auto), getString(R.string.ui_focus_infinity), "2 m", "1 m", "50 cm", "25 cm", "12,5 cm"});
         focusDistanceSpinner.setSelection(Math.max(0, Math.min(FOCUS_DIOPTERS.length - 1, prefs.getInt("focus_index", 0))));
         advancedButton.setOnClickListener(v -> {
             boolean show = advancedPanel.getVisibility() != View.VISIBLE;
             advancedPanel.setVisibility(show ? View.VISIBLE : View.GONE);
-            advancedButton.setText(show ? "Ukryj ustawienia zaawansowane" : "Pokaż ustawienia zaawansowane");
+            advancedButton.setText(show ? getString(R.string.ui_advanced_hide) : getString(R.string.ui_advanced_show));
         });
         int bitrateIndex = DEFAULT_BITRATE_INDEX;
         for (int i = 0; i < BITRATE_MBPS.length; i++) if (BITRATE_MBPS[i] == savedBitrate) bitrateIndex = i;
         bitrateSpinner.setSelection(bitrateIndex);
         setSpinnerStrings(isoSpinner, new String[]{"ISO 100", "ISO 200", "ISO 400", "ISO 800", "ISO 1600", "ISO 3200"});
         setSpinnerStrings(exposureSpinner, new String[]{"4 ms", "8 ms", "10 ms", "12,5 ms", "15 ms"});
-        setSpinnerStrings(codecSpinner, new String[]{"H.264 (zgodny)", "H.265 / HEVC (test)"});
+        setSpinnerStrings(codecSpinner, new String[]{getString(R.string.ui_codec_h264), getString(R.string.ui_codec_hevc)});
         setSpinnerStrings(evSpinner, new String[]{"EV -2", "EV -1", "EV 0", "EV +1", "EV +2"});
-        setSpinnerStrings(whiteBalanceSpinner, new String[]{"WB automatyczny", "Światło dzienne", "Pochmurno", "Żarowe", "Świetlówka"});
+        setSpinnerStrings(whiteBalanceSpinner, new String[]{getString(R.string.ui_wb_auto), getString(R.string.ui_wb_day), getString(R.string.ui_wb_cloud), getString(R.string.ui_wb_incandescent), getString(R.string.ui_wb_fluorescent)});
         setSpinnerStrings(zoomSpinner, new String[]{"1×", "1,5×", "2×", "3×"});
         whiteBalanceSpinner.setSelection(Math.max(0, Math.min(WB_MODES.length - 1, prefs.getInt("wb_index", 0))));
         zoomSpinner.setSelection(Math.max(0, Math.min(ZOOM_VALUES.length - 1, prefs.getInt("zoom_index", 0))));
@@ -690,7 +690,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void applyQualityProfile() {
         if (isStreamingNow() || foregroundPending || !cameraReady || resolutionOptions.isEmpty()) {
-            status("Zatrzymaj kamerę i poczekaj na gotowość aparatu.");
+            status(getString(R.string.ui_stop_wait));
             return;
         }
         int profile = profileSpinner.getSelectedItemPosition();
@@ -704,11 +704,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (r.width == width && r.height == height) { index = i; break; }
         }
         if (index < 0 || !cameraSupportsResolution(selectedCameraId, resolutionOptions.get(index))) {
-            status("Wybrany aparat nie udostępnia rozdzielczości profilu.");
+            status(getString(R.string.ui_profile_resolution_missing));
             return;
         }
         if (fps == 60 && !cameraSupportsHighSpeed(selectedCameraId, resolutionOptions.get(index))) {
-            status("Profil 60 FPS jest niedostępny. Nie zmieniono ustawień.");
+            status(getString(R.string.ui_profile_fps_missing));
             return;
         }
         persistResolution(resolutionOptions.get(index).toString());
@@ -937,15 +937,15 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void showCreatorLinks() {
-        String[] labels = {"Strona: nikio.pl", "TikTok: @nikio1337", "YouTube: @nikiogaming"};
+        String[] labels = {getString(R.string.ui_site), "TikTok: @nikio1337", "YouTube: @nikiogaming"};
         String[] urls = {"https://nikio.pl", "https://www.tiktok.com/@nikio1337", "https://www.youtube.com/@nikiogaming"};
         new android.app.AlertDialog.Builder(this)
                 .setTitle("NikioCam • " + BuildConfig.VERSION_NAME)
                 .setItems(labels, (dialog, which) -> {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urls[which]))); }
-                    catch (android.content.ActivityNotFoundException e) { toast("Brak aplikacji do otwarcia linku."); }
+                    catch (android.content.ActivityNotFoundException e) { toast(getString(R.string.ui_link_missing)); }
                 })
-                .setNegativeButton("Zamknij", null)
+                .setNegativeButton(getString(R.string.ui_close), null)
                 .show();
     }
 
@@ -1054,8 +1054,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cb == null) return;
             cb.setPrimaryClip(ClipData.newPlainText("NikioCam diagnostics", report.toString(2)));
-            toast("Skopiowano diagnostykę JSON. Nie zawiera adresu RTSP.");
-        } catch (Exception e) { status("Nie udało się skopiować diagnostyki."); }
+            toast(getString(R.string.ui_diagnostics_copied));
+        } catch (Exception e) { status(getString(R.string.ui_copy_failed)); }
     }
 
     private void setControlsVisible(boolean visible) {
@@ -1231,10 +1231,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     private void updateChromeLabels() {
         if (controlsToggleButton != null) {
             controlsToggleButton.setText("☰");
-            controlsToggleButton.setContentDescription("Pokaż ustawienia");
+            controlsToggleButton.setContentDescription(getString(R.string.ui_settings));
         }
         if (themeToggleButton != null) {
-            themeToggleButton.setText(darkTheme ? "☀  Jasny" : "☾  Ciemny");
+            themeToggleButton.setText(darkTheme ? getString(R.string.ui_theme_light) : getString(R.string.ui_theme_dark));
         }
     }
 
@@ -1249,7 +1249,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         setupPanelDragGesture();
         themeToggleButton.setOnClickListener(v -> {
             if (isStreamingNow() || foregroundPending || highSpeedProbeRunning) {
-                toast("Zatrzymaj kamerę lub test, aby zmienić motyw.");
+                toast(getString(R.string.ui_theme_blocked));
                 return;
             }
             darkTheme = !darkTheme;
@@ -1262,8 +1262,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (rtspCamera == null) return;
             if (foregroundPending) {
                 stopBackgroundSupport();
-                streamButton.setText("URUCHOM KAMERĘ");
-                status("Anulowano uruchamianie.");
+                streamButton.setText(getString(R.string.ui_start));
+                status(getString(R.string.ui_start_cancelled));
             } else if (isStreamingNow() || highSpeedStream != null) stopStreaming();
             else startStreaming();
         });
@@ -1272,7 +1272,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             String url = urlText.getText().toString().trim();
             ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("RTSP URL", url));
-            toast("Skopiowano adres URL");
+            toast(getString(R.string.ui_url_copied));
         });
 
         highSpeedTestButton.setOnClickListener(v -> runHighSpeedProbe());
@@ -1280,10 +1280,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         blackScreenButton.setOnClickListener(v -> {
             if (highSpeedProbeRunning || foregroundPending) return;
             new android.app.AlertDialog.Builder(this)
-                    .setTitle("Czarny ekran AMOLED")
-                    .setMessage("Ekran pozostanie aktywny, ale aplikacja wyświetli czerń. Transmisja nie zostanie zatrzymana. Podwójne dotknięcie lub Wstecz przywróci interfejs. Systemowe wskaźniki prywatności nadal mogą być widoczne.")
-                    .setNegativeButton("Anuluj", null)
-                    .setPositiveButton("Włącz", (dialog, which) -> enterBlackScreen())
+                    .setTitle(getString(R.string.ui_black_title))
+                    .setMessage(getString(R.string.ui_black_message))
+                    .setNegativeButton(getString(R.string.ui_cancel), null)
+                    .setPositiveButton(getString(R.string.ui_enable), (dialog, which) -> enterBlackScreen())
                     .show();
         });
         blackScreenOverlay.setOnClickListener(v -> exitBlackScreen(true));
@@ -1385,7 +1385,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             persistSwitch("mic", isChecked);
             if (!isStreamingNow()) return;
             if (!audioWasPrepared) {
-                status("Zapisano mikrofon na następną sesję. Zatrzymaj i ponownie uruchom kamerę.");
+                status(getString(R.string.ui_mic_saved));
                 return;
             }
             try {
@@ -1399,7 +1399,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 status(isChecked ? "Mikrofon włączony bez rozłączania odbiornika." : "Mikrofon wyciszony. Transmisja obrazu trwa.");
                 updateLiveControlsStatus();
             } catch (Exception e) {
-                status("Nie udało się zmienić mikrofonu: " + safeMessage(e));
+                status(getString(R.string.ui_mic_change_error) + safeMessage(e));
             }
         });
 
@@ -1417,7 +1417,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 if (usingStreamBase && highSpeedMicSource != null && audioWasPrepared) {
                     applyPreferredAudioDevice(option, true);
                 } else if (!option.isAutomatic()) {
-                    status("Aby zmienić fizyczny mikrofon przy 30 FPS, zatrzymaj i uruchom kamerę ponownie.");
+                    status(getString(R.string.ui_mic_30_restart));
                 }
             }
 
@@ -1555,7 +1555,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (streaming) {
             if (activeResolution == null) {
                 revertCameraSpinner(previousId);
-                status("Nie można zmienić aparatu: nieznana aktywna rozdzielczość.");
+                status(getString(R.string.ui_camera_unknown_resolution));
                 return;
             }
             if (usingHighSpeedStream) {
@@ -1646,9 +1646,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_NOTIFICATION) {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                status("Powiadomienia włączone. Naciśnij URUCHOM KAMERĘ ponownie.");
+                status(getString(R.string.ui_notification_granted));
             } else {
-                status("Brak zgody na powiadomienia. Ustawienie zachowane, ale tryb wymaga zgody.");
+                status(getString(R.string.ui_notification_denied));
             }
             return;
         }
@@ -1658,11 +1658,11 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 micSwitch.setEnabled(false);
                 if (micDeviceSpinner != null) micDeviceSpinner.setEnabled(false);
-                toast("Brak zgody na mikrofon; obraz będzie nadal działać");
+                toast(getString(R.string.ui_mic_denied));
             }
             initializeCamera();
         } else {
-            status("Do używania aplikacji wymagane jest uprawnienie do aparatu.");
+            status(getString(R.string.ui_camera_permission));
             streamButton.setEnabled(false);
         }
     }
@@ -1693,7 +1693,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
             if (previewView.getHolder().getSurface().isValid()) startPreviewSafely();
         } catch (Exception e) {
-            status("Nie udało się uruchomić aparatu: " + safeMessage(e));
+            status(getString(R.string.ui_camera_start_error) + safeMessage(e));
             streamButton.setEnabled(false);
         }
     }
@@ -2096,7 +2096,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             return accepted;
         } catch (Exception e) {
             updateMicDeviceStatus("⚠ Nie udało się wybrać wejścia: " + safeMessage(e));
-            if (liveChange) status("Nie udało się zmienić wejścia audio: " + safeMessage(e));
+            if (liveChange) status(getString(R.string.ui_audio_change_error) + safeMessage(e));
             return false;
         }
     }
@@ -2136,15 +2136,15 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void runHighSpeedProbe() {
-        if (updateReserved()) { status("Aktualizacja USB: START zablokowany."); return; }
+        if (updateReserved()) { status(getString(R.string.ui_update_reserved)); return; }
         if (activityDestroyed || !activityResumed || foregroundPending || highSpeedProbeRunning || rtspCamera == null) return;
         if (isStreamingNow()) {
-            status("Zatrzymaj kamerę/RTSP przed testem high-speed.");
+            status(getString(R.string.ui_stop_before_test));
             return;
         }
         ResolutionOption resolution = selectedResolutionOrNull();
         if (selectedCameraId == null || resolution == null) {
-            status("Wybierz aparat i rozdzielczość przed testem high-speed.");
+            status(getString(R.string.ui_select_before_test));
             return;
         }
 
@@ -2155,7 +2155,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         highSpeedProbeRunning = true;
         final int probeToken = ++probeGeneration;
         setProbeUi(true);
-        fpsDiagnosticsText.setText("Test high-speed: przygotowywanie Camera2 + MediaCodec…");
+        fpsDiagnosticsText.setText(getString(R.string.ui_test_preparing));
         status("Testowanie " + resolution + " na ID " + selectedCameraId + " przez 5 sekund. Podgląd zatrzyma się na czas testu.");
 
         highSpeedProbe = new HighSpeedProbe(
@@ -2169,7 +2169,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                         runOnUiThread(() -> {
                             if (activityDestroyed || probeToken != probeGeneration) return;
                             fpsDiagnosticsText.setText("Trwa test high-speed • Camera2 " + cameraRange.getLower() + "–" + cameraRange.getUpper() + " • cel kodera " + encoderFps + " FPS");
-                            status("Uruchomiono sesję high-speed. Pomiar zakodowanych klatek…");
+                            status(getString(R.string.ui_test_measure));
                         });
                     }
 
@@ -2206,7 +2206,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                             highSpeedProbe = null;
                             setProbeUi(false);
                             fpsDiagnosticsText.setText("❌ Test high-speed nieudany: " + safeMessage(error));
-                            status("Test high-speed nieudany: " + safeMessage(error));
+                            status(getString(R.string.ui_test_fail) + safeMessage(error));
                             startPreviewSafely();
                         });
                     }
@@ -2236,7 +2236,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         micSwitch.setEnabled(!running && hasAudioPermission());
         micDeviceSpinner.setEnabled(!running && hasAudioPermission());
         highSpeedTestButton.setEnabled(!running && cameraReady);
-        highSpeedTestButton.setText(running ? "TESTOWANIE HIGH-SPEED…" : "TEST HIGH-SPEED (5 s)");
+        highSpeedTestButton.setText(running ? getString(R.string.ui_test_running) : getString(R.string.ui_test_start));
     }
 
     private void handleLiveFpsChange(int requestedFps) {
@@ -2258,9 +2258,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 return;
             }
 
-            status("Zapisano FPS na następną sesję. Aktualna sesja pozostaje bez zmian.");
+            status(getString(R.string.ui_fps_saved));
         } catch (Exception e) {
-            status("Zapisano FPS na następną sesję. Bieżąca zmiana nieudana: " + safeMessage(e));
+            status(getString(R.string.ui_fps_change_error) + safeMessage(e));
         }
     }
 
@@ -2309,16 +2309,16 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             else rtspCamera.startPreview();
             updateMinimalPreviewBadge();
         } catch (Exception e) {
-            status("Podgląd niedostępny: " + safeMessage(e));
+            status(getString(R.string.ui_preview_error) + safeMessage(e));
         }
     }
 
     private void startStreaming() {
-        if (updateReserved()) { status("Aktualizacja USB: START zablokowany."); return; }
+        if (updateReserved()) { status(getString(R.string.ui_update_reserved)); return; }
         if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || foregroundPending || highSpeedProbeRunning || isStreamingNow()) return;
         if (thermalStopped || (thermalProtectionSwitch.isChecked() && readThermalLevel() >= 4)) {
             if (readThermalLevel() >= 3) {
-                status("Telefon nadal za gorący. Poczekaj na schłodzenie.");
+                status(getString(R.string.ui_too_hot));
                 return;
             }
             thermalStopped = false;
@@ -2334,17 +2334,17 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             return;
         }
         if (!StreamForegroundService.notificationsAvailable(this)) {
-            status("Włącz powiadomienia NikioCam w ustawieniach Androida, aby używać trybu ekranu wyłączonego.");
+            status(getString(R.string.ui_enable_notifications));
             return;
         }
         foregroundToken = java.util.UUID.randomUUID().toString();
         final String token = foregroundToken;
         foregroundMicRequested = micSwitch.isChecked() && hasAudioPermission();
         foregroundPending = true;
-        streamButton.setText("ANULUJ URUCHAMIANIE");
+        streamButton.setText(getString(R.string.ui_cancel_start));
         streamButton.setEnabled(true);
         highSpeedTestButton.setEnabled(false);
-        status("Uruchamianie usługi kamery…");
+        status(getString(R.string.ui_service_start));
         Intent service = new Intent(this, StreamForegroundService.class)
                 .setAction(StreamForegroundService.ACTION_START)
                 .putExtra(StreamForegroundService.EXTRA_TOKEN, token)
@@ -2356,13 +2356,13 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
                 if (foregroundPending && token.equals(foregroundToken)) {
                     stopBackgroundSupport();
                     streamButton.setEnabled(cameraReady);
-                    status("Nie udało się uruchomić usługi. Wyłącz tryb ekranu wyłączonego lub spróbuj ponownie.");
+                    status(getString(R.string.ui_service_failed));
                 }
             }, 6000L);
         } catch (Exception e) {
             stopBackgroundSupport();
             streamButton.setEnabled(cameraReady);
-            status("Błąd usługi kamery: " + safeMessage(e));
+            status(getString(R.string.ui_service_error) + safeMessage(e));
         }
     }
 
@@ -2371,7 +2371,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         boolean wasPending = foregroundPending;
         foregroundPending = false;
         if (wasPending && !activityDestroyed) {
-            streamButton.setText("URUCHOM KAMERĘ");
+            streamButton.setText(getString(R.string.ui_start));
             highSpeedTestButton.setEnabled(cameraReady && !highSpeedProbeRunning);
         }
         if (foregroundToken != null) {
@@ -2381,14 +2381,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     }
 
     private void startStreamingInternal() {
-        if (updateReserved()) { status("Aktualizacja USB: START zablokowany."); return; }
+        if (updateReserved()) { status(getString(R.string.ui_update_reserved)); return; }
         if (activityDestroyed || !activityResumed || !hasCameraPermission() || rtspCamera == null || resolutionOptions.isEmpty() || highSpeedProbeRunning || isStreamingNow()) return;
 
         ResolutionOption resolution = selectedResolutionOrNull();
         if (!desiredCameraAvailable || resolution == null || !desiredResolutionAvailable || !cameraSupportsResolution(selectedCameraId, resolution)) {
             stopBackgroundSupport();
             exitBlackScreen(false);
-            status("Wybrany aparat lub rozdzielczość niedostępne. Ustawienia pozostają bez zmian.");
+            status(getString(R.string.ui_camera_selection_missing));
             return;
         }
         int fps = selectedFpsOrDefault();
@@ -2399,10 +2399,10 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (wantsAudio && selectedAudioInput.isUnavailable()) {
             stopBackgroundSupport();
             exitBlackScreen(false);
-            status("Zapisany mikrofon jest niedostępny. Podłącz go lub wybierz inny.");
+            status(getString(R.string.ui_mic_unavailable));
             return;
         }
-        if (micSwitch.isChecked() && !wantsAudio) toast("Brak uprawnienia do mikrofonu. Ustawienie zachowane; transmisja bez dźwięku.");
+        if (micSwitch.isChecked() && !wantsAudio) toast(getString(R.string.ui_mic_denied_saved));
 
         if (fps >= 60 && cameraSupportsHighSpeed(selectedCameraId, resolution)) {
             startHighSpeedStreaming(resolution, bitrateMbps, bitrate, wantsAudio, 60, selectedAudioInput);
@@ -2412,7 +2412,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         if (fps >= 60) {
             stopBackgroundSupport();
             exitBlackScreen(false);
-            status("Wybrane 60 FPS jest niedostępne. Nie zmieniam ustawienia ani nie uruchamiam 30 FPS.");
+            status(getString(R.string.ui_fps60_unavailable));
             return;
         }
         // 30 FPS now uses the same StreamBase renderer as 60 FPS. StreamBase is the RootEncoder
@@ -2492,14 +2492,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             setStreamingUi(true);
             sessionHandler.removeCallbacks(sessionHealthTick);
             sessionHandler.postDelayed(sessionHealthTick, 3000L);
-            streamButton.setText("ZATRZYMAJ KAMERĘ");
+            streamButton.setText(getString(R.string.ui_stop));
             updateMinimalPreviewBadge();
             updateRtspUrl();
             updateClientCount();
             updateCameraDiagnostics();
             updateFpsDiagnostics();
             updateLiveControlsStatus();
-            status("Tryb 30 FPS aktywny, automatyczny obrót i zachowane proporcje.");
+            status(getString(R.string.ui_fps30_active));
         } catch (Exception e) {
             cleanupHighSpeedStream();
             activeResolution = null; activeFps = 0; preparedFps = 0;
@@ -2507,8 +2507,8 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             streamStartedAt = 0;
             audioWasPrepared = false;
             exitBlackScreen(false);
-            status("Nie udało się uruchomić 30 FPS: " + safeMessage(e));
-            streamButton.setText("URUCHOM KAMERĘ");
+            status(getString(R.string.ui_fps30_failed) + safeMessage(e));
+            streamButton.setText(getString(R.string.ui_start));
             setStreamingUi(false);
             startPreviewSafely();
         }
@@ -2587,7 +2587,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             setStreamingUi(true);
             sessionHandler.removeCallbacks(sessionHealthTick);
             sessionHandler.postDelayed(sessionHealthTick, 3000L);
-            streamButton.setText("ZATRZYMAJ KAMERĘ");
+            streamButton.setText(getString(R.string.ui_stop));
             updateMinimalPreviewBadge();
             updateRtspUrl();
             updateClientCount();
@@ -2598,9 +2598,9 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             sessionHandler.postDelayed(() -> {
                 if (generation != streamGeneration || highSpeedSource == null || !isStreamingNow()) return;
                 if (highSpeedSource.isSamsungNative60Active()) {
-                    status("Natywny tryb Samsung aktywny. Sprawdź zmierzony FPS.");
+                    status(getString(R.string.ui_native_active));
                 } else {
-                    status("Tryb Samsung jeszcze niepotwierdzony; sprawdź diagnostykę.");
+                    status(getString(R.string.ui_native_unconfirmed));
                 }
             }, 1200L);
         } catch (Exception e) {
@@ -2611,7 +2611,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             audioWasPrepared = false;
             exitBlackScreen(false);
             status("Nie udało się uruchomić " + outputFps + " FPS High-Speed: " + safeMessage(e));
-            streamButton.setText("URUCHOM KAMERĘ");
+            streamButton.setText(getString(R.string.ui_start));
             setStreamingUi(false);
             startPreviewSafely();
         }
@@ -2634,14 +2634,14 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         streamStartedAt = 0;
         resetFpsMeasurement();
         audioWasPrepared = false;
-        streamButton.setText("URUCHOM KAMERĘ");
+        streamButton.setText(getString(R.string.ui_start));
         updateMinimalPreviewBadge();
         setStreamingUi(false);
         updateClientCount();
         refreshResolutionOptions();
         refreshFpsOptions();
         updateCameraDiagnostics();
-        status("Kamera zatrzymana. Zmień ustawienia lub uruchom ponownie.");
+        status(getString(R.string.ui_camera_stopped));
         startPreviewSafely();
     }
 
@@ -2768,7 +2768,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         // Do not use the legacy Camera2 stopPreview API on an active stream.
         if (isStreamingNow() && usingStreamBase && highSpeedStream != null) {
             try { if (highSpeedStream.isOnPreview()) highSpeedStream.stopPreview(); }
-            catch (Exception e) { status("Nie udało się wyłączyć podglądu AMOLED: " + safeMessage(e)); }
+            catch (Exception e) { status(getString(R.string.ui_black_preview_error) + safeMessage(e)); }
         } else if (!isStreamingNow() && rtspCamera != null) {
             try { if (rtspCamera.isOnPreview()) rtspCamera.stopPreview(); } catch (Exception ignored) { }
         }
@@ -2791,7 +2791,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             else if (highSpeedStream != null && !noPreviewSwitch.isChecked() && foregroundToken == null
                     && previewView.getHolder().getSurface().isValid()) {
                 try { if (!highSpeedStream.isOnPreview()) highSpeedStream.startPreview(previewView, true); }
-                catch (Exception e) { status("Nie udało się przywrócić podglądu: " + safeMessage(e)); }
+                catch (Exception e) { status(getString(R.string.ui_restore_preview_error) + safeMessage(e)); }
             }
         }
     }
@@ -2883,7 +2883,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
         } else {
             ResolutionOption resolution = selectedResolutionOrNull();
             boolean hs60 = resolution != null && cameraSupportsHighSpeed(selectedCameraId, resolution);
-            if (!desiredCameraAvailable || !desiredResolutionAvailable) fpsDiagnosticsText.setText("Zapisany aparat lub rozdzielczość niedostępne. Ustawienie zachowane.");
+            if (!desiredCameraAvailable || !desiredResolutionAvailable) fpsDiagnosticsText.setText(getString(R.string.ui_saved_selection_unavailable));
             else if (hs60) fpsDiagnosticsText.setText("Wybrano " + desiredFps + " FPS. Dostępna ścieżka NikioCam 60 FPS.");
             else fpsDiagnosticsText.setText("Wybrano " + desiredFps + " FPS. Ścieżka NikioCam 60 FPS niedostępna; wybierz 30 FPS ręcznie.");
         }
@@ -2989,7 +2989,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     private void updateClientCount() {
         int clients = currentClientCount();
-        String label = "Połączeni klienci: " + clients;
+        String label = getString(R.string.ui_client_count) + clients;
         if (!android.text.TextUtils.equals(clientText.getText(), label)) clientText.setText(label);
     }
 
@@ -3109,7 +3109,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             super.onBackPressed();
         } else {
             lastBackAtMs = now;
-            toast("Naciśnij Wstecz ponownie, aby wyjść.");
+            toast(getString(R.string.ui_back_exit));
         }
     }
 
@@ -3172,19 +3172,19 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     @Override
     public void onConnectionStarted(String url) {
-        status("Uruchamianie serwera RTSP…");
+        status(getString(R.string.ui_rtsp_start));
     }
 
     @Override
     public void onConnectionSuccess() {
-        status("Serwer RTSP aktywny. Oczekiwanie na odbiornik.");
+        status(getString(R.string.ui_rtsp_wait));
     }
 
     @Override
     public void onConnectionFailed(String reason) {
         runOnUiThread(() -> {
             exitBlackScreen(false);
-            statusText.setText("Błąd RTSP: " + reason);
+            statusText.setText(getString(R.string.ui_rtsp_error) + reason);
             if (usingStreamBase) cleanupHighSpeedStream();
             else if (rtspCamera != null && rtspCamera.isStreaming()) {
                 try { rtspCamera.stopStream(); } catch (Exception ignored) { }
@@ -3197,7 +3197,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
             streamStartedAt = 0;
             resetFpsMeasurement();
             audioWasPrepared = false;
-            streamButton.setText("URUCHOM KAMERĘ");
+            streamButton.setText(getString(R.string.ui_start));
             updateMinimalPreviewBadge();
             setStreamingUi(false);
             updateFpsDiagnostics();
@@ -3212,12 +3212,12 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
 
     @Override
     public void onAuthError() {
-        status("Błąd uwierzytelniania RTSP");
+        status(getString(R.string.ui_rtsp_auth_error));
     }
 
     @Override
     public void onAuthSuccess() {
-        status("Uwierzytelnianie RTSP zaakceptowane");
+        status(getString(R.string.ui_rtsp_auth_ok));
     }
 
     @Override
@@ -3231,7 +3231,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     public void onClientConnected(ServerClient client) {
         runOnUiThread(() -> {
             updateClientCount();
-            statusText.setText("Odbiornik połączony.");
+            statusText.setText(getString(R.string.ui_receiver_connected));
             if (highSpeedStream != null && highSpeedStream.isStreaming()) {
                 try { highSpeedStream.requestKeyframe(); } catch (Exception ignored) { }
             }
@@ -3242,7 +3242,7 @@ public class MainActivity extends Activity implements ConnectChecker, ClientList
     public void onClientDisconnected(ServerClient client) {
         runOnUiThread(() -> {
             updateClientCount();
-            statusText.setText("Klient rozłączony. Serwer nadal aktywny.");
+            statusText.setText(getString(R.string.ui_client_disconnected));
         });
     }
 

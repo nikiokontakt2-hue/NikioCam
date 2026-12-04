@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.10. Następna: v0.7.11 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.11. Następna: v0.7.12 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -303,4 +303,13 @@ Next: prioritize actual evidence over further speculative changes. One-time cond
 ```text
 NikioCam
 Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#6 NikioCam-Diagnostics. Zweryfikuj v0.7.10, rzeczywisty DEV, podpisany RELEASE, USB/OBS, stabilność i pozostałe kryteria UI. Domykaj duże obszary, drobiazgi na końcu. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
+```
+
+## v0.7.11 — Android PL/EN UI and first USB guidance
+Fresh main a77a15882c7796f2532ca24c25e14e6ce991dd00. Checked Issues #1–#6 and comments: initialization only, no heartbeat or local evidence. Diagnostics repository private. No actual Windows, Android/ADB, OBS, signing or 12-hour access. Title unavailable. Added system-locale Android resources (English default, Polish values-pl), 34 layout references, 99 targeted Java UI string substitutions and passive first-connection USB guidance. Localized primary controls, profiles, focus/WB/codec selections, important STOP/START, thermal, permission, update reservation and RTSP status messages. Spinner ordering/semantic preference keys, protocol identifiers, existing camera controls and default consent unchanged. This is partial UI localization: dynamic diagnostics, remaining messages and service text still need review; no explicit in-app language selector or full interactive wizard. Static executable JS checks: resource-key parity/uniqueness, all generated resource references resolve, original layout IDs unchanged, no Polish diacritic literal in layout text/hint/contentDescription, key critical controls present, Java line count preserved, expected coverage and version replacements. No Android resource compiler, Java Android build, visual device acceptance or Windows build executed. No new readiness points; 63/100, +0, 37 remaining. No GitHub Actions. Local builder must be running with reporting enabled and private Issues write credentials; inspect RAPORTY GITHUB tile if still no heartbeat. Prioritize actual DEV, signed RELEASE, physical USB/OBS and remaining UI.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z AGENTS.md, NIKIO_STANDARD_FULL.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, popraw jeśli możliwe, raportuj status. Sprawdź Issues #1–#6 NikioCam-Diagnostics. Zweryfikuj v0.7.11, rzeczywisty DEV, podpisany RELEASE, USB/OBS, stabilność i Android PL/EN. Domykaj duże obszary. Testuj, dokumentuj, commituj. Postęp względem 63%. Bez GitHub Actions.
 ```
