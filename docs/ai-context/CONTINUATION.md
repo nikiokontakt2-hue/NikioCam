@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.21. Następna: v0.7.22 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.22. Następna: v0.7.23 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -399,4 +399,12 @@ User Windows screenshot: v0.7.20 target 23591f9ac8da7a801434c6a2cc28034ca256be50
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md, RELEASE_READINESS.md. Sprawdź Issues #1–#6 i tytuł. Zweryfikuj v0.7.21, SDK, brakujące pakiety i rzeczywiste raportowanie. Domknij pełny DEV, RELEASE i rollback na dowodach. Duże paczki, testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.22 — remove failing API 37 compile dependency, SDK invocation and existing credential recovery
+Windows screenshot v0.7.21: target 170bbf98bb5998ae3122799963a55bd719fb3ba7, DEV android/sdk-packages (code 1), 11/11 Java policy tests, SDK setup packages/manager-exit/platforms;android-37/native code 1, reporter auth_required with 2 queued. Issue #1 has earlier same-SHA sdk-missing, Issue #5 earlier successful heartbeat; #2–#4/#6 placeholders. Latest local failure not yet delivered. Root cause of sdkmanager exit itself unknown. Actual failing package is now identified. Audited all 13 app Java source files for API 36/37 markers and version checks, reviewed main Android camera/service imports and manifest, no explicit API 37 dependency identified. Choose compileSdk 36 as a deliberate build-tool baseline change, preserve minSdk 23, targetSdk 35, dependencies, AGP 9.3.1, Gradle 9.5, camera code, Android signatures and package identity. No claim that all transitive AAR metadata has been resolved or compilation confirmed; actual Gradle build must prove compatibility. Official Google documentation: https://developer.android.com/tools/sdkmanager?hl=pl (platforms;android-36 and package_file), https://developer.android.com/about/versions/16/setup-sdk and https://developer.android.com/build/releases/agp-9-3-0-release-notes?hl=en (AGP 9.3 supports up to 37 and defaults Build Tools 36.0.0). SDK manager installation uses explicit stable channel and ASCII single-package list via --package_file instead of sending semicolon package ID through PowerShell/CMD. Select pinned existing tool first, then latest, then numeric newest available. Preserve partial installation, checksum, local settings, interactive licenses and actual file validation. Added Windows fixtures for package ID validation and manager selection, not executed here. Reporter last fallback uses existing credential for this project's source repo through Git Credential Manager; never stores/copies tokens or prompts; destination private and Issues checks and queue remain. Actual 18/18 auth unittest PASS (mocked subprocess/API), exact two tested blob hashes match; 15 JS source checks PASS. No Windows PowerShell, Android SDK/Gradle APK build, signed RELEASE or actual API recovery confirmed. User may need one click Ponow przygotowanie SDK after update and real license acceptance. No title capability. No GitHub Actions. 63/100, previous 63, +0, 37 remaining.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł i Issues #1–#6. Zweryfikuj v0.7.22, SDK 36, rzeczywisty DEV oraz raportowanie. Napraw potwierdzone blokady, domknij RELEASE, instalację i rollback. Duże paczki, testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

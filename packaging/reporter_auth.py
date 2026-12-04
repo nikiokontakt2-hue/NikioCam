@@ -47,7 +47,7 @@ def reporting_enabled(directory):
     return False
 
 
-def credential_candidates(repo, run=subprocess.run):
+def credential_candidates(repo, run=subprocess.run, *, source_repo=None):
     """Use existing gh/GCM authentication, never prompt or print credentials."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never',
                GH_PROMPT_DISABLED='1')
@@ -57,6 +57,8 @@ def credential_candidates(repo, run=subprocess.run):
         (git, 'protocol=https\nhost=github.com\npath=' + repo + '.git\n\n'),
         (git, 'protocol=https\nhost=github.com\n\n'),
     )
+    if source_repo:
+        requests += ((git, 'protocol=https\nhost=github.com\npath=' + source_repo + '.git\n\n'),)
     for args, stdin in requests:
         try:
             proc = run(args, input=stdin, capture_output=True, text=True, env=env,

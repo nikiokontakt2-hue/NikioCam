@@ -40,9 +40,7 @@ try {
     if ([IO.Path]::GetPathRoot($Sdk) -ieq $Sdk.TrimEnd("\") + "\") { throw "SDK nie moze wskazywac katalogu glownego dysku." }
     New-Item -ItemType Directory -Force -Path $Sdk | Out-Null
     $Tools = Join-Path $Sdk "cmdline-tools"
-    $Manager = Get-ChildItem -LiteralPath $Tools -Directory -ErrorAction SilentlyContinue |
-        ForEach-Object { Join-Path $_.FullName "bin\sdkmanager.bat" } |
-        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    $Manager = Find-NikioSdkManager $Sdk
     if (-not $Manager) {
         # Exact Windows command-line tools release and independent published SHA256.
         # Source: https://developer.android.com/studio/ (2026-12-04).
@@ -80,8 +78,13 @@ try {
         $NativeCode = $null
         Save-SdkSetupState "running"
         Write-Host "SDK: $PackageId"
-        & $Manager "--sdk_root=$Sdk" --install $PackageId
-        $NativeCode = $LASTEXITCODE
+        $PackageFile = New-NikioSdkPackageFile (Join-Path $Repo "release") $PackageId $Api
+        try {
+            & $Manager "--sdk_root=$Sdk" "--channel=0" "--package_file=$PackageFile"
+            $NativeCode = $LASTEXITCODE
+        } finally {
+            Remove-Item -LiteralPath $PackageFile -Force -ErrorAction SilentlyContinue
+        }
         $Missing = @(Get-NikioSdkMissing $Sdk $Api)
         if ($NativeCode -ne 0) { $Reason = "manager-exit"; throw "Instalacja $PackageId zakonczona bledem: $NativeCode." }
         if ($PackageId -in $Missing) { $Reason = "package-missing"; throw "Pakiet $PackageId nadal nie jest kompletny. Sprawdz komunikat sdkmanager powyzej." }

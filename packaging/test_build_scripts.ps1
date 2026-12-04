@@ -165,6 +165,6 @@ if (-not $GuiSource.Contains('Start-SdkSetup') -or
     -not $SdkSource.Contains('Enter-NikioBuildLock $Repo') -or
     -not $SdkSource.Contains('https://dl.google.com/android/repository/') -or
     -not $SdkSource.Contains('Get-FileHash -LiteralPath $Zip -Algorithm SHA256') -or
-    -not $SdkSource.Contains('& $Manager "--sdk_root=$Sdk" --install $PackageId') -or
+    -not $SdkSource.Contains('& $Manager "--sdk_root=$Sdk" "--channel=0" "--package_file=$PackageFile"') -or
     -not $SdkSource.Contains('Save-SdkSetupState')) { throw "SDK setup contract broken." }
 Write-Host "PASS: explicit SDK setup, checksum and DEV retry source policy."

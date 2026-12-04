@@ -6,14 +6,14 @@ $Sdk = Join-Path $Root "custom sdk"
 $OriginalHome = $env:ANDROID_HOME
 $OriginalRoot = $env:ANDROID_SDK_ROOT
 try {
-    New-Item -ItemType Directory -Force -Path (Join-Path $Repo "app"),(Join-Path $Sdk "platforms\android-37") | Out-Null
-    [IO.File]::WriteAllText((Join-Path $Repo "app\build.gradle"),"compileSdk 37")
-    [IO.File]::WriteAllText((Join-Path $Sdk "platforms\android-37\android.jar"),"test only")
-    $Missing = @(Get-NikioSdkMissing $Sdk "37")
+    New-Item -ItemType Directory -Force -Path (Join-Path $Repo "app"),(Join-Path $Sdk "platforms\android-36") | Out-Null
+    [IO.File]::WriteAllText((Join-Path $Repo "app\build.gradle"),"compileSdk 36")
+    [IO.File]::WriteAllText((Join-Path $Sdk "platforms\android-36\android.jar"),"test only")
+    $Missing = @(Get-NikioSdkMissing $Sdk "36")
     if ($Missing.Count -ne 2 -or "build-tools;36.0.0" -notin $Missing -or "platform-tools" -notin $Missing) { throw "Missing packages not detected." }
     New-Item -ItemType Directory -Force -Path (Join-Path $Sdk "build-tools\36.0.0\lib"),(Join-Path $Sdk "platform-tools") | Out-Null
     foreach ($File in @("build-tools\36.0.0\lib\apksigner.jar","build-tools\36.0.0\aapt2.exe","platform-tools\adb.exe")) { [IO.File]::WriteAllText((Join-Path $Sdk $File),"fixture") }
-    if (@(Get-NikioSdkMissing $Sdk "37").Count) { throw "Complete fixture not detected." }
+    if (@(Get-NikioSdkMissing $Sdk "36").Count) { throw "Complete fixture not detected." }
     if ((Find-NikioAndroidSdk @((Join-Path $Root "missing"),$Sdk)) -cne $Sdk) { throw "Custom SDK not detected." }
     if ($null -ne (Find-NikioAndroidSdk @($Repo))) { throw "Non SDK accepted." }
     if ((ConvertTo-NikioSdkProperty 'C:\My SDK\test') -cne 'C\:\\My\ SDK\\test') { throw "Java property escaping failed." }
@@ -36,7 +36,20 @@ try {
     $Rejected = $false
     try { Initialize-NikioAndroidSdk $Repo @((Join-Path $Root "missing")) } catch { $Rejected = $true }
     if (-not $Rejected -or (Test-Path -LiteralPath $Properties)) { throw "Missing SDK did not fail safely." }
-    Write-Host "PASS: SDK detection, escaping, custom path, preservation and missing SDK."
+    $PackageFile = New-NikioSdkPackageFile $Root "platforms;android-36" "36"
+    if ([IO.File]::ReadAllText($PackageFile).Trim() -cne "platforms;android-36") { throw "Package file changed package ID." }
+    $Rejected = $false
+    try { New-NikioSdkPackageFile $Root "platforms;android-37" "36" | Out-Null } catch { $Rejected = $true }
+    if (-not $Rejected) { throw "Unrequested platform accepted." }
+    $OldTool = Join-Path $Sdk "cmdline-tools\9.0\bin"
+    $NewTool = Join-Path $Sdk "cmdline-tools\19.0\bin"
+    $PinnedTool = Join-Path $Sdk "cmdline-tools\nikio-15859902\bin"
+    New-Item -ItemType Directory -Force -Path $OldTool,$NewTool,$PinnedTool | Out-Null
+    foreach ($Tool in @($OldTool,$NewTool,$PinnedTool)) { [IO.File]::WriteAllText((Join-Path $Tool "sdkmanager.bat"),"fixture only") }
+    if ((Find-NikioSdkManager $Sdk) -cne (Join-Path $PinnedTool "sdkmanager.bat")) { throw "Pinned manager not preferred." }
+    Remove-Item -LiteralPath (Join-Path $PinnedTool "sdkmanager.bat")
+    if ((Find-NikioSdkManager $Sdk) -cne (Join-Path $NewTool "sdkmanager.bat")) { throw "Newest installed manager not preferred." }
+    Write-Host "PASS: SDK detection, escaping, package file, manager selection, preservation and missing SDK."
 } finally {
     $env:ANDROID_HOME = $OriginalHome
     $env:ANDROID_SDK_ROOT = $OriginalRoot

@@ -97,7 +97,7 @@ def api(token, method, suffix, data=None):
 
 
 def credential():
-    return select_credential(credential_candidates(REPO), lambda token: api(token, 'GET', '', None))
+    return select_credential(credential_candidates(REPO, source_repo='nikiokontakt2-hue/NikioCam'), lambda token: api(token, 'GET', '', None))
 
 
 def destination_status(repo):
@@ -311,7 +311,7 @@ def main():
                                 raise
                             return 'report_error'
                     return status
-                status = (run_with_credentials(credential_candidates(REPO), send_cycle)
+                status = (run_with_credentials(credential_candidates(REPO, source_repo='nikiokontakt2-hue/NikioCam'), send_cycle)
                           if reporting_enabled(directory) else 'disabled')
             except error.HTTPError as exc:
                 status = ('rate_limited' if is_rate_limit(exc) else 'auth_required' if exc.code in (401, 403) else

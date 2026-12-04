@@ -32,14 +32,15 @@ android {
         }
     }
     namespace 'com.wificamobs.app'
-    compileSdk 37
+    // Android 16 compile platform; target/runtime behavior remains unchanged.
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.wificamobs.app'
         minSdk 23
         targetSdk 35
-        versionCode 721
-        versionName '0.7.21-nikio'
+        versionCode 722
+        versionName '0.7.22-nikio'
     }
 
     buildFeatures {

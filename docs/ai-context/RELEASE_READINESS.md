@@ -124,3 +124,6 @@ Potwierdzono rzeczywisty automatyczny raport v0.7.19 (Issues #1 i #5, SHA f6b747
 
 ## Etap 1 — v0.7.21
 Ekran Windows v0.7.20: SDK częściowo wykryty, niekompletne pakiety, instalator kod 1, 11/11 Java PASS, reporter kolejka 1. Issue #1 nadal wcześniejszy sdk-missing, Issue #5 wcześniejszy heartbeat. Dodano instalację i weryfikację każdego pakietu osobno, lokalny transcript, dozwolone pola SDK oraz ponowienie autoryzacji przy odrzuconym zapisie Issues. 21/21 testów Python (17 auth i 4 niezależne metadane), 14 kontroli statycznych. Bez fizycznego PASS. 63/100 → 63/100 (+0), pozostało 37.
+
+## Etap 1 — v0.7.22
+Ekran v0.7.21 identyfikuje SDK packages / manager-exit / platforms;android-37 / kod 1. Issue #1/#5 dotarły wcześniej, ostatnia kolejka 2 oczekuje. Zmieniono compileSdk na 36 (bez target/min i kodu kamery), stabilny kanał i package_file, wybór sdkmanager oraz dodatkowe istniejące poświadczenie źródłowego NikioCam. 18/18 testów autoryzacji Python, 15 kontroli statycznych. Pełne rozwiązywanie zależności i build Windows nadal niepotwierdzone. 63/100 → 63/100 (+0), pozostało 37.

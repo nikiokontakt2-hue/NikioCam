@@ -179,3 +179,25 @@ function Initialize-NikioAndroidSdk([string]$Repo,[string[]]$Candidates = @(Get-
     if ($Missing.Count) { throw ("Brak pakietow SDK: " + ($Missing -join ", ") + ". Uzyj Przygotuj Android SDK.") }
     Write-Host "Android SDK: gotowy."
 }
+
+# sdkmanager.bat is a CMD wrapper. Avoid passing semicolon-separated identifiers
+# through Windows PowerShell native-command quoting and CMD parsing.
+function New-NikioSdkPackageFile([string]$Directory,[string]$PackageId,[string]$Api) {
+    if ($Api -cnotmatch '^\d{1,3}$' -or $PackageId -cnotin @("platforms;android-$Api","build-tools;36.0.0","platform-tools")) { throw "Nieprawidlowy identyfikator pakietu SDK." }
+    $Path = Join-Path $Directory ("sdk-package-" + [Guid]::NewGuid().ToString("N") + ".txt")
+    [IO.File]::WriteAllText($Path,$PackageId + [Environment]::NewLine,[Text.Encoding]::ASCII)
+    return $Path
+}
+function Find-NikioSdkManager([string]$Sdk) {
+    $Tools = Join-Path $Sdk "cmdline-tools"
+    $Candidates = @(Get-ChildItem -LiteralPath $Tools -Directory -ErrorAction SilentlyContinue)
+    $Ordered = @($Candidates | Where-Object { $_.Name -match '^nikio-\d+$' } | Sort-Object { [long]($_.Name.Substring(6)) } -Descending)
+    $Ordered += @($Candidates | Where-Object { $_.Name -eq "latest" })
+    $Ordered += @($Candidates | Where-Object { $_.Name -match '^\d+(\.\d+){0,3}$' } | Sort-Object { $Name = $_.Name; if ($Name -notmatch '\.') { $Name += '.0' }; [version]$Name } -Descending)
+    $Ordered += @($Candidates | Where-Object { $_.Name -notmatch '^(nikio-\d+|latest|\d+(\.\d+){0,3})$' })
+    foreach ($Candidate in $Ordered) {
+        $Manager = Join-Path $Candidate.FullName "bin\sdkmanager.bat"
+        if (Test-Path -LiteralPath $Manager -PathType Leaf) { return $Manager }
+    }
+    return $null
+}

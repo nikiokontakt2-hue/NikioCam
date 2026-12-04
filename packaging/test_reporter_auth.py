@@ -153,3 +153,18 @@ class ReporterOperationTests(unittest.TestCase):
         def operation(token):
             raise denied(401)
         self.assertEqual(run_with_credentials(['first', 'second'], operation), 'auth_required')
+
+
+class SourceCredentialTests(unittest.TestCase):
+    def test_existing_source_repo_credential_is_last_fallback(self):
+        calls = []
+        def run(args, **kw):
+            calls.append(kw['input'])
+            if kw['input'] and 'path=owner/source.git' in kw['input']:
+                return SimpleNamespace(returncode=0, stdout='password=fixture_source_token_123456789\n')
+            return SimpleNamespace(returncode=1, stdout='')
+        self.assertEqual(list(credential_candidates('owner/diagnostics', run, source_repo='owner/source')),
+                         ['fixture_source_token_123456789'])
+        self.assertEqual(len(calls), 4)
+        self.assertIn('path=owner/source.git', calls[-1])
+        self.assertTrue(all(value is None or 'host=github.com' in value for value in calls))
