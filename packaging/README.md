@@ -82,3 +82,6 @@ Test realnego dowiązania może zostać oznaczony jako skipped wyłącznie przy 
 
 ## v0.7.26 — wybór kompletnego SDK
 Automatyczne wykrywanie wybiera pierwsze kompletne SDK dla wymaganego API, zamiast zatrzymać się na pierwszym niepełnym katalogu. Gdy kompletnego nie ma, zachowuje pierwszy wykryty katalog do jawnego przygotowania pakietów. Jawny `local.properties` zachowuje pierwszeństwo i nigdy nie jest nadpisywany. Raport DEV rozróżnia sdk-config-invalid, sdk-configured-missing i sdk-auto-missing; prywatne ścieżki pozostają lokalne. Nie zmieniono API 37.0, licencji, podpisów ani zabezpieczeń wdrożenia. W razie braku SDK użyj istniejącego przycisku Przygotuj Android SDK.
+
+## v0.7.27 — naprawa regresji testów Android deployment
+Zestaw test_android_outcome tworzy prawdziwy testowy manifest, pokwitowanie integralności i potwierdzenie DEV przez produkcyjne record/publish, bez mockowania release_integrity. Tylko ADB, podpis i instalacja są symulowane. Trzy dodatkowe testy blokują brak potwierdzenia, zmieniony manifest i zmieniony APK. Nie zmieniono mechanizmu wdrażania, weryfikacji podpisu, SDK, rollbacku ani bramek. Stary zestaw odtworzył 4 FAIL i 2 ERROR; poprawiony 10/10 PASS w Linux. Pełny Windows DEV nadal wymaga raportu.

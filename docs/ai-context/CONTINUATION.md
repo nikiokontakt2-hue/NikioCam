@@ -440,3 +440,11 @@ Fresh main 6ce5a17b967afac6eb8a0b5412a0bc6870ee7fc0. Private Issues #1–#6 and 
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.26, wykrywanie SDK, deployment, pełny DEV i dostawę raportów. Napraw rzeczywiste blokady, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```
+
+## v0.7.27 — reproduced deployment-suite regression, real DEV fixture
+Fresh main a598fca672dabac9858029a8cfcf1775334e7f7e. User screenshot v0.7.26, 22:02 local, Android 11/11, SDK ready, DEV reached deployment-suite: 123 run, 4 failures, 2 errors, 2 skipped. Latest private #1 same-SHA earlier sdk-auto-missing (20:55:52 UTC); #5 heartbeat 21:00 UTC, other #2–4/#6 placeholders; all comments checked. Current UI auth_required with 12 pending; actual latest deployment report not delivered. No credential change without evidence. Root cause independently reproduced in Linux with exact four GitHub blobs: test_android_outcome 7 tests, 4 failures, 2 errors (Invalid DEV manifest name). Fixture still used legacy fake last-success-DEV.json and mocked release_integrity before mandatory completion. Replace fixture with actual release_integrity.record/read_json/sources and dev_completion.publish; only phone/ADB/signing/installation mocked. Add 3 tests for missing completion, modified manifest and changed APK blocking installation. Actual 10/10 unittest PASS, compileall PASS; four unchanged production blobs and new test blob match local tested hashes. No production security/SDK/camera/rollback change. Full 126-case deployment suite, Windows DEV/EXE, signed RELEASE, physical install/rollback and latest report delivery not yet verified. No GitHub Actions. 63/100, previous 63, +0, 37 remaining. Title capability unavailable.
+
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.27, deployment, pełny DEV, dostawę zaległych raportów. Napraw rzeczywiste regresje, domknij RELEASE, instalację i rollback. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```

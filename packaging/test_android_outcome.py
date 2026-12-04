@@ -1,5 +1,4 @@
 """Exercise the builder's full update decision with fake ADB and real file hashes."""
-import hashlib
 import json
 import sys
 import tempfile
@@ -10,6 +9,8 @@ from unittest.mock import patch
 
 from builder_android import deploy, PACKAGE
 from update_guard import pair
+from dev_completion import publish
+from release_integrity import record, read_json, sources
 
 
 class AndroidOutcomeTests(unittest.TestCase):
@@ -19,10 +20,12 @@ class AndroidOutcomeTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.release = self.root / 'release'
         self.release.mkdir()
-        self.apk = self.release / 'candidate.apk'
-        self.apk.write_bytes(b'expected new APK')
         self.sha = 'a' * 40
         self.version = '0.6.96-nikio'
+        host, self.apk = sources(self.root, self.version)
+        host.mkdir(parents=True)
+        (host / 'NikioCam.exe').write_bytes(b'test receiver')
+        self.apk.write_bytes(b'expected new APK')
         self.code = 696
         self.old = 695
         self.installed = b'old APK'
@@ -36,23 +39,19 @@ class AndroidOutcomeTests(unittest.TestCase):
         self.installs = 0
         self.actions = []
         self.binding = pair(self.release / 'android-pair.json', self.serial, explicit=True)
-        dev = dict(sha=self.sha, version=self.version, mode='DEV', stage='manifest', result='success', code=0)
-        (self.release / 'last-success-DEV.json').write_text(json.dumps(dev))
-        receipt = dict(sha=self.sha, version=self.version, apk=self.digest(self.apk))
-        (self.release / 'dev-integrity.json').write_text(json.dumps(receipt))
-        modules = dict(release_integrity=SimpleNamespace(
-            read_json=lambda path: json.loads(path.read_text()), digest=self.digest,
-            sources=lambda *args: (None, self.apk)),
+        record(self.root, self.sha, self.version)
+        receipt = read_json(self.release / 'dev-integrity.json')
+        self.manifest = self.release / 'build-20261204-110000-000.json'
+        self.manifest.write_text(json.dumps(dict(git_head=self.sha, version=self.version,
+            tracked_changes=False, apk=receipt['apk'], exe=receipt['runtime']['NikioCam.exe'])), encoding='utf-8')
+        publish(self.root, self.sha, self.version, self.manifest.name)
+        modules = dict(
             usb_transport=SimpleNamespace(find_adb=lambda: 'adb', _run=self.run_adb),
             local_apk=SimpleNamespace(install_update=self.install))
         self.addCleanup(setattr, sys, 'path', sys.path.copy())
         for p in (patch.dict(sys.modules, modules), patch('builder_android.command', self.command)):
             p.start()
             self.addCleanup(p.stop)
-
-    @staticmethod
-    def digest(path):
-        return hashlib.sha256(path.read_bytes()).hexdigest()
 
     def run_adb(self, adb, *args):
         if args == ('-d', 'get-serialno'):
@@ -133,6 +132,21 @@ class AndroidOutcomeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.update()
         self.assertEqual(self.installs, 0)
+
+    def test_missing_completion_blocks_before_adb(self):
+        (self.release / 'last-success-DEV.json').unlink()
+        with self.assertRaises(OSError): self.update()
+        self.assertEqual((self.installs, self.pulls, self.actions), (0, 0, []))
+
+    def test_changed_manifest_blocks_before_adb(self):
+        self.manifest.write_text(self.manifest.read_text() + '\n', encoding='utf-8')
+        with self.assertRaises(ValueError): self.update()
+        self.assertEqual((self.installs, self.pulls, self.actions), (0, 0, []))
+
+    def test_changed_apk_blocks_before_install(self):
+        self.apk.write_bytes(b'tampered')
+        with self.assertRaisesRegex(ValueError, 'APK integrity mismatch'): self.update()
+        self.assertEqual((self.installs, self.pulls, self.actions), (0, 0, []))
 
 
 if __name__ == '__main__':

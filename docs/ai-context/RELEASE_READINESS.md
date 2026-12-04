@@ -139,3 +139,6 @@ Zrzut Windows v0.7.24 wskazuje deployment-tests/test_obs_deploy kod 1, po Androi
 
 ## Aktualizacja v0.7.26
 63/100 → 63/100 (+0 p.p.), pozostało 37. Najnowszy rzeczywiście dostarczony DEV v0.7.25: 11/11 polityk Java PASS, sdk-missing, brak deployment/RELEASE. Poprawiono wybór kompletnego automatycznego SDK i klasyfikację braku konfiguracji, 14/14 testów Python polityki diagnostycznej PASS. Windows fixtures i pełny odbiór nadal niepotwierdzone. Nie przyznano punktów za sam kod.
+
+## Aktualizacja v0.7.27
+63/100 → 63/100 (+0 p.p.), pozostało 37. Windows v0.7.26 dotarł do deployment: 123 testy, 4 FAIL, 2 ERROR, 2 SKIP; Android 11/11. Odtworzono identyczny wynik w test_android_outcome, naprawiono nieaktualną fixture manifestu i integralności. 10/10 izolowanych testów PASS, compileall PASS, produkcyjna bramka bez zmian. Pełny DEV, RELEASE i odbiór fizyczny nadal niepotwierdzone.
