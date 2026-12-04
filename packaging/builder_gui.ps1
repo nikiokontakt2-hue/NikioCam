@@ -412,6 +412,8 @@ try {
     $OpenButton = New-Button "Otworz NikioCam" 155
     $FolderButton = New-Button "Logi / release" 135
     $ReportButton = New-Button "Raporty: wlacz/wylacz" 180
+    $ReleaseConfigButton = New-Button "Konfiguracja podpisow" 195
+    $ConnectReportsButton = New-Button "Polacz raporty GitHub" 195
     $ReleaseButton = New-Button "Podpisany RELEASE" 175
     $AuditButton = New-Button "Sprawdz instalacje RELEASE" 205
     $SignedObsButton = New-Button "Zainstaluj podpisany OBS" 205
@@ -422,7 +424,7 @@ try {
     $RecoverAndroidButton = New-Button "Odblokuj Android" 155
     $RecoverObsButton = New-Button "Cofnij / odzyskaj OBS" 185
     $RecoverHostButton = New-Button "Cofnij / odzyskaj PC" 185
-    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$OpenButton,$FolderButton,$ReportButton,$ReleaseButton,$AuditButton,$SignedObsButton)) { $actions.Controls.Add($b) }
+    foreach ($b in @($Toggle,$Check,$RetryButton,$AndroidButton,$AutoAndroidButton,$ObsButton,$AutoObsButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$OpenButton,$FolderButton,$ReportButton,$ConnectReportsButton,$ReleaseConfigButton,$ReleaseButton,$AuditButton,$SignedObsButton)) { $actions.Controls.Add($b) }
     $root.Controls.Add($actions,0,2)
 
     $Log = New-Object Windows.Forms.TextBox
@@ -471,6 +473,30 @@ try {
             # Keep previous failure/attempt state; explicit update retries it.
         }
         Refresh-ComponentState
+    })
+    $ReleaseConfigButton.Add_Click({
+        if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
+        $path = Join-Path $PSScriptRoot "configure_release.ps1"
+        try {
+            $arg = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + $path + '"'
+            $process = Start-Process -FilePath $PowerShell -ArgumentList $arg -WorkingDirectory $Repo -WindowStyle Normal -PassThru -Wait
+            if ($process) { $process.Dispose() }
+        } catch { [void][Windows.Forms.MessageBox]::Show("Nie uruchomiono konfiguracji podpisow.","NikioCam") }
+    })
+    $ConnectReportsButton.Add_Click({
+        if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
+        $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
+        if (-not $gh) {
+            [void][Windows.Forms.MessageBox]::Show("Brak GitHub CLI. Zainstaluj oficjalny gh albo uzyj istniejacych poswiadczen Git Credential Manager z dostepem do prywatnego NikioCam-Diagnostics.","NikioCam")
+            return
+        }
+        if ([Windows.Forms.MessageBox]::Show("Otworzyc logowanie GitHub CLI i wlaczyc lokalna zgode na bezpieczne raporty do prywatnego NikioCam-Diagnostics? Wybierz konto z dostepem do Issues. Nie wklejaj tokenow do czatu.","NikioCam","YesNo") -ne "Yes") { return }
+        try {
+            New-Item -ItemType File -Path (Join-Path $Release "reporting.enabled") -Force | Out-Null
+            Start-Process -FilePath $gh.Source -ArgumentList @("auth","login","--hostname","github.com","--web") -WorkingDirectory $Repo | Out-Null
+            $script:ReportDeadline = 0.0
+            Refresh-ReportState
+        } catch { [void][Windows.Forms.MessageBox]::Show("Nie uruchomiono logowania GitHub.","NikioCam") }
     })
     $ReleaseButton.Add_Click({ Start-ReleaseCandidate })
     $AuditButton.Add_Click({ Start-InstalledReleaseAudit })
@@ -525,7 +551,7 @@ try {
                 if ($remaining -eq 0) { Start-Cycle }
             }
             $idle = (-not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending)
-            foreach ($b in @($ObsButton,$AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton)) { $b.Enabled = $idle }
+            foreach ($b in @($ObsButton,$AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton,$ReleaseConfigButton,$ConnectReportsButton)) { $b.Enabled = $idle }
             $Check.Enabled = ($script:Enabled -and $idle)
         } catch {
             Set-Label $RunValue "Blad GUI" $bad

@@ -1,6 +1,6 @@
 # NikioCam — checkpoint kontynuacji
 Repozytorium: nikiokontakt2-hue/NikioCam, main.
-Wersja funkcjonalna: v0.7.16. Następna: v0.7.17 (duży obszar odbioru v1.0 lub potwierdzona regresja).
+Wersja funkcjonalna: v0.7.17. Następna: v0.7.18 (duży obszar odbioru v1.0 lub potwierdzona regresja).
 Globalny postęp: 63/100 (63%). Poprzednio 63%, przyrost +0 p.p., pozostało 37%. Kryteria: RELEASE_READINESS.md.
 HEAD zawsze pobierz z GitHub przed rozpoczęciem; nie wpisujemy SHA własnego commita do jego treści.
 ## Stan i historia
@@ -357,4 +357,13 @@ Fresh main 604f07896c63e98b66b0bc27b1001d15183ba1ce; checked private Issues #1�
 ```text
 NikioCam
 Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu oraz Issues #1–#6. Zweryfikuj v0.7.16, pełny DEV, podpisany RELEASE, migrację OBS, audyt instalacji i rollback. Zamknij etap 73%, bez mikroaktualizacji; następne cele 86%, 91%, 100%. Testuj, dokumentuj, commituj. Bez GitHub Actions.
+```
+
+## v0.7.17 — stage 1: local production signing and reporting setup
+Fresh main 1e8682b94e0156d04ff8cfc63a513bf329d54ebd; checked private Issues #1–#6 including comments: still initialization only, no heartbeat or actual Windows evidence. Concrete workflow blockers: 11 production environment settings had no graphical configuration; reporter chose first syntactically valid existing credential even when denied access to the private diagnostic destination. Added explicit builder signing configuration with installed Java/SDK/SignTool suggestions, file selection, masked passwords and atomic DPAPI CurrentUser encrypted profile outside checkout (LocalAppData/NikioCam/release-signing.dpapi). Complete legacy process environment supported only when no local profile exists; invalid profile fails closed. Production build loads profile, audit/OBS use only required verification inputs; passwords cleared after Gradle and excluded from reporter child environment. Independent pins, actual valid Windows certificate with private key, existing external APK keystore, HTTPS timestamp and all prior verification gates retained. Explicit GUI GitHub CLI login (if installed) enables reporting only after consent. Reporter tries next existing credential when fixed diagnostic repository GET returns 401/403/404; no bypass of privacy/Issues checks, no new token storage. A read-access probe does not establish Issues write permission, nor prove delivery; login remains user-directed. No camera, installer transaction or rollback changes. Tests actually executed: 85/85 existing core Linux tests, 8/8 new reporter-auth tests (mocked access denial/network), compile Python new two files PASS; all 20 test/dependency blobs identical to local tested files; 12 JS source-policy assertions PASS. New Windows DPAPI test added to build preflight but NOT executed; PowerShell/WinForms, actual signing, real auth/API delivery, DEV, installation, rollback on Windows and Android remain unverified. No title capability. 63/100, previous 63, +0, 37 remaining. Next: current local builder, one-time sign-in/configuration with real credentials, collect reports. Do not generate fake certificates or bypass signature migration; do not make further speculative changes. No GitHub Actions.
+
+## Aktualny prompt
+```text
+NikioCam
+Kontynuuj main zgodnie z NIKIO STANDARD 2.8, AGENTS.md, CONTINUATION.md i RELEASE_READINESS.md. Sprawdź tytuł na początku i końcu, Issues #1–#6. Zweryfikuj v0.7.17, konfigurację podpisów, raportowanie, pełny DEV, RELEASE, instalację i rollback. Zamknij etap 73% na rzeczywistych dowodach. Duże paczki, bez mikroaktualizacji. Testuj, dokumentuj, commituj. Bez GitHub Actions.
 ```

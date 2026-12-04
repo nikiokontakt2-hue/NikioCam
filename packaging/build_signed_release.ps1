@@ -3,6 +3,7 @@ $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
 . (Join-Path $PSScriptRoot "builder_report.ps1")
+. (Join-Path $PSScriptRoot "release_profile.ps1")
 try { $Lease = Enter-NikioBuildLock $Repo } catch [System.IO.IOException] { exit 75 }
 $Sha = ""; $Version = ""; $Step = "release-inputs"; $Delegated = $false
 $Clock = [Diagnostics.Stopwatch]::StartNew()
@@ -22,6 +23,7 @@ try {
     $Sha = $Head; $Version = $match.Groups[1].Value
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) { throw "Complete DEV first." }
+    Import-NikioReleaseProfile $Repo "Build"
     foreach ($Name in @("NIKIO_RELEASE_JAVA","NIKIO_RELEASE_APKSIGNER_JAR","NIKIO_RELEASE_SIGNTOOL","NIKIO_WINDOWS_CERT_THUMBPRINT","NIKIO_RELEASE_TIMESTAMP_URL","NIKIO_RELEASE_KEYSTORE","NIKIO_RELEASE_STORE_PASSWORD","NIKIO_RELEASE_KEY_ALIAS","NIKIO_RELEASE_KEY_PASSWORD","NIKIO_RELEASE_CERT_SHA256","NIKIO_WINDOWS_CERT_SHA256")) {
         if (-not [Environment]::GetEnvironmentVariable($Name)) { throw "Missing local signing configuration: $Name" }
     }
@@ -55,6 +57,8 @@ try {
     $RequestId = [Guid]::NewGuid().ToString("N")
     $env:NIKIO_RELEASE_SIGNING = "1"
     & (Join-Path $PSScriptRoot "build_signed_apk.ps1") -Java $Java -ApksignerJar $Jar -BuildLease $Lease.Stream -RequestId $RequestId
+    Clear-NikioSigningSecrets
+    $env:NIKIO_RELEASE_SIGNING = $OldSigning
     $ApkDirectory = Join-Path (Join-Path $Repo "release\production") ("apk-" + $Sha.Substring(0,12) + "-" + $RequestId)
     if (-not (Test-Path -LiteralPath (Join-Path $ApkDirectory "receipt.json") -PathType Leaf)) { throw "Verified APK receipt for this request missing." }
     $Now = & git -C $Repo rev-parse HEAD
@@ -69,6 +73,7 @@ try {
     Write-Host "Production RELEASE failed at $Step. $($_.Exception.Message)"
     exit 1
 } finally {
+    Clear-NikioSigningSecrets
     $env:NIKIO_RELEASE_SIGNING = $OldSigning
     $env:JAVA_HOME = $OldJava
     Exit-NikioBuildLock $Lease

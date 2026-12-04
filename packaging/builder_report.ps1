@@ -101,7 +101,18 @@ function Start-NikioReportWorker([string]$Root) {
         }
         # Worker launch is independent of the build result.
         
-        Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $Root -WindowStyle Hidden | Out-Null
+        $Start = New-Object Diagnostics.ProcessStartInfo
+        $Start.FileName = $python
+        $Start.Arguments = $args
+        $Start.WorkingDirectory = $Root
+        $Start.UseShellExecute = $false
+        $Start.CreateNoWindow = $true
+        # The diagnostic process never needs production signing material.
+        foreach ($Name in @("NIKIO_RELEASE_SIGNING","NIKIO_RELEASE_STORE_PASSWORD","NIKIO_RELEASE_KEY_PASSWORD","NIKIO_RELEASE_KEYSTORE","NIKIO_RELEASE_KEY_ALIAS")) {
+            $Start.EnvironmentVariables.Remove($Name)
+        }
+        $Process = [Diagnostics.Process]::Start($Start)
+        if ($Process) { $Process.Dispose() }
     } catch {
         try { "reporter_launch_failed" | Set-Content -Encoding ASCII -LiteralPath (Join-Path $dir "report-status.txt") } catch {}
         Write-Warning "Nie uruchomiono workera raportowania."

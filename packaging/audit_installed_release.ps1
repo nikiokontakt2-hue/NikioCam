@@ -4,6 +4,8 @@ $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
 . (Join-Path $PSScriptRoot "builder_report.ps1")
+. (Join-Path $PSScriptRoot "release_profile.ps1")
+Clear-NikioSigningSecrets
 try { $Lease = Enter-NikioBuildLock $Repo } catch [System.IO.IOException] { exit 75 }
 $Sha = ""; $Version = ""; $Clock = [Diagnostics.Stopwatch]::StartNew()
 try {
@@ -43,6 +45,7 @@ try {
     $ExpectedInstalled = [IO.Path]::GetFullPath((Join-Path $env:ProgramW6432 ("NikioCam-release-" + $ShortVersion))).TrimEnd('\')
     if ($Installed -ine $ExpectedInstalled) { throw "Unexpected installed release location." }
     $Plugin = Join-Path $env:ProgramData "obs-studio\plugins\camdroid-audio\bin\64bit\camdroid-audio.dll"
+    Import-NikioReleaseProfile $Repo "Verify"
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
     $PowerShell = Join-Path $PSHOME "powershell.exe"
     foreach ($Tool in @($Python,$PowerShell,$env:NIKIO_RELEASE_JAVA,$env:NIKIO_RELEASE_APKSIGNER_JAR)) {

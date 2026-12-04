@@ -109,3 +109,6 @@ Sprawdzony kod: 60aa14bfca4633beb65bebbef957b3bd4b0c3014. Faktycznie uruchomiono
 
 ## Etap 1 — v0.7.16
 63/100 → 63/100 (+0 p.p.), pozostało 37. Cel etapu 73/100: całe bramki 08 (+3), 09 (+3), 10 (+4), bez zmiany wag. Kolejne etapy 86 (01/02/03/04/06), 91 (05), 100 (07/11/12). Wykryto brak wspieranej migracji istniejącej wtyczki do podpisanego RELEASE. Dodano spójne pakowanie i podpisaną transakcję OBS z rollbackiem, audyt i raport. 85/85 testów izolowanych rzeczywiście uruchomionych; bez sprzętowego PASS. Android: zgodność klucza nadal wymagana. Zamknąć etap na dowodach z docelowego Windowsa/telefonu, nie mnożyć wersji.
+
+## Etap 1 — v0.7.17
+63/100 → 63/100 (+0 p.p.), pozostało 37. Usunięto brak konfiguracji graficznej podpisów (lokalny DPAPI) i dodano jawne logowanie do GitHub oraz wybór istniejących poświadczeń z dostępem do prywatnego repo. 93/93 testów Python (85 istniejących, 8 nowych z symulacją API), 12 asercji kodu źródłowego; bez fizycznego PASS. Test DPAPI/PowerShell oczekuje na Windows. Zamknięcie etapu 73% wymaga rzeczywistych raportów i wykonania kryteriów 08/09/10, bez zmiany wag.

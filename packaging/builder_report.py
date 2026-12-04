@@ -12,6 +12,7 @@ from builder_test_evidence import normalize_evidence, COUNTS
 from diagnostic_policy import normalize_diagnostic
 from reporter_context import context as reporter_context
 from report_history import archive_failure
+from reporter_auth import select_credential
 from heartbeat_policy import send_heartbeat
 from component_diagnostic import component_report, MODES as COMPONENT_MODES
 from runtime_report import NAME as RUNTIME_EVIDENCE_NAME, send_runtime
@@ -95,7 +96,7 @@ def api(token, method, suffix, data=None):
     return json.loads(raw)
 
 
-def credential():
+def credential_candidates():
     env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never', GH_PROMPT_DISABLED='1')
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     for args, stdin in ((['gh', 'auth', 'token', '--hostname', 'github.com'], None),
@@ -107,10 +108,13 @@ def credential():
                 continue
             value = p.stdout.strip() if stdin is None else next((line[9:] for line in p.stdout.splitlines() if line.startswith('password=')), '')
             if re.fullmatch(r'[A-Za-z0-9_\-]{16,512}', value):
-                return value
-        except (OSError, subprocess.SubprocessError):
+                yield value
+        except (OSError, subprocess.SubprocessError, UnicodeError):
             pass
-    return None
+
+
+def credential():
+    return select_credential(credential_candidates(), lambda token: api(token, 'GET', '', None))
 
 
 def destination_status(repo):
@@ -300,9 +304,17 @@ def main():
             return
         try:
             try:
-                status = flush(directory)
+                # Reuse the same checked credential during this worker cycle.
+                selected = []
+                def get_token():
+                    if not selected:
+                        if not (directory / 'reporting.enabled').is_file():
+                            return None
+                        selected.append(credential())
+                    return selected[0]
+                status = flush(directory, get_token=get_token)
                 if status in ('no_reports', 'pending', 'up_to_date', 'report_error'):
-                    token = credential()
+                    token = get_token()
                     if token:
                         call = lambda method, suffix, data: api(token, method, suffix, data)
                         enabled = lambda: (directory / 'reporting.enabled').is_file()

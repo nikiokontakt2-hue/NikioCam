@@ -3,6 +3,8 @@ param([Parameter(Mandatory=$true)][string]$Archive, [Parameter(Mandatory=$true)]
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
+. (Join-Path $PSScriptRoot "release_profile.ps1")
+Clear-NikioSigningSecrets
 try { $Lease = Enter-NikioBuildLock $Repo } catch [System.IO.IOException] { exit 75 }
 $Stage = ""
 try {
@@ -15,6 +17,7 @@ try {
     $Match = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $Repo "app\build.gradle")), "versionName\s+\x27([0-9.]+-nikio)\x27")
     if (-not $Match.Success) { throw "Invalid version." }
     $Version = $Match.Groups[1].Value
+    Import-NikioReleaseProfile $Repo "Obs"
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) { throw "Complete DEV first." }
     & $Python (Join-Path $PSScriptRoot "dev_completion.py") verify $Repo $Head $Version

@@ -53,6 +53,8 @@ foreach ($Name in @("build_all.ps1","build_release_candidate.ps1","build_product
 
 & (Join-Path $PSScriptRoot "test_builder_remote.ps1")
 
+& (Join-Path $PSScriptRoot "test_release_profile.ps1")
+
 # DEV cannot report success or publish its manifest before its required integrity receipt.
 # This source-policy test complements parser checks; it is not a Windows build.
 $DevSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_all.ps1")
@@ -107,3 +109,17 @@ if (-not $GuiSource.Contains('Start-InstalledReleaseAudit -DeployObs') -or
     throw "Signed OBS distribution and deployment contract broken."
 }
 Write-Host "PASS: signed OBS distribution and deployment source policy."
+
+# All production entry points consume the same local profile and protect passwords.
+$ProfileSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "release_profile.ps1")
+$AuditSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "audit_installed_release.ps1")
+if (-not $ReleaseSource.Contains('Import-NikioReleaseProfile $Repo "Build"') -or
+    -not $AuditSource.Contains('Import-NikioReleaseProfile $Repo "Verify"') -or
+    -not $SignedObsSource.Contains('Import-NikioReleaseProfile $Repo "Obs"') -or
+    -not $GuiSource.Contains('configure_release.ps1') -or
+    -not $ProfileSource.Contains('[Security.Cryptography.DataProtectionScope]::CurrentUser') -or
+    -not $PsReport.Contains('$Start.EnvironmentVariables.Remove($Name)') -or
+    -not $ApkSource.Contains('finally { Pop-Location; Clear-NikioSigningSecrets }')) {
+    throw "Local signed release profile contract broken."
+}
+Write-Host "PASS: local signed RELEASE profile source policy."

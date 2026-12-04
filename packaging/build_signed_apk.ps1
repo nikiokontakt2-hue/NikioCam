@@ -8,6 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "build_lock.ps1")
+. (Join-Path $PSScriptRoot "release_profile.ps1")
 try { $Lease = Enter-NikioBuildLock $Repo $BuildLease } catch [System.IO.IOException] { exit 75 }
 $Stage = $null
 $Published = $false
@@ -50,7 +51,7 @@ try {
         # No raw Gradle output in normal builder reports. No persistent daemon.
         & (Join-Path $Repo "gradlew.bat") assembleRelease --no-daemon --no-build-cache --rerun-tasks *> (Join-Path $Stage "gradle-local.log")
         if ($LASTEXITCODE -ne 0) { throw "Production Gradle build failed. Inspect locally; do not share raw logs." }
-    } finally { Pop-Location }
+    } finally { Pop-Location; Clear-NikioSigningSecrets }
     $Dest = Join-Path $Stage ("NikioCam-Android-v" + $Version.Groups[1].Value + "-release.apk")
     & $Python (Join-Path $PSScriptRoot "release_signing.py") $Source $Dest $Java $ApksignerJar
     if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed." }
@@ -72,5 +73,6 @@ try {
     if (-not $Published -and $Stage -and (Test-Path -LiteralPath $Stage)) {
         Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue
     }
+    Clear-NikioSigningSecrets
     Exit-NikioBuildLock $Lease
 }
