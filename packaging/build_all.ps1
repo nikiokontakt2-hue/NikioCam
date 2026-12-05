@@ -68,7 +68,7 @@ try {
     $ResumeTool = Join-Path $PSScriptRoot "dev_resume.py"
     if (Test-Path -LiteralPath $Python -PathType Leaf) {
         & $Python (Join-Path $PSScriptRoot "host_transaction.py") idle (Join-Path $Repo "windows\receiver\dist")
-        if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver or OBS is running; no compilation started.") }
+        if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("NikioCam receiver is running; no compilation started.") }
         if ($LASTEXITCODE -ne 0) { throw "Windows process inventory unavailable; automatic retry stopped." }
         if (-not $ResumeHost -and (Test-Path -LiteralPath (Join-Path $Release "dev-resume.json"))) {
             $ResumeName = & $Python $ResumeTool find $Repo $ReportSha $ReportVersion

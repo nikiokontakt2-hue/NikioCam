@@ -145,7 +145,7 @@ try {
                 $current = Get-Content -Raw -LiteralPath $StatePath | ConvertFrom-Json
                 $localHead = & git rev-parse HEAD
                 if ($LASTEXITCODE -eq 0 -and $current.status -eq "success" -and $current.sha -eq $Sha -and $localHead -eq $Sha) {
-                    foreach ($component in @("android","obs")) {
+                    foreach ($component in @("android")) {
                         if (Test-Path -LiteralPath (Join-Path $Release ($component + "-auto.enabled"))) {
                             & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "deploy_component.ps1") -Component $component -Automatic
                             Write-Host "$component deployment exit: $LASTEXITCODE"

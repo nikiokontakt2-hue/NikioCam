@@ -5,6 +5,7 @@ param(
     [switch]$MigrateLegacy,
     [string]$SignedArchive = ""
 )
+if ($Component -eq "obs" -and $Automatic) { Write-Host "Legacy OBS plugin AUTO retired; system camera is independent."; exit 0 }
 if ($SignedArchive -and ($Component -ne "obs" -or $Automatic -or $Recover -or $MigrateLegacy)) { throw "Signed OBS requires explicit manual deployment." }
 if ($MigrateLegacy -and ($Component -ne "obs" -or $Automatic -or $Recover)) { throw "Migration requires explicit manual OBS update." }
 $ErrorActionPreference = "Stop"

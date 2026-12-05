@@ -28,7 +28,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel Grid.Row="0" Margin="0,0,0,10">
    <TextBlock Text="NIKIO  /  BUILDER" FontSize="28" FontWeight="SemiBold"/>
-   <TextBlock Text="NikioCam  ·  Android + Windows + OBS  ·  Automatyczne aktualizacje co 30 sekund" Foreground="#9AAAC0" FontSize="12"/>
+   <TextBlock Text="NikioCam  ·  Android + kamera systemowa Windows  ·  Automatyczne aktualizacje co 30 sekund" Foreground="#9AAAC0" FontSize="12"/>
   </StackPanel>
   <TabControl x:Name="MainTabs" Grid.Row="1" Background="#111827" BorderThickness="0" Foreground="#EEF2FA" MaxHeight="490">
    <TabItem Header="Builder">
@@ -103,7 +103,7 @@
      </Grid>
     </ScrollViewer>
    </TabItem>
-   <TabItem Header="Android USB / OBS / rollback">
+   <TabItem Header="Android USB / kamera Windows / rollback">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <Grid Margin="0,7,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -122,14 +122,16 @@
       </Border>
       <Border Grid.Column="2" BorderBrush="#42516A" BorderThickness="1" CornerRadius="4" Padding="13" Background="#151E2D">
        <StackPanel>
-        <TextBlock Text="OBS STUDIO" Foreground="#A9BCD2" FontWeight="SemiBold"/>
-        <TextBlock x:Name="ObsValue" Text="Brak raportu" FontSize="20" Foreground="#9AAAC0" FontWeight="SemiBold"/>
-        <TextBlock Text="Wdrożenie i migracja wtyczki. Zamknij OBS oraz odbiornik przed podmianą." Foreground="#9AAAC0"/>
-        <Button x:Name="ObsButton" Content="Aktualizuj OBS (DEV)" Margin="0,8,0,5"/>
-        <Button x:Name="AutoObsButton" Content="OBS AUTO: OFF" Margin="0,0,0,5"/>
-        <Button x:Name="SignedObsButton" Content="Zainstaluj podpisany OBS" Margin="0,0,0,5" Background="#6542A0"/>
-        <Button x:Name="RecoverObsButton" Content="Cofnij / odzyskaj OBS"/>
-        <TextBlock Text="Podpisana instalacja wyłącza OBS AUTO DEV. Poprzednie pliki pozostają do rollbacku." Foreground="#9AAAC0" FontSize="11" Margin="0,8,0,0"/>
+        <TextBlock Text="KAMERA SYSTEMOWA NIKIOCAM" Foreground="#A9BCD2" FontWeight="SemiBold"/>
+        <TextBlock Text="Kamera dziala niezaleznie od aplikacji przechwytujacej obraz. Przygotowanie jest automatyczne po DEV." Foreground="#9AAAC0" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        <TextBlock Text="Wybierz NikioCam jako zwykle urzadzenie wideo. Status kamery znajdziesz na karcie DEV." Foreground="#9AAAC0" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        <TextBlock x:Name="ObsValue" Visibility="Collapsed" Text="Brak raportu" FontSize="20" Foreground="#9AAAC0" FontWeight="SemiBold"/>
+        
+        <Button x:Name="ObsButton" Visibility="Collapsed" Content="Aktualizuj OBS (DEV)" Margin="0,8,0,5"/>
+        <Button x:Name="AutoObsButton" Visibility="Collapsed" Content="OBS AUTO: OFF" Margin="0,0,0,5"/>
+        <Button x:Name="SignedObsButton" Visibility="Collapsed" Content="Zainstaluj podpisany OBS" Margin="0,0,0,5" Background="#6542A0"/>
+        <Button x:Name="RecoverObsButton" Visibility="Collapsed" Content="Cofnij / odzyskaj OBS"/>
+        
        </StackPanel>
       </Border>
      </Grid>
@@ -143,7 +145,7 @@
     <RadioButton x:Name="DevLogBtn" GroupName="Logs" Content="DEV" IsChecked="True"/>
     <RadioButton x:Name="AutoLogBtn" GroupName="Logs" Content="AUTO"/>
     <RadioButton x:Name="ReleaseLogBtn" GroupName="Logs" Content="RELEASE"/>
-    <RadioButton x:Name="ComponentLogBtn" GroupName="Logs" Content="USB/OBS"/>
+    <RadioButton x:Name="ComponentLogBtn" GroupName="Logs" Content="USB/kamera"/>
     <Button x:Name="FolderButton" Content="Otwórz logi" Margin="0,0,5,0" FontSize="11"/>
     <Button x:Name="CopyButton" Content="Kopiuj raport" FontSize="11"/>
    </WrapPanel>

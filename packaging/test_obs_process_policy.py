@@ -1,5 +1,5 @@
 import unittest
-from obs_process_policy import tasklist_idle, tasklist_status
+from obs_process_policy import tasklist_idle, tasklist_status, RECEIVER_BUSY
 
 
 def row(name='explorer.exe', pid=123):
@@ -13,6 +13,14 @@ class TasklistPolicyTests(unittest.TestCase):
         self.assertEqual(tasklist_status(row('NikioCam.exe')), 'busy')
         self.assertEqual(tasklist_status('ERROR: access denied'), 'unknown')
         self.assertEqual(tasklist_status(row('obs64.exe') + 'broken'), 'unknown')
+
+    def test_receiver_policy_allows_obs_but_not_receiver(self):
+        for name in ('obs64.exe', 'obs32.exe', 'OBS.EXE'):
+            self.assertEqual(tasklist_status(row(name), RECEIVER_BUSY), 'idle')
+            self.assertEqual(tasklist_status(row(name), RECEIVER_BUSY | {name.casefold()}), 'busy')
+        self.assertEqual(tasklist_status(row('obs64.exe') + row('NikioCam.exe', 456), RECEIVER_BUSY), 'busy')
+        self.assertEqual(tasklist_status(row('CamDroid.exe'), RECEIVER_BUSY), 'busy')
+        self.assertEqual(tasklist_status('broken', RECEIVER_BUSY), 'unknown')
 
     def test_idle_processes(self):
         self.assertTrue(tasklist_idle(row('System Idle Process', 0) + row()))

@@ -190,7 +190,7 @@ function Refresh-ReportState {
     Set-Label $ReportValue ("$Text | Oczekujace: " + $script:ReportPending) $Color
 }
 function Refresh-ComponentState {
-    foreach ($item in @(@{name="android";label=$AndroidValue;button=$AutoAndroidButton},@{name="obs";label=$ObsValue;button=$AutoObsButton})) {
+    foreach ($item in @(@{name="android";label=$AndroidValue;button=$AutoAndroidButton})) {
         $enabled = Test-Path -LiteralPath (Join-Path $Release ($item.name + "-auto.enabled"))
         $item.button.Content = $item.name.ToUpper() + " AUTO: " + $(if ($enabled) { "ON" } else { "OFF" })
         try {
@@ -221,7 +221,6 @@ function Start-CameraAuto {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending -or -not $script:Enabled) { return $false }
     if (Test-Path -LiteralPath (Join-Path $Release "camera-auto.disabled")) { return $false }
     if (Test-Path -LiteralPath (Join-Path $Release "host-recovery.hold")) { return $false }
-    if (Get-Process -Name NikioCam,CamDroid,obs64,obs32 -ErrorAction SilentlyContinue) { return $false }
     $Receipt=Read-State (Join-Path $Release "last-success-DEV.json")
     if (-not $Receipt -or $Receipt.manifest -cnotmatch '^build-\d{8}-\d{6}-\d{3}\.json$') { return $false }
     $Manifest=Read-State (Join-Path $Release $Receipt.manifest)
@@ -292,7 +291,7 @@ function Refresh-BuildState {
     try { $RequiredSdk = Get-NikioCompileSdk $Repo } catch {}
     if ($SdkState.status -eq "ready" -and $RequiredSdk -and $SdkState.api -ceq $RequiredSdk) { $SdkButton.Content="Android SDK gotowy / sprawdz"; $SdkButton.ToolTip = "API " + $RequiredSdk }
     elseif ($SdkState.status -eq "ready" -and $RequiredSdk) { $SdkButton.Content="Przygotuj Android SDK " + $RequiredSdk; $SdkButton.ToolTip = "Wymagana inna platforma SDK; zachowaj dotychczasowe pakiety." }
-    elseif ($SdkState.status -eq "failed") { $SdkButton.Content="Ponow przygotowanie SDK"; if ($SdkState.step -match '^[a-z-]+$' -and $SdkState.package -match '^(platforms;android-\d{1,3}(?:\.\d{1,2})?|build-tools;36\.0\.0|platform-tools)$') { $SdkButton.ToolTip = "Blad: " + $SdkState.package + " / " + $SdkState.step } else { $SdkButton.ToolTip = "Blad konfiguracji: zobacz log USB/OBS" } }
+    elseif ($SdkState.status -eq "failed") { $SdkButton.Content="Ponow przygotowanie SDK"; if ($SdkState.step -match '^[a-z-]+$' -and $SdkState.package -match '^(platforms;android-\d{1,3}(?:\.\d{1,2})?|build-tools;36\.0\.0|platform-tools)$') { $SdkButton.ToolTip = "Blad: " + $SdkState.package + " / " + $SdkState.step } else { $SdkButton.ToolTip = "Blad konfiguracji: zobacz log USB/kamera" } }
     else { $SdkButton.Content="Przygotuj Android SDK" }
     Set-Label $BuildValue $(if ($FailureDetail) {$FailureDetail} else {$Text}) $Color
     if (-not $script:Worker -and -not $script:Closing) {
@@ -303,7 +302,7 @@ function Refresh-BuildState {
             Set-Label $RunValue "ODROCZONO" $warn
             $Reason = switch ($State.reason) {
                 "receiver-running" { "Zamknij NikioCam. DEV czeka bez kompilacji." }
-                "obs-running" { "Zamknij OBS. DEV czeka bez kompilacji." }
+                "obs-running" { "Stary stan blokady; zostanie ponownie sprawdzony." }
                 "publication-deferred" { "Podmiana odroczona; wznowienie po sprawdzeniu artefaktow." }
                 default { "DEV czeka na zwolnienie blokady." }
             }
@@ -313,7 +312,7 @@ function Refresh-BuildState {
     }
     $Idle = -not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending
     $Ready = $Idle -and $Kind -eq "SUCCESS" -and $State.sha -ceq $script:TargetSha -and $script:LastDevCode -eq 0
-    $AndroidButton.IsEnabled=$Ready; $ReleaseButton.IsEnabled=$Ready; $AuditButton.IsEnabled=$Ready; $SignedObsButton.IsEnabled=$Ready; $ObsButton.IsEnabled=$Ready
+    $AndroidButton.IsEnabled=$Ready; $ReleaseButton.IsEnabled=$Ready; $AuditButton.IsEnabled=$Ready; $SignedObsButton.IsEnabled=$false; $ObsButton.IsEnabled=$false
     $RetryButton.IsEnabled=$Idle; $OpenButton.IsEnabled=$Idle -and $Exists -and -not $Hold
     $CameraSetupButton.IsEnabled=$Idle -and $Exists -and -not $Hold -and $Receipt.sha -ceq $script:TargetSha -and (Get-NikioCompletedDev $Receipt $Manifest)
     $Camera=Read-State (Join-Path $Release "camera-setup.json")
@@ -326,11 +325,12 @@ function Refresh-BuildState {
         $CameraStep = if ($Camera.step -cmatch '^[a-z-]{1,32}$') { $Camera.step } else { "nieznany" }
         Set-Label $CameraSetupValue ("Kamera NikioCam: wymaga uwagi / "+$CameraStep) $warn
     } else {
-        Set-Label $CameraSetupValue "Kamera NikioCam: oczekuje na aktualny DEV / zamkniecie OBS" $muted
+        Set-Label $CameraSetupValue "Kamera NikioCam: oczekuje na aktualny DEV" $muted
     }
     $Check.IsEnabled=$Idle -and $script:Enabled
     $ReleaseConfigButton.IsEnabled=$Idle; $AutoReleaseButton.IsEnabled=$Idle; $SdkButton.IsEnabled=$Idle
-    foreach ($Button in @($AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton)) { $Button.IsEnabled=$Idle }
+    foreach ($Button in @($AutoAndroidButton,$RecoverAndroidButton,$RecoverHostButton)) { $Button.IsEnabled=$Idle }
+    $AutoObsButton.IsEnabled=$false; $RecoverObsButton.IsEnabled=$false
     $AutoRetryButton.IsEnabled=$Ready -and (Test-Path -LiteralPath $AutoConsent)
 }
 function Refresh-ReleaseState {
@@ -448,15 +448,14 @@ function Start-InstalledReleaseAudit([switch]$DeployObs) {
     $Dialog.CheckFileExists=$true
     if (-not $Dialog.ShowDialog($Form)) { return }
     $Archive=$Dialog.FileName
-    if ($DeployObs) {
-        if ([Windows.Forms.MessageBox]::Show("Zainstalowac podpisana wtyczke OBS? Zamknij OBS i NikioCam. DEV OBS AUTO zostanie wylaczone; poprzednia wtyczka pozostanie do rollbacku.","NikioCam RELEASE","YesNo") -ne "Yes") { return }
-        [void](Launch-Worker "OBS" (Join-Path $PSScriptRoot "deploy_component.ps1") (' -Component obs -SignedArchive "' + $Archive + '"'))
-    } else { [void](Launch-Worker "AUDIT" (Join-Path $PSScriptRoot "audit_installed_release.ps1") (' -Archive "' + $Archive + '"')) }
+    if ($DeployObs) { return }
+    [void](Launch-Worker "AUDIT" (Join-Path $PSScriptRoot "audit_installed_release.ps1") (' -Archive "' + $Archive + '"'))
 }
 function Start-Component([string]$Component,[switch]$Recover) {
     if ($script:Worker -or $script:Closing -or $script:ReloadPending) { return }
-    $message = if ($Component -eq "host") { "Zamknij OBS i NikioCam. Odzyskac przerwana podmiane lub zamienic odbiornik z poprzednia wersja? AUTO zostanie wstrzymane do recznego Ponow." }
-        elseif ($Recover) { "Zamknij OBS i odbiornik. Upewnij sie, ze nie trwa instalacja APK ani inna aktualizacja. Wykonac odzyskiwanie $Component? AUTO zostanie wylaczone. OBS: wznow przerwane odzyskiwanie lub zamien aktualna wtyczke z poprzednia." }
+    if ($Component -eq "obs") { return }
+    $message = if ($Component -eq "host") { "Zamknij NikioCam. Odzyskac przerwana podmiane lub zamienic odbiornik z poprzednia wersja? AUTO zostanie wstrzymane do recznego Ponow." }
+        elseif ($Recover -and $Component -eq "android") { "Zamknij odbiornik. Upewnij sie, ze nie trwa instalacja APK. Odblokowac Android? AUTO zostanie wylaczone." }
         elseif ($Component -eq "android") { "Zatrzymaj kamere i zamknij odbiornik. Zainstalowac zweryfikowany APK USB?" }
         else { "Zamknij OBS i odbiornik. Zbudowac i zainstalowac wtyczke OBS, zachowac poprzednie kopie i przeniesc zgodna stara instalacje, jesli istnieje? Konfliktujace instalacje nie beda zmieniane." }
     if ([Windows.Forms.MessageBox]::Show($message,"NikioCam","YesNo") -ne "Yes") { return }
@@ -547,7 +546,7 @@ try {
     })
     $CameraSetupButton.Add_Click({
         if ($script:Worker -or $script:Closing -or $script:ReloadPending -or -not $CameraSetupButton.IsEnabled) { return }
-        if ([Windows.Forms.MessageBox]::Show("Ponowic przygotowanie kamery NikioCam? Zamknij OBS i odbiornik. Gotowy lokalny pakiet zostanie uzyty bez ponownej kompilacji. Windows moze poprosic o zgode administratora.","NikioCam","YesNo") -ne "Yes") { return }
+        if ([Windows.Forms.MessageBox]::Show("Ponowic przygotowanie kamery NikioCam? Gotowy lokalny pakiet zostanie uzyty bez ponownej kompilacji. Windows moze poprosic o zgode administratora.","NikioCam","YesNo") -ne "Yes") { return }
         [void](Launch-Worker "CAMERA" (Join-Path $PSScriptRoot "build_virtual_camera.ps1") (" -ExpectedHead " + $script:TargetSha + " -Install"))
     })
     $OpenButton.Add_Click({
@@ -573,7 +572,7 @@ try {
     $IssuesButton.Add_Click({ Start-Process "https://github.com/nikiokontakt2-hue/NikioCam-Diagnostics/issues" })
     $FolderButton.Add_Click({ Start-Process explorer.exe -ArgumentList ('"'+$Release+'"') })
     $CopyButton.Add_Click({
-        $Summary=@("NikioCam | BUILDER",$RunValue.Text,$StageValue.Text,$VersionValue.Text,$TargetShaValue.Text,$InstalledShaValue.Text,$BuildValue.Text,$TestsValue.Text,$ReleaseValue.Text,$ReleaseStage.Text,$AutoReleaseValue.Text,$ReportValue.Text,$AndroidValue.Text,$ObsValue.Text) -join [Environment]::NewLine
+        $Summary=@("NikioCam | BUILDER",$RunValue.Text,$StageValue.Text,$VersionValue.Text,$TargetShaValue.Text,$InstalledShaValue.Text,$BuildValue.Text,$TestsValue.Text,$ReleaseValue.Text,$ReleaseStage.Text,$AutoReleaseValue.Text,$ReportValue.Text,$AndroidValue.Text,$CameraSetupValue.Text) -join [Environment]::NewLine
         $Dev = Read-State (Join-Path $Release "report-DEV.json")
         if (-not $script:Worker -and $Dev.sha -ceq $script:TargetSha -and $Dev.result -eq "failed") {
             foreach ($Suite in @("deployment","reporter","receiver","android")) {
@@ -604,19 +603,11 @@ try {
     $Site.Add_Click({ Start-Process "https://nikio.pl" })
     $Support.Add_Click({ Start-Process "https://tipply.pl/@nikio" })
     $AndroidButton.Add_Click({ Start-Component "android" })
-    $ObsButton.Add_Click({ Start-Component "obs" })
+    # Retired OBS control is retained only for XAML binding compatibility.
     $RecoverAndroidButton.Add_Click({ Start-Component "android" -Recover })
-    $RecoverObsButton.Add_Click({ Start-Component "obs" -Recover })
+
     $RecoverHostButton.Add_Click({ Start-Component "host" -Recover })
-    $AutoObsButton.Add_Click({
-        if ($script:Worker -or $script:Closing) { return }
-        $consent = Join-Path $Release "obs-auto.enabled"
-        if (Test-Path -LiteralPath $consent) { Remove-Item -LiteralPath $consent -Force }
-        elseif ([Windows.Forms.MessageBox]::Show("Eksperymentalna automatyczna kompilacja i instalacja OBS po udanym DEV, tylko gdy OBS i odbiornik zamkniete? Bez automatycznego podnoszenia uprawnien. Nie uruchamiaj OBS w trakcie podmiany.", "NikioCam OBS", "YesNo") -eq "Yes") {
-            New-Item -ItemType File -Path $consent -Force | Out-Null
-        }
-        Refresh-ComponentState
-    })
+    # Legacy OBS AUTO has no active GUI route.
     $AutoAndroidButton.Add_Click({
         if ($script:Worker -or $script:Closing) { return }
         $consent = Join-Path $Release "android-auto.enabled"
@@ -649,7 +640,7 @@ try {
     })
     $ReleaseButton.Add_Click({ Start-ReleaseCandidate })
     $AuditButton.Add_Click({ Start-InstalledReleaseAudit })
-    $SignedObsButton.Add_Click({ Start-InstalledReleaseAudit -DeployObs })
+    # Legacy plugin installation is not a GUI operation.
     $ReportButton.Add_Click({
         $disabled = Join-Path $Release "reports-disabled"
         if ($ReportButton.IsChecked) {

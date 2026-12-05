@@ -51,9 +51,6 @@ try {
     if (-not [Environment]::Is64BitProcess) { throw "NikioCam camera requires 64-bit Windows PowerShell." }
     Assert-CameraSource
     if (Test-Path -LiteralPath (Join-Path $Release "host-recovery.hold")) { Save-CameraState "deferred" 75; exit 75 }
-    if ($Install -and (Get-Process -Name NikioCam,CamDroid,obs64,obs32 -ErrorAction SilentlyContinue)) {
-        Save-CameraState "deferred" 75; exit 75
-    }
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
     $Dev = Get-Content -Raw -LiteralPath (Join-Path $Release "last-success-DEV.json") | ConvertFrom-Json
     if ($Dev.sha -cne $ExpectedHead) { throw "Current successful DEV required." }
@@ -117,9 +114,8 @@ try {
     }
     Set-CameraStep "registration"
     Assert-CameraSource
-    if (Get-Process -Name NikioCam,CamDroid,obs64,obs32 -ErrorAction SilentlyContinue) {
-        Save-CameraState "deferred" 75; exit 75
-    }
+    # Registration uses a new immutable hash-specific DLL; never replace a loaded
+    # consumer's DLL or stop any capture client.
     if (-not (Test-CameraInstalled $Hash)) {
         $Setup=Join-Path $PSScriptRoot "install_virtual_camera_admin.ps1"
         $Args='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $Setup + '" -Candidate "' + $Dll + '" -ExpectedHash ' + $Hash

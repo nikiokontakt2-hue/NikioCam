@@ -2,5 +2,4 @@ av>=17.0.0,<20
 Pillow>=10.0.0
 sounddevice>=0.5.0
 pyglet>=2.0.15,<3
-pyvirtualcam==0.14.0
 numpy>=1.26,<3

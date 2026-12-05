@@ -49,6 +49,25 @@ class HostTransactionTests(unittest.TestCase):
             with self.assertRaises(ValueError): idle()
         self.assertEqual(fingerprint(self.current), self.old)
 
+    def test_publish_with_obs_open(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from host_transaction import idle
+        output = '"obs64.exe","123","Console","1","123 K"\r\n'
+        with patch('host_transaction.subprocess.run', return_value=SimpleNamespace(returncode=0, stdout=output)):
+            self.assertEqual(publish(self.root, self.candidate, idle), 'published')
+        self.assert_published()
+
+    def test_receiver_running_with_obs_defers(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from host_transaction import idle
+        output = '"obs64.exe","123","Console","1","123 K"\r\n"NikioCam.exe","456","Console","1","123 K"\r\n'
+        with patch('host_transaction.subprocess.run', return_value=SimpleNamespace(returncode=0, stdout=output)):
+            self.assertEqual(publish(self.root, self.candidate, idle), 'deferred')
+        self.assertEqual(fingerprint(self.current), self.old)
+        self.assertTrue(self.candidate.exists())
+
     def test_publish(self):
         self.assertEqual(publish(self.root, self.candidate, lambda: True), 'published')
         self.assert_published()

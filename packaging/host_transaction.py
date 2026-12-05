@@ -8,7 +8,7 @@ import stat
 import subprocess
 import uuid
 from pathlib import Path
-from obs_process_policy import tasklist_status
+from obs_process_policy import tasklist_status, RECEIVER_BUSY
 
 NAMES = ('NikioCam', 'NikioCam.previous', 'NikioCam.pending')
 JOURNAL = 'NikioCam.transaction.json'
@@ -184,7 +184,7 @@ def rollback(root, idle, move=os.rename):
 def idle():
     result = subprocess.run(['tasklist.exe', '/FO', 'CSV', '/NH'], capture_output=True,
                             text=True, timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    status = tasklist_status(result.stdout) if result.returncode == 0 else 'unknown'
+    status = tasklist_status(result.stdout, RECEIVER_BUSY) if result.returncode == 0 else 'unknown'
     if status == 'unknown':
         raise ValueError('Windows process inventory unavailable')
     return status == 'idle'

@@ -35,7 +35,7 @@ New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 $Transaction = Join-Path $PSScriptRoot "..\..\packaging\host_transaction.py"
 Set-NikioDiagnosticStep $EvidenceDir "windows" "host-idle"
 & $pythonExe $Transaction idle $Dist
-if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver or OBS is running.") }
+if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("NikioCam receiver is running.") }
 if ($LASTEXITCODE -ne 0) { throw "Windows process inventory unavailable; not treating as a busy process." }
 Set-NikioDiagnosticStep $EvidenceDir "windows" "host-recovery"
 & $pythonExe $Transaction recover $Dist
@@ -123,7 +123,6 @@ $pyInstallerArgs = @(
     "--add-data", "$windowIcon64;assets",
     "--collect-all", "av",
     "--collect-all", "pyglet",
-    "--collect-all", "pyvirtualcam",
     "receiver.py"
 )
 

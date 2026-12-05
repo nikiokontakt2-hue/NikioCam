@@ -107,16 +107,16 @@ Write-Host "PASS: mandatory DEV completion gate."
 $ComponentSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "deploy_component.ps1")
 $SignedObsSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "deploy_signed_obs.ps1")
 $InstallerSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_installer.ps1")
-if (-not $GuiSource.Contains('Start-InstalledReleaseAudit -DeployObs') -or
+if ($GuiSource.Contains('Start-InstalledReleaseAudit -DeployObs') -or
     -not $ComponentSource.Contains('if ($Recover -or $SignedArchive)') -or
     -not $ComponentSource.Contains('deploy_signed_obs.ps1') -or
     -not $SignedObsSource.Contains('--install-root $Target --archive-sha256 $Hash --migrate-legacy') -or
     $SignedObsSource.Contains('build_windows.ps1') -or
     -not $InstallerSource.Contains('/DMyPluginLocale=$PluginLocale') -or
     -not $ProductionSource.Contains('Join-Path $Stage "en-US.ini"')) {
-    throw "Signed OBS distribution and deployment contract broken."
+    throw "Retired GUI / explicit legacy signed OBS distribution contract broken."
 }
-Write-Host "PASS: signed OBS distribution and deployment source policy."
+Write-Host "PASS: retired GUI / explicit legacy signed OBS distribution source policy."
 
 # All production entry points consume the same local profile and protect passwords.
 $ProfileSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "release_profile.ps1")
@@ -170,3 +170,14 @@ if (-not $GuiSource.Contains('Start-SdkSetup') -or
     -not $SdkSource.Contains('& $Manager "--sdk_root=$Sdk" "--channel=0" "--package_file=$PackageFile"') -or
     -not $SdkSource.Contains('Save-SdkSetupState')) { throw "SDK setup contract broken." }
 Write-Host "PASS: explicit SDK setup, checksum and DEV retry source policy."
+
+# System camera and receiver never wait for an unrelated consumer process.
+foreach ($Name in @("build_lock.ps1","build_virtual_camera.ps1","install_virtual_camera_admin.ps1","recover_host.ps1")) {
+    $Source = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $Name)
+    if ($Source -match '(?im)Get-Process[^\r\n]*\bobs(?:32|64)?\b') { throw "Legacy OBS process gate in system camera path: $Name" }
+}
+$WatcherSource=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "watch_builder.ps1")
+if ($WatcherSource.Contains('@("android","obs")') -or -not $ComponentSource.Contains('if ($Component -eq "obs" -and $Automatic)')) {
+    throw "Legacy OBS auto deployment not retired."
+}
+Write-Host "PASS: standalone camera source policy."

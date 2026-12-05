@@ -3,10 +3,11 @@ import csv
 import io
 import re
 
-BUSY = frozenset(('obs64.exe', 'obs32.exe', 'obs.exe', 'nikiocam.exe', 'camdroid.exe'))
+RECEIVER_BUSY = frozenset(('nikiocam.exe', 'camdroid.exe'))
+BUSY = RECEIVER_BUSY | frozenset(('obs64.exe', 'obs32.exe', 'obs.exe'))
 
 
-def tasklist_status(output):
+def tasklist_status(output, blockers=BUSY):
     """Distinguish a real busy process from an unavailable/malformed inventory."""
     if not isinstance(output, str) or not output.strip():
         return 'unknown'
@@ -23,7 +24,7 @@ def tasklist_status(output):
             if pid in seen:
                 return 'unknown'
             seen.add(pid)
-            busy |= row[0].strip().casefold() in BUSY
+            busy |= row[0].strip().casefold() in blockers
         return ('busy' if busy else 'idle') if seen else 'unknown'
     except (csv.Error, ValueError):
         return 'unknown'

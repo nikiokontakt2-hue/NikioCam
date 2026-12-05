@@ -23,11 +23,10 @@ function Assert-NikioReceiverIdle {
     }
 }
 
-# Receiver publication deliberately shares the OBS process guard. Apply it
-# before expensive work as well as immediately before mutating runtime files.
+# Only the receiver owns its runtime files. Consumer applications are independent.
+# Explicit legacy plugin deployment retains its own separate guard.
 function Get-NikioHostBlocker {
     if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { return "receiver-running" }
-    if (Get-Process -Name obs64,obs32,obs -ErrorAction SilentlyContinue) { return "obs-running" }
     return ""
 }
 function Assert-NikioHostIdle {

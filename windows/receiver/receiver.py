@@ -62,8 +62,7 @@ from preview_policy import DecodeWindow
 from preview_work import PreviewWork
 from render_policy import update_interval, saved_bool, saved_threads, saved_url, gpu_retry_on_cpu
 from instance_guard import InstanceGuard
-from virtual_camera import VirtualCameraBridge
-from virtual_policy import MODES, PROFILES
+from virtual_policy import PROFILES
 from ui_policy import MIN_WIDTH, MIN_HEIGHT, SIDEBAR, TABS, preview_bounds, connection_state, display_address, clean_address
 from messages_pl import transport_error
 from usb_transport import UsbSetupError
@@ -72,7 +71,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.7.30"
+APP_VERSION = "0.7.31"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -653,8 +652,9 @@ class UnifiedReceiverWindow:
         self.auto_decoder = saved_bool(self.settings, "auto_decoder", False)
         self.latency_recovery_enabled = saved_bool(self.settings, "latency_recovery", False)
         self.decoder_threads = saved_threads(self.settings)
-        mode = self.settings.get("video_output", "bridge")
-        self.video_output = mode if mode in MODES else "bridge"
+        # The standalone Windows camera always receives the native I420 ring.
+        # Old external-camera preferences cannot divert the system-camera stream.
+        self.video_output = "bridge"
         profile = self.settings.get("virtual_profile", 0)
         self.virtual_profile = profile if type(profile) is int and 0 <= profile < len(PROFILES) else 0
 
@@ -691,7 +691,8 @@ class UnifiedReceiverWindow:
             latency="low", blocksize=0)) if sd is not None and not self_test else None)
         self.obs_audio_bridge = ObsAudioBridge(port=DEFAULT_PORT)
         self.obs_video_bridge = self._new_video_output()
-        self.obs_audio_bridge.set_enabled(not self_test and saved_bool(self.settings, "obs_audio", True))
+        # No legacy OBS audio listener in the standalone system camera runtime.
+        self.obs_audio_bridge.set_enabled(False)
         self.audio_monitor.set_enabled(saved_bool(self.settings, "pc_monitor", False))
         self.audio_router = AudioPcmRouter(self.audio_monitor, self.obs_audio_bridge)
         self.worker: Optional[ReceiverWorker] = None
@@ -777,7 +778,7 @@ class UnifiedReceiverWindow:
                         "video_output": self.video_output,
                         "virtual_profile": self.virtual_profile,
                         "url": self.url_text,
-                        "obs_audio": self.obs_audio_bridge.enabled if hasattr(self, "obs_audio_bridge") else True,
+                        "obs_audio": False,
                         "pc_monitor": self.audio_monitor.enabled if hasattr(self, "audio_monitor") else False,
                     })
         except Exception:
@@ -785,32 +786,15 @@ class UnifiedReceiverWindow:
                 self.status_text = "Nie udało się zapisać ustawień na dysku."
 
     def _new_video_output(self):
-        if self.video_output == "bridge":
-            bridge = ObsVideoBridge(enabled=False)
-            bridge.enabled = True
-            return bridge
-        return VirtualCameraBridge(self.video_output, PROFILES[self.virtual_profile])
+        bridge = ObsVideoBridge(enabled=False)
+        bridge.enabled = True
+        return bridge
 
     def _change_video_output(self, profile_only=False, mode=None):
-        if mode is not None and (mode not in MODES or mode == self.video_output):
-            return
-        if self.closing or self.stopping_worker or (self.worker and self.worker.is_alive()):
-            self.status_text = "Rozłącz odbiornik przed zmianą wyjścia obrazu."
-            return
-        if profile_only and self.video_output == "bridge":
-            self.status_text = "Najpierw wybierz kamerę Windows jako wyjście."
-            return
-        if not self.obs_video_bridge.close(wait=0.1):
-            self.status_text = "Poprzednie wyjście jeszcze się zamyka. Ponów."
-            return
+        # Format is negotiated by the Windows capture client, not a second output backend.
         if profile_only:
-            self.virtual_profile = (self.virtual_profile + 1) % len(PROFILES)
-        else:
-            self.video_output = mode if mode is not None else MODES[(MODES.index(self.video_output) + 1) % len(MODES)]
-        self.obs_video_bridge = self._new_video_output()
-        self.status_text = "Wyjście obrazu zmienione. Połącz telefon."
-        self._save_settings()
-        self._ui_dirty = True
+            self.status_text = "Profil kamery wybierz w aplikacji przechwytującej obraz."
+            self._ui_dirty = True
 
     @property
     def palette(self) -> dict:
@@ -1751,11 +1735,8 @@ class UnifiedReceiverWindow:
                 "Rozłącz" if connected else "Połącz (sieć)", accent=not connected, danger=connected)
             self._add_button("usb", x + 198, top - 275, 190, 35, "Połącz przez USB")
             self._add_label("output_label", "WYJŚCIE OBRAZU", x, top - 298, 9, color=p["muted"], emphasis=True)
-            for i, (mode, title) in enumerate(zip(MODES, ("NikioCam", "Kamera OBS", "Unity Capture"))):
-                self._add_button("output_" + mode, x + 132 * i, top - 340, 124, 34, title, active=self.video_output == mode)
-            pw, ph, fps = PROFILES[self.virtual_profile]
-            self._add_button("virtual_profile", x, top - 382, w, 34,
-                f"{pw} × {ph} / {fps} FPS  ›" if self.video_output != "bridge" else "Profil kamery (tylko kamera Windows)")
+            self._add_button("output_bridge", x, top - 340, w, 34, "NikioCam", active=True)
+            self._add_label("virtual_profile_info", "Profil kamery wybierz w aplikacji przechwytującej obraz.", x, top - 365, 9, color=p["muted"])
             self._add_label("camera_status", "", x, top - 402, 9, color=p["muted"])
             self._add_button("preview", x, top - 445, 190, 32, "Podgląd: " + on(self.preview_enabled), active=self.preview_enabled)
             self._add_button("eco", x + 198, top - 445, 190, 32, "Oszczędny: " + on(self.eco_preview), active=self.eco_preview)
@@ -1818,8 +1799,7 @@ class UnifiedReceiverWindow:
             self._add_button("latency_recovery", x, top - 274, w, 34, "Antylag: " + on(self.latency_recovery_enabled), active=self.latency_recovery_enabled)
             self._add_label("decode_help", "Zmiany dekodera działają po ponownym połączeniu.", x, top - 293, 9, color=p["muted"])
             self._add_label("audio_heading", "DŹWIĘK", x, top - 324, 9, emphasis=True, color=p["muted"])
-            self._add_button("obs_audio", x, top - 365, 190, 34, "Dźwięk OBS: " + on(self.obs_audio_bridge.enabled), active=self.obs_audio_bridge.enabled)
-            self._add_button("pc_monitor", x + 198, top - 365, 190, 34, "Odsłuch: " + on(self.audio_monitor.enabled), active=self.audio_monitor.enabled)
+            self._add_button("pc_monitor", x, top - 365, w, 34, "Odsłuch: " + on(self.audio_monitor.enabled), active=self.audio_monitor.enabled)
             self._add_label("audio_help", "Kamera wirtualna przesyła tylko obraz.", x, top - 386, 9, color=p["muted"])
             self._add_label("performance_heading", "WYDAJNOŚĆ PODGLĄDU", x, top - 416, 9, emphasis=True, color=p["muted"])
             self._add_button("preview", x, top - 458, 190, 34, "Podgląd: " + on(self.preview_enabled), active=self.preview_enabled)
@@ -1853,7 +1833,7 @@ class UnifiedReceiverWindow:
             self._add_label("power_advice", "", x, top - 699, 9, emphasis=True)
         elif self.active_tab == "about":
             self._add_label("about_title", "NikioCam • " + APP_VERSION, x, top - 196, 16, emphasis=True)
-            self._add_label("about_text", "Darmowa kamera do OBS • bez znaku wodnego", x, top - 224, 10)
+            self._add_label("about_text", "Darmowa kamera Windows • bez znaku wodnego", x, top - 224, 10)
             self._add_label("about_support", "Obserwuj twórcę i wspieraj rozwój projektu", x, top - 253, 10, color=p["muted"])
             self._add_button("brand_website", x, top - 300, w, 36, "Strona • nikio.pl", accent=True)
             self._add_button("brand_tiktok", x, top - 348, w, 36, "TikTok • @nikio1337")
@@ -1945,11 +1925,9 @@ class UnifiedReceiverWindow:
             codes = self._quality_codes()
             labels = [QUALITY_LABELS[self.language].get(code, code) for code in codes[:2]]
             put("bottleneck", " / ".join(labels) + (f" +{len(codes)-2}" if len(codes)>2 else ""))
-        info = self.obs_video_bridge.endpoint
+        info = "NikioCam • " + ("nadaje" if video.publish_fps > 0 else "oczekuje")
         if video.last_error:
-            info = video.last_error if self.video_output != "bridge" else "Błąd mostka OBS. Sprawdź połączenie."
-        elif self.video_output != "bridge":
-            info += " • " + ("nadaje" if video.publish_fps > 0 else "oczekuje")
+            info = "Błąd wyjścia kamery. Sprawdź połączenie."
         put("camera_status", info[:58])
         for name in ("empty_title", "empty_subtitle"):
             if name in self.ui_labels and self.texture is not None:
@@ -2151,8 +2129,6 @@ class UnifiedReceiverWindow:
             elif name == "connect":
                 self.toggle_receiver()
                 self._ui_dirty = True
-            elif name == "obs_audio":
-                self.toggle_obs_audio()
                 self._ui_dirty = True
             elif name == "pc_monitor":
                 self.toggle_pc_monitor()
@@ -2631,17 +2607,6 @@ class UnifiedReceiverWindow:
         self._ui_dirty = True
         self.window.invalid = True
 
-    def toggle_obs_audio(self) -> None:
-        enabled = not self.obs_audio_bridge.enabled
-        self.obs_audio_bridge.set_enabled(enabled)
-        self._save_settings()
-        if enabled and not self.has_audio_track:
-            self.status_text = "Audio OBS włączone; oczekiwanie na AAC z telefonu."
-        elif enabled:
-            self.status_text = f"Audio OBS włączone na {self.obs_audio_bridge.endpoint}."
-        else:
-            self.status_text = "Audio OBS wyłączone."
-
     def toggle_pc_monitor(self) -> None:
         if not self.audio_monitor.available:
             self.status_text = "Odsłuch niedostępny: brak sounddevice/PortAudio."
@@ -2827,9 +2792,9 @@ def _self_test() -> int:
             return 3
         if not callable(getattr(pyglet.window.Window, "draw", None)):
             return 4
-        import pyvirtualcam
         import numpy
-        if not hasattr(pyvirtualcam.PixelFormat, "I420"):
+        native_frame = av.VideoFrame(16, 16, "yuv420p")
+        if native_frame.format.name != "yuv420p" or len(native_frame.planes) != 3:
             return 6
         # Verify the actual bundled GUI on Windows: no stream, no real webcam,
         # no settings writes, no audio output. Draw all tabs and both themes.

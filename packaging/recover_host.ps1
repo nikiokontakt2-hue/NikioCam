@@ -8,7 +8,6 @@ $Code = 1; $Sha = ""; $Version = ""; $Step = "host-recovery"
 $Clock = [Diagnostics.Stopwatch]::StartNew()
 try {
     Assert-NikioReceiverIdle
-    if (Get-Process -Name obs64,obs32,obs -ErrorAction SilentlyContinue) { exit 75 }
     $Release = Join-Path $Repo "release"
     $Dist = Join-Path $Repo "windows\receiver\dist"
     $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"

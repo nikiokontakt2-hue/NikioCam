@@ -42,7 +42,7 @@ function Test-Registered([string]$Path) {
     } catch { return $false }
 }
 try {
-    if (Get-Process -Name NikioCam,CamDroid,obs64,obs32 -ErrorAction SilentlyContinue) { exit 75 }
+    # Old hash-specific DLLs remain intact even while a consumer has one loaded.
     $InputFile = Assert-Plain $Candidate
     if ($InputFile.PSIsContainer -or $InputFile.Name -cne $Name -or $InputFile.Length -gt 16777216) { throw "Invalid candidate." }
     if ((Get-FileHash -LiteralPath $Candidate -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ExpectedHash) { throw "Candidate hash mismatch." }

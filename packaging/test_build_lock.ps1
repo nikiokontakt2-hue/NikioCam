@@ -36,7 +36,8 @@ try {
     try {
         if (Get-NikioHostBlocker) { throw "Idle blocker false positive." }
         $script:FakeHostProcesses = @("obs64")
-        if ((Get-NikioHostBlocker) -ne "obs-running") { throw "OBS blocker not detected." }
+        if (Get-NikioHostBlocker) { throw "OBS must not block receiver publication." }
+        Assert-NikioHostIdle
         $script:FakeHostProcesses = @("NikioCam","obs64")
         if ((Get-NikioHostBlocker) -ne "receiver-running") { throw "Receiver blocker not detected." }
         $Denied=$false
