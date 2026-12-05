@@ -230,3 +230,6 @@ NikioCam is released under the MIT License. See [`LICENSE`](LICENSE).
 ## Development instructions
 
 For continuation of NikioCam development, see [START_HERE](docs/ai-context/START_HERE.md), [NIKIO STANDARD 2.8](docs/ai-context/NIKIO_STANDARD_FULL.md), [workflow](docs/ai-context/WORKFLOW_RULES.md), [AGENTS.md](AGENTS.md), and the [current checkpoint](docs/ai-context/CONTINUATION.md). These instructions apply only to NikioCam. The required actual ChatGPT conversation title is `NikioCam`; verify it at the start and end when possible and report honestly if unavailable. Documentation-only changes do not increment the application version.
+
+## System camera priority (DEV)
+The normal Windows video capture device named NikioCam, independent of OBS/Unity installations, is now the primary target. Initial x64 DirectShow source candidate and local build/registration path: [virtual-camera/README.md](virtual-camera/README.md). Windows build, actual camera enumeration/video and bundled binary remain pending. Existing phone/receiver and native bridge remain usable.

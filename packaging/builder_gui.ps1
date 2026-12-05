@@ -282,6 +282,19 @@ function Refresh-BuildState {
     $Ready = $Idle -and $Kind -eq "SUCCESS" -and $State.sha -ceq $script:TargetSha -and $script:LastDevCode -eq 0
     $AndroidButton.IsEnabled=$Ready; $ReleaseButton.IsEnabled=$Ready; $AuditButton.IsEnabled=$Ready; $SignedObsButton.IsEnabled=$Ready; $ObsButton.IsEnabled=$Ready
     $RetryButton.IsEnabled=$Idle; $OpenButton.IsEnabled=$Idle -and $Exists -and -not $Hold
+    $CameraSetupButton.IsEnabled=$Idle -and $Exists -and -not $Hold -and $InstalledSha -eq (Short-Sha $script:TargetSha) -and $script:TargetSha -cmatch '^[0-9a-f]{40}$'
+    if ($script:Worker -and $script:WorkerMode -eq "CAMERA") {
+        Set-Label $CameraSetupValue "Kamera systemowa: przygotowywanie" $accent
+    } else {
+        $Registered = $false
+        try {
+            $Id = "{9BE4E87A-64FC-4C32-AF43-7921723D8C61}"
+            $Server = (Get-Item -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\$Id\InprocServer32").GetValue("")
+            $Device = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\$Id"
+            $Registered = ($Device.FriendlyName -ceq "NikioCam" -and (Test-Path -LiteralPath $Server -PathType Leaf))
+        } catch {}
+        Set-Label $CameraSetupValue $(if($Registered){"Kamera NikioCam: zarejestrowana (sprawdź obraz)"}else{"Kamera NikioCam: jeszcze niezarejestrowana"}) $(if($Registered){$good}else{$muted})
+    }
     $Check.IsEnabled=$Idle -and $script:Enabled
     $ReleaseConfigButton.IsEnabled=$Idle; $AutoReleaseButton.IsEnabled=$Idle; $SdkButton.IsEnabled=$Idle
     foreach ($Button in @($AutoObsButton,$AutoAndroidButton,$RecoverAndroidButton,$RecoverObsButton,$RecoverHostButton)) { $Button.IsEnabled=$Idle }
@@ -468,7 +481,7 @@ try {
     $Xml = [xml][IO.File]::ReadAllText($LayoutPath)
     $Reader=[Xml.XmlNodeReader]::new($Xml)
     try { $Form=[Windows.Markup.XamlReader]::Load($Reader) } finally { $Reader.Close() }
-    foreach ($Name in @("MainTabs","RunValue","StageValue","TimeValue","CheckValue","LastSuccessValue","VersionValue","TargetShaValue","InstalledShaValue","Progress","TestsValue","InstallValue","BuildValue","SdkButton","Check","RetryButton","Toggle","OpenButton","ReleaseValue","ReleaseStage","ReleaseProgress","ReleaseButton","ReleaseConfigButton","DistButton","AuditButton","AutoReleaseButton","AutoReleaseValue","AutoRetryButton","ReportButton","ReportValue","ConnectReportsButton","IssuesButton","AndroidValue","AndroidButton","AutoAndroidButton","RecoverAndroidButton","RecoverHostButton","ObsValue","ObsButton","AutoObsButton","SignedObsButton","RecoverObsButton","DevLogBtn","AutoLogBtn","ReleaseLogBtn","ComponentLogBtn","FolderButton","CopyButton","Log","Site","Support")) {
+    foreach ($Name in @("MainTabs","RunValue","StageValue","TimeValue","CheckValue","LastSuccessValue","VersionValue","TargetShaValue","InstalledShaValue","Progress","TestsValue","InstallValue","BuildValue","SdkButton","Check","RetryButton","Toggle","OpenButton","CameraSetupButton","CameraSetupValue","ReleaseValue","ReleaseStage","ReleaseProgress","ReleaseButton","ReleaseConfigButton","DistButton","AuditButton","AutoReleaseButton","AutoReleaseValue","AutoRetryButton","ReportButton","ReportValue","ConnectReportsButton","IssuesButton","AndroidValue","AndroidButton","AutoAndroidButton","RecoverAndroidButton","RecoverHostButton","ObsValue","ObsButton","AutoObsButton","SignedObsButton","RecoverObsButton","DevLogBtn","AutoLogBtn","ReleaseLogBtn","ComponentLogBtn","FolderButton","CopyButton","Log","Site","Support")) {
         $Control=$Form.FindName($Name)
         if (-not $Control) { throw "Missing builder layout control: $Name" }
         Set-Variable -Name $Name -Value $Control
@@ -497,6 +510,11 @@ try {
         if (-not $script:Worker -and -not $script:Closing) {
             $script:RetryNext=$true; $script:Enabled=$true; $Toggle.Content="Zatrzymaj bezpiecznie"; Start-Cycle
         }
+    })
+    $CameraSetupButton.Add_Click({
+        if ($script:Worker -or $script:Closing -or $script:ReloadPending -or -not $CameraSetupButton.IsEnabled) { return }
+        if ([Windows.Forms.MessageBox]::Show("Zbudować i zarejestrować lokalną kamerę NikioCam? Zamknij OBS i odbiornik. Wymaga narzędzi Visual Studio C++ i jednorazowej zgody administratora. Nie instaluje Unity Capture ani wtyczki OBS.","NikioCam","YesNo") -ne "Yes") { return }
+        [void](Launch-Worker "CAMERA" (Join-Path $PSScriptRoot "build_virtual_camera.ps1") (" -ExpectedHead " + $script:TargetSha + " -Install"))
     })
     $OpenButton.Add_Click({
         if (-not $script:Worker -and (Test-Path -LiteralPath $Exe)) {

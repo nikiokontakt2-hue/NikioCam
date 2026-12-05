@@ -60,6 +60,8 @@
          </Grid>
          <Button x:Name="SdkButton" Content="Przygotuj Android SDK" Margin="0,0,0,6"/>
          <Button x:Name="OpenButton" Content="Uruchom program" Background="#6542A0" BorderBrush="#8963C8"/>
+         <Button x:Name="CameraSetupButton" Content="Przygotuj kamerę NikioCam (DEV)" Margin="0,6,0,0"/>
+         <TextBlock x:Name="CameraSetupValue" Text="Kamera systemowa: sprawdzanie" Foreground="#9AAAC0" FontSize="11" TextWrapping="Wrap"/>
          <TextBlock Text="DEV: wersja lokalna. Udostępniaj wyłącznie podpisany RELEASE po odbiorze." Foreground="#9AAAC0" FontSize="11" Margin="0,5,0,0"/>
         </StackPanel>
        </Border>

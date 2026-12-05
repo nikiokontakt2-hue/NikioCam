@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{FF2B383F-92B6-4BA3-B36A-A58C18CC8B02}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <RootNamespace>NikioCamVirtualCamera</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType Condition="'$(NikioTest)'=='true'">Application</ConfigurationType>
+    <ConfigurationType Condition="'$(NikioTest)'!='true'">DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName Condition="'$(NikioTest)'=='true'">NikioCamProtocolTest</TargetName>
+    <TargetName Condition="'$(NikioTest)'!='true'">NikioCamVirtualCamera</TargetName>
+    <OutDir>$(NikioStage)\bin\</OutDir>
+    <IntDir>$(NikioStage)\obj\$(NikioTest)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <WarningLevel>Level3</WarningLevel>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(NikioStage)\base;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions Condition="'$(NikioTest)'!='true'">NDEBUG;WIN32;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <UndefinePreprocessorDefinitions Condition="'$(NikioTest)'=='true'">NDEBUG;%(UndefinePreprocessorDefinitions)</UndefinePreprocessorDefinitions>
+    </ClCompile>
+    <Link Condition="'$(NikioTest)'!='true'">
+      <SubSystem>Windows</SubSystem>
+      <ModuleDefinitionFile>NikioCamFilter.def</ModuleDefinitionFile>
+      <AdditionalDependencies>strmiids.lib;ole32.lib;oleaut32.lib;uuid.lib;winmm.lib;gdi32.lib;user32.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Link Condition="'$(NikioTest)'=='true'"><SubSystem>Console</SubSystem></Link>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(NikioTest)'!='true'">
+    <ClCompile Include="NikioCamFilter.cpp"/>
+    <ClCompile Include="$(NikioStage)\base\streams.cpp"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(NikioTest)'=='true'">
+    <ClCompile Include="test_frame_protocol.cpp"/>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

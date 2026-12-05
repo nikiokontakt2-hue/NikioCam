@@ -85,3 +85,6 @@ Automatyczne wykrywanie wybiera pierwsze kompletne SDK dla wymaganego API, zamia
 
 ## v0.7.27 — naprawa regresji testów Android deployment
 Zestaw test_android_outcome tworzy prawdziwy testowy manifest, pokwitowanie integralności i potwierdzenie DEV przez produkcyjne record/publish, bez mockowania release_integrity. Tylko ADB, podpis i instalacja są symulowane. Trzy dodatkowe testy blokują brak potwierdzenia, zmieniony manifest i zmieniony APK. Nie zmieniono mechanizmu wdrażania, weryfikacji podpisu, SDK, rollbacku ani bramek. Stary zestaw odtworzył 4 FAIL i 2 ERROR; poprawiony 10/10 PASS w Linux. Pełny Windows DEV nadal wymaga raportu.
+
+## Kamera systemowa NikioCam (v0.7.28, kandydat DEV)
+RELEASE nie jest wymagany. Przycisk Przygotuj kamerę NikioCam (DEV) uruchamia lokalny build i test protokołu, pobiera wyłącznie przypięte źródła klas bazowych, buduje osobny filtr x64 i po jawnej zgodzie UAC rejestruje urządzenie NikioCam. Wymaga Visual Studio C++ Build Tools na etapie tworzenia kandydata. Nie instaluje Unity Capture ani wtyczki OBS. Istniejący odbiornik działa niezależnie od wyniku. Nie oznacza gotowego produktu: rzeczywisty build Windows, rejestracja i obraz oczekują, a finalny pakiet ma zawierać zweryfikowany DLL bez kompilatora użytkownika. Szczegóły: virtual-camera/README.md.

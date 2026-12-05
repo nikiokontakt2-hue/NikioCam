@@ -72,7 +72,7 @@ from audio_bridge import ObsAudioBridge, DEFAULT_PORT, PCM_CHANNELS, PCM_SAMPLE_
 from video_bridge import ObsVideoBridge
 
 APP_TITLE = "NikioCam"
-APP_VERSION = "0.7.27"
+APP_VERSION = "0.7.28"
 CREATOR_LINKS = {"website": "https://nikio.pl", "tiktok": "https://www.tiktok.com/@nikio1337", "youtube": "https://www.youtube.com/@nikiogaming"}
 SETTINGS_PATH = Path.home() / ".camdroid_receiver.json"
 LEGACY_SETTINGS_PATH = Path.home() / ".wifi_cam_obs_receiver.json"
@@ -1751,7 +1751,7 @@ class UnifiedReceiverWindow:
                 "Rozłącz" if connected else "Połącz (sieć)", accent=not connected, danger=connected)
             self._add_button("usb", x + 198, top - 275, 190, 35, "Połącz przez USB")
             self._add_label("output_label", "WYJŚCIE OBRAZU", x, top - 298, 9, color=p["muted"], emphasis=True)
-            for i, (mode, title) in enumerate(zip(MODES, ("Mostek OBS", "Kamera OBS", "Unity Capture"))):
+            for i, (mode, title) in enumerate(zip(MODES, ("NikioCam", "Kamera OBS", "Unity Capture"))):
                 self._add_button("output_" + mode, x + 132 * i, top - 340, 124, 34, title, active=self.video_output == mode)
             pw, ph, fps = PROFILES[self.virtual_profile]
             self._add_button("virtual_profile", x, top - 382, w, 34,
