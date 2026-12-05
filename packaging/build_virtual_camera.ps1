@@ -11,15 +11,19 @@ try { $Lease = Enter-NikioBuildLock $Repo } catch [IO.IOException] { exit 75 }
 $Step = "dev"
 $Hash = ""
 $BuildError = ""
+$ProbeExit = ""
+$ProbeResult = ""
 function Save-CameraState([string]$Status,[int]$Code) {
     $Temp = "$StatePath.tmp"
-    @{sha=$ExpectedHead;status=$Status;step=$Step;code=$Code;dll_sha256=$Hash;build_error=$BuildError;utc=[DateTime]::UtcNow.ToString("o")} |
+    @{sha=$ExpectedHead;status=$Status;step=$Step;code=$Code;dll_sha256=$Hash;build_error=$BuildError;probe_exit=$ProbeExit;probe_result=$ProbeResult;utc=[DateTime]::UtcNow.ToString("o")} |
         ConvertTo-Json -Compress | Set-Content -Encoding UTF8 -LiteralPath $Temp
     Publish-NikioAtomicFile $Temp $StatePath
 }
 function Set-CameraStep([string]$Name) {
     $script:Step=$Name
     $script:BuildError=""
+    $script:ProbeExit=""
+    $script:ProbeResult=""
     Save-CameraState "attempting" -1
     Write-Host "NIKIO_CAMERA $Name"
 }
@@ -29,15 +33,21 @@ function Assert-CameraSource {
     $Dirty = & git -C $Repo status --porcelain --untracked-files=no
     if ($LASTEXITCODE -ne 0 -or $Dirty) { throw "Clean source required." }
 }
-function Invoke-CameraProbe([string]$Probe,[string]$Argument) {
-    $Process = Start-Process -FilePath $Probe -ArgumentList $Argument -NoNewWindow -PassThru -WorkingDirectory (Split-Path -Parent $Probe)
-    try {
-        if (-not $Process.WaitForExit(20000)) {
-            Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
-            throw "Native COM probe timed out."
-        }
-        if ($Process.ExitCode -ne 0) { throw "Native COM probe failed." }
-    } finally { $Process.Dispose() }
+function Invoke-CameraProbe([string]$Probe,[ValidateSet("dll","registered")][string]$Mode,[string]$Dll="") {
+    $Runner=Join-Path $PSScriptRoot "camera_probe_runner.py"
+    $Arguments=@($Probe,$Mode)
+    if ($Mode -eq "dll") { $Arguments+= $Dll }
+    $Raw=& $Python $Runner @Arguments
+    $RunnerCode=$LASTEXITCODE
+    $Result=$Raw | ConvertFrom-Json
+    if ($Result.result -notin @("ok","nonzero","missing-marker","timeout","launch-error")) { throw "Invalid COM probe result." }
+    $script:ProbeResult=$Result.result
+    if ($Result.exit_hex -cmatch '^[0-9A-F]{8}$') { $script:ProbeExit=$Result.exit_hex }
+    Write-Host ("NIKIO_CAMERA_PROBE "+$script:ProbeResult+" exit=0x"+$script:ProbeExit)
+    if ($RunnerCode -ne 0 -or $script:ProbeResult -cne "ok" -or $script:ProbeExit -cne "00000000") {
+        throw ("Native COM probe: "+$script:ProbeResult+" / "+$script:ProbeExit)
+    }
+    Write-Host "PASS: NikioCam COM activation and 1080p60/30 + portrait caps (not video capture)"
 }
 function Invoke-NikioCameraCompile([string]$Mode) {
     $ErrorLog=Join-Path $Stage ("errors-"+$Mode+".log")
@@ -115,7 +125,7 @@ try {
         Set-CameraStep "probe-build"
         Invoke-NikioCameraCompile "probe"
         Set-CameraStep "probe-dll"
-        Invoke-CameraProbe (Join-Path $Bin "NikioCamCameraProbe.exe") ('--dll "' + (Join-Path $Bin "NikioCamVirtualCamera.dll") + '"')
+        Invoke-CameraProbe (Join-Path $Bin "NikioCamCameraProbe.exe") "dll" (Join-Path $Bin "NikioCamVirtualCamera.dll")
         Assert-CameraSource
         $CurrentKey = & $Python $BundleTool key $Source
         if ($LASTEXITCODE -ne 0 -or $CurrentKey -cne $Key) { throw "Camera source changed during compilation." }
@@ -128,7 +138,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Camera bundle verification failed." }
     $Dll=Join-Path $Bundle "NikioCamVirtualCamera.dll"
     $Probe=Join-Path $Bundle "NikioCamCameraProbe.exe"
-    Invoke-CameraProbe $Probe ('--dll "' + $Dll + '"')
+    Invoke-CameraProbe $Probe "dll" $Dll
     $Hash=(Get-FileHash -LiteralPath $Dll -Algorithm SHA256).Hash.ToLowerInvariant()
     if (-not $Install) {
         $Step="publish"; Save-CameraState "built" 0; exit 0
@@ -148,7 +158,7 @@ try {
     }
     Set-CameraStep "enumeration"
     if (-not (Test-CameraInstalled $Hash)) { throw "Installed camera hash or registration mismatch." }
-    Invoke-CameraProbe $Probe '--registered'
+    Invoke-CameraProbe $Probe "registered"
     $Step="complete"
     Save-CameraState "ready" 0
     Write-Host "NikioCam COM activation and enumeration verified. Physical video test still required."

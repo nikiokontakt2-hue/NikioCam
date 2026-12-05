@@ -23,11 +23,14 @@ int wmain(int argc,wchar_t** argv) {
                     if(SUCCEEDED(hr))hr=nikio::check_filter(filter.p);
                 }
             }
-            // Process exit unloads the test module, after all COM objects are released.
+            // Release the module explicitly before emitting PASS; teardown failures
+            // must not masquerade as a successful activation test.
+            if(!FreeLibrary(module) && SUCCEEDED(hr))hr=HRESULT_FROM_WIN32(GetLastError());
         } else hr=HRESULT_FROM_WIN32(GetLastError());
     }
     CoUninitialize();
     if(FAILED(hr)){std::printf("NikioCam COM probe failed: 0x%08lx\n",static_cast<unsigned long>(hr));return 1;}
     std::puts("PASS: NikioCam COM activation and 1080p60/30 + portrait caps (not video capture)");
+    std::fflush(stdout);
     return 0;
 }

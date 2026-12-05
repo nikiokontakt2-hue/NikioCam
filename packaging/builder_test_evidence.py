@@ -14,7 +14,7 @@ DEPLOYMENT_MODULES = (
     'test_obs_process_policy', 'test_android_outcome', 'test_diagnostic_policy',
     'test_component_diagnostic', 'test_obs_install_transaction',
     'test_obs_install_integration', 'test_host_transaction', 'test_link_test_fixture',
-    'test_camera_bundle', 'test_camera_status', 'test_dev_resume',
+    'test_camera_bundle', 'test_camera_status', 'test_dev_resume', 'test_camera_probe_runner',
 )
 COUNTS = ('run', 'failures', 'errors', 'skipped', 'expected_failures', 'unexpected_successes')
 NAME_LIMIT = 24

@@ -304,6 +304,8 @@ function Refresh-BuildState {
         $CameraStep = if ($Camera.step -cmatch '^[a-z-]{1,32}$') { $Camera.step } else { "nieznany" }
         $CameraHint = if ($CameraStep -in @("toolchain","toolchain-install")) { "Brak narzędzi C++ / przygotuj kamerę poniżej" } else { "$CameraStep / kod $($Camera.code)" }
         if ($Camera.build_error -cmatch '^(?:MSB|LNK|C)\d{4}$') { $CameraHint += " / "+$Camera.build_error }
+        if ($Camera.probe_result -in @("nonzero","missing-marker","timeout","launch-error")) { $CameraHint += " / "+$Camera.probe_result }
+        if ($Camera.probe_exit -cmatch '^[0-9A-F]{8}$') { $CameraHint += " / 0x"+$Camera.probe_exit }
         Set-Label $CameraSetupValue ("Kamera NIEGOTOWA: "+$CameraHint) $warn
         if ($Idle -and $Ready -and $script:Enabled) { Set-Label $RunValue "DEV OK / KAMERA NIEGOTOWA" $warn }
     } else {
@@ -564,6 +566,8 @@ try {
         if ($CameraStatus -and $CameraStatus.step -cmatch '^[a-z-]{1,32}$' -and $CameraStatus.status -in @("attempting","failed","deferred","ready","built")) {
             $CameraDetail="Kamera: $($CameraStatus.status) / $($CameraStatus.step) / kod $($CameraStatus.code) / SHA "+(Short-Sha $CameraStatus.sha)
             if ($CameraStatus.build_error -cmatch '^(?:MSB|LNK|C)\d{4}$') { $CameraDetail += " / "+$CameraStatus.build_error }
+            if ($CameraStatus.probe_result -in @("nonzero","missing-marker","timeout","launch-error")) { $CameraDetail += " / "+$CameraStatus.probe_result }
+            if ($CameraStatus.probe_exit -cmatch '^[0-9A-F]{8}$') { $CameraDetail += " / 0x"+$CameraStatus.probe_exit }
         }
         $Summary=@("NikioCam | BUILDER",$RunValue.Text,$StageValue.Text,$VersionValue.Text,$TargetShaValue.Text,$InstalledShaValue.Text,$BuildValue.Text,$TestsValue.Text,$ReleaseValue.Text,$ReleaseStage.Text,$AutoReleaseValue.Text,$ReportValue.Text,$AndroidValue.Text,$CameraSetupValue.Text,$CameraDetail) -join [Environment]::NewLine
         $Dev = Read-State (Join-Path $Release "report-DEV.json")

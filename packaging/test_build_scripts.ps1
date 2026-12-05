@@ -206,3 +206,9 @@ if (-not $CameraBuildSource.Contains('/p:PlatformToolset=v143') -or
 Write-Host "PASS: explicit native camera toolset and SDK."
 
 & (Join-Path $PSScriptRoot "test_camera_toolchain.ps1")
+
+if (-not $CameraBuildSource.Contains('camera_probe_runner.py') -or
+    -not $CameraBuildSource.Contains('$script:ProbeExit -cne "00000000"') -or
+    -not $CameraBuildSource.Contains('Invoke-CameraProbe $Probe "registered"') -or
+    $CameraBuildSource.Contains('if ($Process.ExitCode -ne 0) { throw "Native COM probe failed." }')) { throw "COM probe must require a verified child exit and positive result." }
+Write-Host "PASS: native camera probe execution contract."

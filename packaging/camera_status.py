@@ -20,4 +20,11 @@ def normalize_camera(record):
     error = record.get('build_error')
     if status == 'failed' and step in ('protocol', 'output', 'native', 'probe-build') and isinstance(error, str) and re.fullmatch(r'(?:MSB|LNK|C)[0-9]{4}', error):
         fields['camera_setup_build_error'] = error
+    if status == 'failed' and step in ('probe-dll', 'enumeration'):
+        reason = record.get('probe_result')
+        code = record.get('probe_exit')
+        if reason in ('nonzero', 'missing-marker', 'timeout', 'launch-error'):
+            fields['camera_setup_probe_result'] = reason
+            if isinstance(code, str) and re.fullmatch('[0-9A-F]{8}', code):
+                fields['camera_setup_probe_exit'] = code
     return fields

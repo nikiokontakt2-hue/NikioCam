@@ -18,6 +18,17 @@ class CameraStatusTests(unittest.TestCase):
             self.assertNotIn('camera_setup_build_error', normalize_camera(dict(record, build_error=error)))
         self.assertNotIn('camera_setup_build_error', normalize_camera(dict(record, step='registration', build_error='MSB8020')))
 
+    def test_probe_exit_allowlist(self):
+        record = dict(sha='a'*40, status='failed', step='probe-dll', code=1,
+                      probe_result='nonzero', probe_exit='C0000005')
+        result = normalize_camera(record)
+        self.assertEqual(result['camera_setup_probe_result'], 'nonzero')
+        self.assertEqual(result['camera_setup_probe_exit'], 'C0000005')
+        for code in ('private/path', 'C0000005 extra', None, []):
+            self.assertNotIn('camera_setup_probe_exit', normalize_camera(dict(record, probe_exit=code)))
+        self.assertNotIn('camera_setup_probe_result', normalize_camera(dict(record, probe_result='secret')))
+        self.assertNotIn('camera_setup_probe_result', normalize_camera(dict(record, step='registration')))
+
     def test_invalid(self):
         base = dict(sha='a'*40, status='ready', step='complete', code=0)
         for change in (dict(sha='path'), dict(status=[]), dict(step='private'), dict(code=False), dict(code=1), dict(step='enumeration')):
