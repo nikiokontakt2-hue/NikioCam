@@ -233,3 +233,5 @@ For continuation of NikioCam development, see [START_HERE](docs/ai-context/START
 
 ## System camera priority (DEV)
 The normal Windows video capture device named NikioCam, independent of OBS/Unity installations, is now the primary target. Initial x64 DirectShow source candidate and local build/registration path: [virtual-camera/README.md](virtual-camera/README.md). Windows build, actual camera enumeration/video and bundled binary remain pending. Existing phone/receiver and native bridge remain usable.
+
+Camera DEV v0.7.29: automatic local preparation after verified DEV, source-keyed DLL/probe cache, actual COM enumeration check and optimized frame conversion. First verified Windows binary and physical capture still pending. No production RELEASE or OBS plugin required for the system-camera path.

@@ -71,3 +71,10 @@ function Get-NikioCompletedDev($Receipt,$Manifest) {
     if (-not $Receipt -or -not $Manifest -or $Receipt.sha -cnotmatch '^[0-9a-f]{40}$' -or $Receipt.mode -ne "DEV" -or $Receipt.stage -ne "manifest" -or $Receipt.result -ne "success" -or $Receipt.code -ne 0) { return $false }
     return ($Manifest.git_head -ceq $Receipt.sha -and $Manifest.version -ceq $Receipt.version -and $Manifest.tracked_changes -is [bool] -and -not $Manifest.tracked_changes)
 }
+
+function Get-NikioCameraEligibility($Receipt,$Manifest,$Camera,[string]$Target,[bool]$Enabled,[bool]$Registered) {
+    if (-not $Enabled -or -not (Get-NikioCompletedDev $Receipt $Manifest) -or $Receipt.sha -cne $Target) { return $false }
+    if (-not $Camera -or $Camera.sha -cne $Target) { return $true }
+    if ($Camera.status -eq "ready") { return (-not $Registered) }
+    return ($Camera.status -in @("deferred","built"))
+}

@@ -59,4 +59,12 @@ def context(root, get_head):
                 fields.update(normalize_metadata(dict(extra, sdk_setup_status=status, sdk_setup_step=step, sdk_setup_code=code)))
     except (OSError, ValueError, TypeError, AttributeError):
         pass
+    try:
+        from camera_status import normalize_camera
+        with (directory / 'camera-setup.json').open('rb') as stream:
+            raw = stream.read(4097)
+        if len(raw) <= 4096:
+            fields.update(normalize_camera(json.loads(raw.decode('utf-8-sig'))))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
     return fields

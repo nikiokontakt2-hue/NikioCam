@@ -59,4 +59,14 @@ $manifest = @{git_head=$sha;version="0.7.19-nikio";tracked_changes=$false}
 Assert-Equal (Get-NikioCompletedDev $receipt $manifest) $true
 $manifest.tracked_changes=$true
 Assert-Equal (Get-NikioCompletedDev $receipt $manifest) $false
+$manifest.tracked_changes=$false
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest $null $sha $true $false) $true
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest $null $sha $false $false) $false
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest $null ("b"*40) $true $false) $false
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest @{status="failed";sha=$sha} $sha $true $false) $false
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest @{status="attempting";sha=$sha} $sha $true $false) $false
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest @{status="deferred";sha=$sha} $sha $true $false) $true
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest @{status="ready";sha=$sha} $sha $true $true) $false
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest @{status="ready";sha=$sha} $sha $true $false) $true
+Assert-Equal (Get-NikioCameraEligibility $receipt $manifest @{status="failed";sha=("b"*40)} $sha $true $false) $true
 Write-Host "PASS: $Cases builder UI policy assertions."

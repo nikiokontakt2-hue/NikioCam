@@ -207,6 +207,30 @@ function Refresh-ComponentState {
     }
 }
 
+function Test-CameraRegistration($Camera) {
+    if (-not $Camera -or $Camera.dll_sha256 -cnotmatch '^[a-f0-9]{64}$') { return $false }
+    try {
+        $Id="{9BE4E87A-64FC-4C32-AF43-7921723D8C61}"
+        $Server=(Get-Item -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\$Id\InprocServer32").GetValue("")
+        $Device=Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\$Id"
+        $Expected=Join-Path ([Environment]::GetFolderPath("ProgramFiles")) ("NikioCamVirtualCamera-"+$Camera.dll_sha256+"\NikioCamVirtualCamera.dll")
+        return ($Server -ceq $Expected -and $Device.FriendlyName -ceq "NikioCam" -and (Test-Path -LiteralPath $Expected -PathType Leaf))
+    } catch { return $false }
+}
+function Start-CameraAuto {
+    if ($script:Worker -or $script:Closing -or $script:ReloadPending -or -not $script:Enabled) { return $false }
+    if (Test-Path -LiteralPath (Join-Path $Release "camera-auto.disabled")) { return $false }
+    if (Test-Path -LiteralPath (Join-Path $Release "host-recovery.hold")) { return $false }
+    if (Get-Process -Name NikioCam,CamDroid,obs64,obs32 -ErrorAction SilentlyContinue) { return $false }
+    $Receipt=Read-State (Join-Path $Release "last-success-DEV.json")
+    if (-not $Receipt -or $Receipt.manifest -cnotmatch '^build-\d{8}-\d{6}-\d{3}\.json$') { return $false }
+    $Manifest=Read-State (Join-Path $Release $Receipt.manifest)
+    $StateFile=Join-Path $Release "camera-setup.json"
+    $Camera=Read-State $StateFile
+    if (-not $Camera -and (Test-Path -LiteralPath $StateFile)) { return $false }
+    if (-not (Get-NikioCameraEligibility $Receipt $Manifest $Camera $script:TargetSha $true (Test-CameraRegistration $Camera))) { return $false }
+    return (Launch-Worker "CAMERA" (Join-Path $PSScriptRoot "build_virtual_camera.ps1") (" -ExpectedHead " + $script:TargetSha + " -Install"))
+}
 function Refresh-BuildState {
     $State = Read-State $StatePath
     $Receipt = Read-State (Join-Path $Release "last-success-DEV.json")
@@ -282,18 +306,18 @@ function Refresh-BuildState {
     $Ready = $Idle -and $Kind -eq "SUCCESS" -and $State.sha -ceq $script:TargetSha -and $script:LastDevCode -eq 0
     $AndroidButton.IsEnabled=$Ready; $ReleaseButton.IsEnabled=$Ready; $AuditButton.IsEnabled=$Ready; $SignedObsButton.IsEnabled=$Ready; $ObsButton.IsEnabled=$Ready
     $RetryButton.IsEnabled=$Idle; $OpenButton.IsEnabled=$Idle -and $Exists -and -not $Hold
-    $CameraSetupButton.IsEnabled=$Idle -and $Exists -and -not $Hold -and $InstalledSha -eq (Short-Sha $script:TargetSha) -and $script:TargetSha -cmatch '^[0-9a-f]{40}$'
+    $CameraSetupButton.IsEnabled=$Idle -and $Exists -and -not $Hold -and $Receipt.sha -ceq $script:TargetSha -and (Get-NikioCompletedDev $Receipt $Manifest)
+    $Camera=Read-State (Join-Path $Release "camera-setup.json")
     if ($script:Worker -and $script:WorkerMode -eq "CAMERA") {
-        Set-Label $CameraSetupValue "Kamera systemowa: przygotowywanie" $accent
+        $CameraStep = if ($Camera.step -cmatch '^[a-z-]{1,32}$') { $Camera.step } else { "start" }
+        Set-Label $CameraSetupValue ("Kamera NikioCam: "+$CameraStep) $accent
+    } elseif ($Camera.sha -ceq $script:TargetSha -and $Camera.status -eq "ready" -and (Test-CameraRegistration $Camera)) {
+        Set-Label $CameraSetupValue "Kamera NikioCam: COM OK (sprawdz obraz)" $good
+    } elseif ($Camera.sha -ceq $script:TargetSha -and $Camera.status -in @("failed","attempting")) {
+        $CameraStep = if ($Camera.step -cmatch '^[a-z-]{1,32}$') { $Camera.step } else { "nieznany" }
+        Set-Label $CameraSetupValue ("Kamera NikioCam: wymaga uwagi / "+$CameraStep) $warn
     } else {
-        $Registered = $false
-        try {
-            $Id = "{9BE4E87A-64FC-4C32-AF43-7921723D8C61}"
-            $Server = (Get-Item -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\$Id\InprocServer32").GetValue("")
-            $Device = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\$Id"
-            $Registered = ($Device.FriendlyName -ceq "NikioCam" -and (Test-Path -LiteralPath $Server -PathType Leaf))
-        } catch {}
-        Set-Label $CameraSetupValue $(if($Registered){"Kamera NikioCam: zarejestrowana (sprawdź obraz)"}else{"Kamera NikioCam: jeszcze niezarejestrowana"}) $(if($Registered){$good}else{$muted})
+        Set-Label $CameraSetupValue "Kamera NikioCam: oczekuje na aktualny DEV / zamkniecie OBS" $muted
     }
     $Check.IsEnabled=$Idle -and $script:Enabled
     $ReleaseConfigButton.IsEnabled=$Idle; $AutoReleaseButton.IsEnabled=$Idle; $SdkButton.IsEnabled=$Idle
@@ -474,6 +498,7 @@ function Complete-Cycle {
         Select-Log "COMPONENTS"
     }
     if ($Mode -eq "SDK" -and $Code -eq 0) { $script:RetryNext=$true; if ($script:Enabled) { Start-Cycle; return } }
+    if ($Mode -eq "DEV" -and $Code -eq 0 -and (Start-CameraAuto)) { return }
     if ($Mode -eq "DEV" -and $Code -eq 0 -and (Start-AutoRelease)) { return }
     if (-not $script:Enabled) { Set-Label $TimeValue "Nastepne sprawdzenie: -" $muted }
 }
@@ -513,7 +538,7 @@ try {
     })
     $CameraSetupButton.Add_Click({
         if ($script:Worker -or $script:Closing -or $script:ReloadPending -or -not $CameraSetupButton.IsEnabled) { return }
-        if ([Windows.Forms.MessageBox]::Show("Zbudować i zarejestrować lokalną kamerę NikioCam? Zamknij OBS i odbiornik. Wymaga narzędzi Visual Studio C++ i jednorazowej zgody administratora. Nie instaluje Unity Capture ani wtyczki OBS.","NikioCam","YesNo") -ne "Yes") { return }
+        if ([Windows.Forms.MessageBox]::Show("Ponowic przygotowanie kamery NikioCam? Zamknij OBS i odbiornik. Gotowy lokalny pakiet zostanie uzyty bez ponownej kompilacji. Windows moze poprosic o zgode administratora.","NikioCam","YesNo") -ne "Yes") { return }
         [void](Launch-Worker "CAMERA" (Join-Path $PSScriptRoot "build_virtual_camera.ps1") (" -ExpectedHead " + $script:TargetSha + " -Install"))
     })
     $OpenButton.Add_Click({

@@ -1,0 +1,19 @@
+"""Allowlisted native camera setup telemetry; never exports paths or log text."""
+import re
+
+STEPS = ('dev', 'cache', 'toolchain', 'protocol', 'output', 'baseclasses',
+         'native', 'probe-build', 'probe-dll', 'publish', 'registration', 'enumeration', 'complete')
+CODES = {'attempting': -1, 'failed': 1, 'deferred': 75, 'ready': 0, 'built': 0}
+
+
+def normalize_camera(record):
+    if not isinstance(record, dict):
+        return {}
+    sha, status, step, code = (record.get(k) for k in ('sha', 'status', 'step', 'code'))
+    if not isinstance(sha, str) or not re.fullmatch('[a-f0-9]{40}', sha):
+        return {}
+    if not isinstance(status, str) or status not in CODES or type(code) is not int or code != CODES[status]:
+        return {}
+    if step not in STEPS or (status == 'ready' and step != 'complete') or (status == 'built' and step != 'publish'):
+        return {}
+    return dict(camera_setup_sha=sha, camera_setup_status=status, camera_setup_step=step, camera_setup_code=code)

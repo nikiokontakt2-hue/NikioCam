@@ -3,7 +3,7 @@
 #include <initguid.h>
 #undef min
 #undef max
-#include "frame_protocol.h"
+#include "capture_output.h"
 #include <chrono>
 #include <new>
 #include <climits>
@@ -44,14 +44,14 @@ class RingReader {
     const uint8_t* view_=nullptr;
     nikio::Frame frame_;
     std::vector<uint8_t> scratch_;
-    ULONGLONG fresh_=0;
+    nikio::FreshGate freshness_;
 public:
     ~RingReader(){reset();}
     void reset() {
         if(view_) UnmapViewOfFile(view_);
         if(mapping_) CloseHandle(mapping_);
         if(writer_) CloseHandle(writer_);
-        view_=nullptr; mapping_=writer_=nullptr; fresh_=0; frame_.seq=0; frame_.pid=0;
+        view_=nullptr; mapping_=writer_=nullptr; freshness_.reset(); frame_.seq=0; frame_.pid=0;
     }
     const nikio::Frame* current() {
         if(!view_) {
@@ -69,17 +69,15 @@ public:
                 if(writer_) CloseHandle(writer_);
                 writer_=OpenProcess(SYNCHRONIZE,FALSE,frame_.pid);
             }
-            fresh_=now;
         }
         if(!writer_ || WaitForSingleObject(writer_,0)!=WAIT_TIMEOUT) {reset();return nullptr;}
-        // Keep the last sequence after timeout; never resurrect a frozen frame.
-        if(!fresh_ || now-fresh_>1000) return nullptr;
-        return &frame_;
+        return freshness_.observe(state,frame_,now)?&frame_:nullptr;
     }
 };
 class NikioStream final:public CSourceStream,public IAMStreamConfig,public IKsPropertySet {
     CMediaType selected_;
     RingReader reader_;
+    nikio::CaptureOutput output_;
     HANDLE timer_=nullptr;
     std::chrono::steady_clock::time_point next_{};
     REFERENCE_TIME timestamp_=0;
@@ -187,7 +185,7 @@ public:
         return FAILED(hr)?hr:(actual.cbBuffer>=request->cbBuffer && actual.cBuffers>=1?S_OK:E_FAIL);
     }
     HRESULT OnThreadStartPlay() override {
-        reader_.reset();next_={};timestamp_=0;first_=true;
+        reader_.reset();output_.reset();next_={};timestamp_=0;first_=true;
         return CSourceStream::OnThreadStartPlay();
     }
     HRESULT FillBuffer(IMediaSample* sample) override {
@@ -200,7 +198,9 @@ public:
         if(FAILED(hr)) return hr;
         const nikio::Frame* frame=nullptr;
         try {frame=reader_.current();}catch(...){reader_.reset();}
-        if(!nikio::render(frame,data,sample->GetSize(),b.biWidth,b.biHeight,b.biBitCount/8)) return E_FAIL;
+        try {
+            if(!output_.write(frame,data,sample->GetSize(),b.biWidth,b.biHeight,b.biBitCount/8))return E_FAIL;
+        }catch(...){output_.reset();return E_OUTOFMEMORY;}
         auto end=timestamp_+v->AvgTimePerFrame;
         if(FAILED(hr=sample->SetActualDataLength(b.biSizeImage))) return hr;
         if(FAILED(hr=sample->SetTime(&timestamp_,&end))) return hr;
@@ -243,7 +243,8 @@ static HRESULT register_camera(bool install) {
         hr=AMovieSetupUnregisterServer(CLSID_NikioCam);
         if(SUCCEEDED(hr)&&FAILED(remove))hr=remove;
     }
-    if(mapper)mapper->Release();CoUninitialize();return hr;
+    if(mapper)mapper->Release();
+    CoUninitialize();return hr;
 }
 STDAPI DllRegisterServer(){return register_camera(true);}
 STDAPI DllUnregisterServer(){return register_camera(false);}

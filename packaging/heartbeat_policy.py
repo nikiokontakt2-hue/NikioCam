@@ -1,6 +1,7 @@
 """Final allowlist for reporter heartbeat and stable payload identity."""
 import hashlib
 import re
+from camera_status import normalize_camera
 
 MODES = ('dev', 'release', 'android', 'obs')
 STATUSES = ('no_reports', 'pending', 'up_to_date', 'report_error')
@@ -46,6 +47,7 @@ def normalize_metadata(value):
         missing = value.get('sdk_setup_missing')
         if isinstance(missing, list) and len(missing) <= 3 and all(isinstance(item, str) and re.fullmatch(r'platforms;android-\d{1,3}(?:\.\d{1,2})?|build-tools;36\.0\.0|platform-tools', item) for item in missing):
             fields['sdk_setup_missing'] = missing
+    fields.update(normalize_camera({k: value.get('camera_setup_' + k) for k in ('sha', 'status', 'step', 'code')}))
     return fields
 
 
