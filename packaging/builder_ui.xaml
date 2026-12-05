@@ -41,6 +41,8 @@
         <StackPanel>
          <TextBlock x:Name="RunValue" Text="START" FontSize="20" FontWeight="SemiBold" Foreground="#A78BFA"/>
          <TextBlock x:Name="StageValue" Text="Oczekiwanie na sprawdzenie" Foreground="#A9BCD2"/>
+         <TextBlock x:Name="CameraSetupValue" Text="Kamera systemowa: sprawdzanie" Foreground="#9AAAC0" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,2" TextWrapping="Wrap"/>
+         <Button x:Name="CameraSetupButton" Content="Ponów przygotowanie kamery NikioCam" Margin="0,6,0,0"/>
          <TextBlock x:Name="TimeValue" Text="Następne sprawdzenie: —" Foreground="#A78BFA"/>
          <TextBlock x:Name="CheckValue" Text="Ostatnie sprawdzenie: —" Foreground="#9AAAC0" FontSize="11"/>
          <TextBlock x:Name="LastSuccessValue" Text="Ostatnia udana aktualizacja: —" Foreground="#67D99E" FontSize="11"/>
@@ -60,8 +62,6 @@
          </Grid>
          <Button x:Name="SdkButton" Content="Przygotuj Android SDK" Margin="0,0,0,6"/>
          <Button x:Name="OpenButton" Content="Uruchom program" Background="#6542A0" BorderBrush="#8963C8"/>
-         <Button x:Name="CameraSetupButton" Content="Ponów przygotowanie kamery NikioCam" Margin="0,6,0,0"/>
-         <TextBlock x:Name="CameraSetupValue" Text="Kamera systemowa: sprawdzanie" Foreground="#9AAAC0" FontSize="11" TextWrapping="Wrap"/>
          <TextBlock Text="DEV: wersja lokalna. Udostępniaj wyłącznie podpisany RELEASE po odbiorze." Foreground="#9AAAC0" FontSize="11" Margin="0,5,0,0"/>
         </StackPanel>
        </Border>

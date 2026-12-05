@@ -139,6 +139,33 @@ try {
                 $LastNotice = $Notice
             }
         }
+        # Prepare the system device in the verified DEV cycle, independently of
+        # WPF reloads and of any running receiver/capture client. Camera failure
+        # is NOT a reason to rebuild a successful DEV.
+        try {
+            if ($CycleCode -eq 0 -and -not (Test-Path -LiteralPath $RecoveryHold) -and
+                -not (Test-Path -LiteralPath (Join-Path $Release "camera-auto.disabled"))) {
+                $LocalHead = & git rev-parse HEAD
+                if ($LASTEXITCODE -eq 0 -and $LocalHead -ceq $Sha -and $Sha -cmatch '^[0-9a-f]{40}$') {
+                    . (Join-Path $PSScriptRoot "builder_ui_policy.ps1")
+                    $Receipt = Get-Content -Raw -LiteralPath (Join-Path $Release "last-success-DEV.json") | ConvertFrom-Json
+                    if ($Receipt.manifest -cmatch '^build-\d{8}-\d{6}-\d{3}\.json$') {
+                        $Manifest = Get-Content -Raw -LiteralPath (Join-Path $Release $Receipt.manifest) | ConvertFrom-Json
+                        $Camera = $null
+                        $CameraState = Join-Path $Release "camera-setup.json"
+                        if (Test-Path -LiteralPath $CameraState) {
+                            $Camera = Get-Content -Raw -LiteralPath $CameraState | ConvertFrom-Json
+                            if (-not $Camera) { throw "Invalid camera setup state." }
+                        }
+                        if (Get-NikioCameraEligibility $Receipt $Manifest $Camera $Sha $true (Test-NikioCameraRegistration $Camera)) {
+                            Write-Host "NIKIO_CAMERA_AUTO $Sha"
+                            & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_virtual_camera.ps1") -ExpectedHead $Sha -Install
+                            Write-Host "NIKIO_CAMERA_EXIT $LASTEXITCODE"
+                        }
+                    }
+                }
+            }
+        } catch { Write-Warning "Independent camera preparation unavailable; DEV preserved." }
         # Independent component deployments, only after the current successful DEV.
         try {
             if ($CycleCode -eq 0 -and -not (Test-Path -LiteralPath $RecoveryHold)) {

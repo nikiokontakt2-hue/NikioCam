@@ -78,3 +78,14 @@ function Get-NikioCameraEligibility($Receipt,$Manifest,$Camera,[string]$Target,[
     if ($Camera.status -eq "ready") { return (-not $Registered) }
     return ($Camera.status -in @("deferred","built"))
 }
+
+function Test-NikioCameraRegistration($Camera) {
+    if (-not $Camera -or $Camera.dll_sha256 -cnotmatch '^[a-f0-9]{64}$') { return $false }
+    try {
+        $Id="{9BE4E87A-64FC-4C32-AF43-7921723D8C61}"
+        $Server=(Get-Item -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\$Id\InprocServer32").GetValue("")
+        $Device=Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\$Id"
+        $Expected=Join-Path ([Environment]::GetFolderPath("ProgramFiles")) ("NikioCamVirtualCamera-"+$Camera.dll_sha256+"\NikioCamVirtualCamera.dll")
+        return ($Server -ceq $Expected -and $Device.FriendlyName -ceq "NikioCam" -and (Test-Path -LiteralPath $Expected -PathType Leaf))
+    } catch { return $false }
+}

@@ -15,5 +15,7 @@ try {
     foreach ($Name in @("AutoReleaseButton","ReportButton")) { if ($Window.FindName($Name) -isnot [Windows.Controls.CheckBox]) { throw "Checkbox contract: $Name" } }
     foreach ($Name in @("Progress","ReleaseProgress")) { if ($Window.FindName($Name) -isnot [Windows.Controls.ProgressBar]) { throw "Progress contract: $Name" } }
     if ($Window.FindName("Log") -isnot [Windows.Controls.TextBox]) { throw "Log contract." }
+    $Panel = $Window.FindName("CameraSetupValue").Parent
+    if ($Panel.Children.IndexOf($Window.FindName("CameraSetupValue")) -ge $Panel.Children.IndexOf($Window.FindName("VersionValue")) -or $Panel.Children.IndexOf($Window.FindName("CameraSetupButton")) -ge $Panel.Children.IndexOf($Window.FindName("VersionValue"))) { throw "Camera setup must be visible above the version details." }
     Write-Host "PASS: WPF layout loaded without showing, $($Names.Count) bound controls."
 } finally { $Window.Close() }

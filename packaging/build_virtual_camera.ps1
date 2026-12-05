@@ -1,11 +1,12 @@
 # Automatic local DEV camera preparation. Independent of production RELEASE and OBS plugins.
-param([Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedHead,[switch]$Install)
+param([Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedHead,[switch]$Install,[switch]$ProvisionToolchain)
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 $Release = Join-Path $Repo "release"
 $StatePath = Join-Path $Release "camera-setup.json"
 . (Join-Path $PSScriptRoot "build_lock.ps1")
 . (Join-Path $PSScriptRoot "atomic_file.ps1")
+. (Join-Path $PSScriptRoot "camera_toolchain.ps1")
 try { $Lease = Enter-NikioBuildLock $Repo } catch [IO.IOException] { exit 75 }
 $Step = "dev"
 $Hash = ""
@@ -69,10 +70,14 @@ try {
         Write-Host "Using verified local camera bundle."
     } else {
         Set-CameraStep "toolchain"
-        $Vswhere = Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Microsoft Visual Studio\Installer\vswhere.exe"
-        if (-not (Test-Path -LiteralPath $Vswhere -PathType Leaf)) { throw "Native developer toolchain unavailable. A verified prebuilt bundle is required for end users." }
-        $MSBuild = & $Vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-        if (-not $MSBuild -or -not (Test-Path -LiteralPath $MSBuild -PathType Leaf)) { throw "MSBuild C++ toolchain unavailable." }
+        $MSBuild=Find-NikioCameraMSBuild
+        if (-not $MSBuild -and $ProvisionToolchain) {
+            Set-CameraStep "toolchain-install"
+            Install-NikioCameraToolchain $Release
+            Set-CameraStep "toolchain"
+            $MSBuild=Find-NikioCameraMSBuild
+        }
+        if (-not $MSBuild) { throw "Native developer toolchain unavailable. Use camera setup in builder to approve automatic Microsoft prerequisites." }
         $Project = Join-Path $Source "NikioCamVirtualCamera.vcxproj"
         $Stage = Join-Path $Release ("virtual-camera-" + [Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $Stage | Out-Null

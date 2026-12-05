@@ -1,7 +1,7 @@
 """Allowlisted native camera setup telemetry; never exports paths or log text."""
 import re
 
-STEPS = ('dev', 'cache', 'toolchain', 'protocol', 'output', 'baseclasses',
+STEPS = ('dev', 'cache', 'toolchain', 'toolchain-install', 'protocol', 'output', 'baseclasses',
          'native', 'probe-build', 'probe-dll', 'publish', 'registration', 'enumeration', 'complete')
 CODES = {'attempting': -1, 'failed': 1, 'deferred': 75, 'ready': 0, 'built': 0}
 

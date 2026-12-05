@@ -181,3 +181,19 @@ if ($WatcherSource.Contains('@("android","obs")') -or -not $ComponentSource.Cont
     throw "Legacy OBS auto deployment not retired."
 }
 Write-Host "PASS: standalone camera source policy."
+
+# A successfully built receiver is insufficient evidence of system camera setup.
+if (-not $WatcherSource.Contains('NIKIO_CAMERA_AUTO') -or
+    -not $WatcherSource.Contains('Get-NikioCameraEligibility $Receipt $Manifest $Camera $Sha') -or
+    -not $WatcherSource.Contains('build_virtual_camera.ps1") -ExpectedHead $Sha -Install') -or
+    $GuiSource.Contains('Start-CameraAuto')) { throw "System camera must be prepared in the verified watcher cycle, independent of GUI reload." }
+Write-Host "PASS: standalone camera automatic preparation route."
+
+$CameraBuildSource=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_virtual_camera.ps1")
+$CameraToolSource=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "camera_toolchain.ps1")
+if (-not $CameraBuildSource.Contains('if (-not $MSBuild -and $ProvisionToolchain)') -or
+    -not $CameraToolSource.Contains('Get-AuthenticodeSignature') -or
+    -not $CameraToolSource.Contains('Microsoft Corporation') -or
+    -not $CameraToolSource.Contains('--norestart') -or
+    $WatcherSource.Contains('-ProvisionToolchain')) { throw "Camera developer provisioning consent/signature contract broken." }
+Write-Host "PASS: explicit Microsoft prerequisite provisioning route."
