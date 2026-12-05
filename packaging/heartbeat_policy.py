@@ -47,7 +47,7 @@ def normalize_metadata(value):
         missing = value.get('sdk_setup_missing')
         if isinstance(missing, list) and len(missing) <= 3 and all(isinstance(item, str) and re.fullmatch(r'platforms;android-\d{1,3}(?:\.\d{1,2})?|build-tools;36\.0\.0|platform-tools', item) for item in missing):
             fields['sdk_setup_missing'] = missing
-    fields.update(normalize_camera({k: value.get('camera_setup_' + k) for k in ('sha', 'status', 'step', 'code')}))
+    fields.update(normalize_camera({k: value.get('camera_setup_' + k) for k in ('sha', 'status', 'step', 'code', 'build_error')}))
     wait_sha, wait_reason = (value.get(k) for k in ('dev_wait_sha', 'dev_wait_reason'))
     if isinstance(wait_sha, str) and re.fullmatch('[0-9a-f]{40}', wait_sha) and wait_reason in ('receiver-running', 'obs-running', 'publication-deferred'):
         fields.update(dev_wait_sha=wait_sha, dev_wait_reason=wait_reason)

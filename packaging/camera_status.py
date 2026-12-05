@@ -16,4 +16,8 @@ def normalize_camera(record):
         return {}
     if step not in STEPS or (status == 'ready' and step != 'complete') or (status == 'built' and step != 'publish'):
         return {}
-    return dict(camera_setup_sha=sha, camera_setup_status=status, camera_setup_step=step, camera_setup_code=code)
+    fields = dict(camera_setup_sha=sha, camera_setup_status=status, camera_setup_step=step, camera_setup_code=code)
+    error = record.get('build_error')
+    if status == 'failed' and step in ('protocol', 'output', 'native', 'probe-build') and isinstance(error, str) and re.fullmatch(r'(?:MSB|LNK|C)[0-9]{4}', error):
+        fields['camera_setup_build_error'] = error
+    return fields

@@ -10,6 +10,14 @@ class CameraStatusTests(unittest.TestCase):
             self.assertEqual(len(result), 4)
             self.assertNotIn('SECRET', str(result))
 
+    def test_compiler_error_allowlist(self):
+        record = dict(sha='a'*40, status='failed', step='protocol', code=1)
+        for error in ('MSB8020', 'MSB8036', 'C1083', 'LNK2019'):
+            self.assertEqual(normalize_camera(dict(record, build_error=error))['camera_setup_build_error'], error)
+        for error in ('C:/private/path', 'MSB8020 secret', 'MSB12345', [], None):
+            self.assertNotIn('camera_setup_build_error', normalize_camera(dict(record, build_error=error)))
+        self.assertNotIn('camera_setup_build_error', normalize_camera(dict(record, step='registration', build_error='MSB8020')))
+
     def test_invalid(self):
         base = dict(sha='a'*40, status='ready', step='complete', code=0)
         for change in (dict(sha='path'), dict(status=[]), dict(step='private'), dict(code=False), dict(code=1), dict(step='enumeration')):

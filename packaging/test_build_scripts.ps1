@@ -191,9 +191,18 @@ Write-Host "PASS: standalone camera automatic preparation route."
 
 $CameraBuildSource=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "build_virtual_camera.ps1")
 $CameraToolSource=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "camera_toolchain.ps1")
-if (-not $CameraBuildSource.Contains('if (-not $MSBuild -and $ProvisionToolchain)') -or
+if (-not $CameraBuildSource.Contains('if ((-not $MSBuild -or -not $SdkVersion) -and $ProvisionToolchain)') -or
     -not $CameraToolSource.Contains('Get-AuthenticodeSignature') -or
     -not $CameraToolSource.Contains('Microsoft Corporation') -or
     -not $CameraToolSource.Contains('--norestart') -or
     $WatcherSource.Contains('-ProvisionToolchain')) { throw "Camera developer provisioning consent/signature contract broken." }
 Write-Host "PASS: explicit Microsoft prerequisite provisioning route."
+
+if (-not $CameraBuildSource.Contains('/p:PlatformToolset=v143') -or
+    -not $CameraBuildSource.Contains('/p:WindowsTargetPlatformVersion=') -or
+    -not $CameraBuildSource.Contains('errorsonly;encoding=UTF-8') -or
+    -not $CameraToolSource.Contains('Microsoft.VCToolsVersion.default.txt') -or
+    -not $CameraToolSource.Contains('Microsoft.VisualStudio.Component.Windows11SDK.26100')) { throw "Native camera explicit toolset/SDK/error evidence contract broken." }
+Write-Host "PASS: explicit native camera toolset and SDK."
+
+& (Join-Path $PSScriptRoot "test_camera_toolchain.ps1")

@@ -10,14 +10,16 @@ $StatePath = Join-Path $Release "camera-setup.json"
 try { $Lease = Enter-NikioBuildLock $Repo } catch [IO.IOException] { exit 75 }
 $Step = "dev"
 $Hash = ""
+$BuildError = ""
 function Save-CameraState([string]$Status,[int]$Code) {
     $Temp = "$StatePath.tmp"
-    @{sha=$ExpectedHead;status=$Status;step=$Step;code=$Code;dll_sha256=$Hash;utc=[DateTime]::UtcNow.ToString("o")} |
+    @{sha=$ExpectedHead;status=$Status;step=$Step;code=$Code;dll_sha256=$Hash;build_error=$BuildError;utc=[DateTime]::UtcNow.ToString("o")} |
         ConvertTo-Json -Compress | Set-Content -Encoding UTF8 -LiteralPath $Temp
     Publish-NikioAtomicFile $Temp $StatePath
 }
 function Set-CameraStep([string]$Name) {
     $script:Step=$Name
+    $script:BuildError=""
     Save-CameraState "attempting" -1
     Write-Host "NIKIO_CAMERA $Name"
 }
@@ -36,6 +38,19 @@ function Invoke-CameraProbe([string]$Probe,[string]$Argument) {
         }
         if ($Process.ExitCode -ne 0) { throw "Native COM probe failed." }
     } finally { $Process.Dispose() }
+}
+function Invoke-NikioCameraCompile([string]$Mode) {
+    $ErrorLog=Join-Path $Stage ("errors-"+$Mode+".log")
+    & $MSBuild $Project "/p:NikioStage=$Stage" ("/p:NikioTest="+$Mode) /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 ("/p:WindowsTargetPlatformVersion="+$SdkVersion) /nologo /m /fl ("/flp:logfile="+$ErrorLog+";errorsonly;encoding=UTF-8")
+    $NativeExit=$LASTEXITCODE
+    if ($NativeExit -ne 0) {
+        if (Test-Path -LiteralPath $ErrorLog -PathType Leaf) {
+            $Match=[regex]::Match([string](Get-Content -Raw -LiteralPath $ErrorLog),'\b(?:MSB|LNK|C)\d{4}\b')
+            if ($Match.Success) { $script:BuildError=$Match.Value }
+        }
+        if ($script:BuildError) { Write-Host ("NIKIO_CAMERA_ERROR "+$script:BuildError) }
+        throw ("Native compilation failed: "+$Mode+" / "+$script:BuildError+" / exit "+$NativeExit)
+    }
 }
 function Test-CameraInstalled([string]$ExpectedHash) {
     try {
@@ -71,21 +86,24 @@ try {
     } else {
         Set-CameraStep "toolchain"
         $MSBuild=Find-NikioCameraMSBuild
-        if (-not $MSBuild -and $ProvisionToolchain) {
+        $SdkVersion=Find-NikioCameraSdkVersion
+        if ((-not $MSBuild -or -not $SdkVersion) -and $ProvisionToolchain) {
             Set-CameraStep "toolchain-install"
             Install-NikioCameraToolchain $Release
             Set-CameraStep "toolchain"
             $MSBuild=Find-NikioCameraMSBuild
+            $SdkVersion=Find-NikioCameraSdkVersion
         }
-        if (-not $MSBuild) { throw "Native developer toolchain unavailable. Use camera setup in builder to approve automatic Microsoft prerequisites." }
+        if (-not $MSBuild) { throw "Complete VS 2022 v143 x64 toolchain unavailable. Use camera setup to approve Microsoft prerequisites." }
+        if (-not $SdkVersion) { throw "Complete Windows SDK x64 unavailable. Use camera setup to approve Microsoft prerequisites." }
+        Write-Host ("NIKIO_CAMERA_TOOLSET v143 SDK "+$SdkVersion)
         $Project = Join-Path $Source "NikioCamVirtualCamera.vcxproj"
         $Stage = Join-Path $Release ("virtual-camera-" + [Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $Stage | Out-Null
         $Bin=Join-Path $Stage "bin"
         foreach ($Task in @(@{step="protocol";mode="true";exe="NikioCamProtocolTest.exe"},@{step="output";mode="output";exe="NikioCamOutputTest.exe"})) {
             Set-CameraStep $Task.step
-            & $MSBuild $Project "/p:NikioStage=$Stage" ("/p:NikioTest="+$Task.mode) /p:Configuration=Release /p:Platform=x64 /nologo /m
-            if ($LASTEXITCODE -ne 0) { throw "Native test compilation failed." }
+            Invoke-NikioCameraCompile $Task.mode
             & (Join-Path $Bin $Task.exe)
             if ($LASTEXITCODE -ne 0) { throw "Native test failed." }
         }
@@ -93,11 +111,9 @@ try {
         & $Python (Join-Path $Source "fetch_baseclasses.py") (Join-Path $Stage "base")
         if ($LASTEXITCODE -ne 0) { throw "Pinned DirectShow source unavailable." }
         Set-CameraStep "native"
-        & $MSBuild $Project "/p:NikioStage=$Stage" "/p:NikioTest=false" /p:Configuration=Release /p:Platform=x64 /nologo /m
-        if ($LASTEXITCODE -ne 0) { throw "Native camera compilation failed." }
+        Invoke-NikioCameraCompile "false"
         Set-CameraStep "probe-build"
-        & $MSBuild $Project "/p:NikioStage=$Stage" "/p:NikioTest=probe" /p:Configuration=Release /p:Platform=x64 /nologo /m
-        if ($LASTEXITCODE -ne 0) { throw "Native COM probe compilation failed." }
+        Invoke-NikioCameraCompile "probe"
         Set-CameraStep "probe-dll"
         Invoke-CameraProbe (Join-Path $Bin "NikioCamCameraProbe.exe") ('--dll "' + (Join-Path $Bin "NikioCamVirtualCamera.dll") + '"')
         Assert-CameraSource
