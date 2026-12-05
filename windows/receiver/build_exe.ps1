@@ -7,7 +7,8 @@ $Lease = Enter-NikioBuildLock (Split-Path -Parent (Split-Path -Parent $PSScriptR
 try {
 Push-Location $PSScriptRoot
 try {
-Assert-NikioReceiverIdle
+Set-NikioDiagnosticStep $EvidenceDir "windows" "host-idle"
+Assert-NikioHostIdle
 
 Set-NikioDiagnosticStep $EvidenceDir "windows" "receiver-inputs"
 $pythonExe = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
@@ -32,6 +33,10 @@ if (-not (Test-Path $versionInfo)) { throw "Nie znaleziono metadanych wersji: $v
 $Dist = Join-Path $PSScriptRoot "dist"
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 $Transaction = Join-Path $PSScriptRoot "..\..\packaging\host_transaction.py"
+Set-NikioDiagnosticStep $EvidenceDir "windows" "host-idle"
+& $pythonExe $Transaction idle $Dist
+if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver or OBS is running.") }
+if ($LASTEXITCODE -ne 0) { throw "Windows process inventory unavailable; not treating as a busy process." }
 Set-NikioDiagnosticStep $EvidenceDir "windows" "host-recovery"
 & $pythonExe $Transaction recover $Dist
 if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver recovery deferred.") }
@@ -39,6 +44,26 @@ if ($LASTEXITCODE -ne 0) { throw "Receiver recovery failed; copies retained." }
 $Stage = Join-Path $PSScriptRoot "build\nikio-stage"
 $Work = Join-Path $PSScriptRoot "build\nikio-pyinstaller"
 $Spec = Join-Path $PSScriptRoot "build\nikio-spec"
+$Candidate = Join-Path $Stage "NikioCam"
+$CandidateExe = Join-Path $Candidate "NikioCam.exe"
+$Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$BuildVersion = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "receiver.py")), 'APP_VERSION = "([0-9.]+)"')
+if (-not $BuildVersion.Success) { throw "Receiver version unavailable." }
+$Version = $BuildVersion.Groups[1].Value + "-nikio"
+$ResumeTool = Join-Path $Root "packaging\dev_resume.py"
+$ResumeSha = & git -C $Root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { $ResumeSha = "" }
+$Reuse = ""
+if ($EvidenceDir -and $ResumeSha -cmatch '^[a-f0-9]{40}$') {
+    $Reuse = & $pythonExe $ResumeTool host-check $Root $ResumeSha $Version $EvidenceDir
+    if ($LASTEXITCODE -ne 0) { $Reuse = "" }
+}
+if ($Reuse -eq "installed") {
+    Write-Host "DEV: previously smoke-tested receiver already published; verified fingerprint."
+    return
+}
+if ($Reuse -ne "stage") {
+if ($EvidenceDir) { Remove-Item -LiteralPath (Join-Path $EvidenceDir "host-candidate.json") -Force -ErrorAction SilentlyContinue }
 foreach ($Directory in @($Stage, $Work, $Spec)) {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Directory
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
@@ -72,9 +97,6 @@ if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zainstalowac PyInstaller." }
 
 # Record the build identity, never substitute the later checkout SHA.
 $BuildIdentity = Join-Path $Work "nikio-build-identity.json"
-$Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$BuildVersion = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "receiver.py")), 'APP_VERSION = "([0-9.]+)"')
-if (-not $BuildVersion.Success) { throw "Receiver version unavailable." }
 $Identity = @{version=$BuildVersion.Groups[1].Value}
 $BuiltHead = & git -C $Root rev-parse HEAD
 if ($LASTEXITCODE -eq 0 -and $BuiltHead -cmatch '^[0-9a-f]{40}$') {
@@ -112,8 +134,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # Test the actual packaged process before replacing the previous working EXE.
-$Candidate = Join-Path $Stage "NikioCam"
-$CandidateExe = Join-Path $Candidate "NikioCam.exe"
 if (-not (Test-Path $CandidateExe)) { throw "Brak zbudowanego EXE." }
 $SmokeLog = Join-Path $Work "smoke-test-error.log"
 Set-NikioDiagnosticStep $EvidenceDir "windows" "exe-smoke"
@@ -136,8 +156,15 @@ if ($Probe.ExitCode -ne 0) {
     throw "Test EXE nieudany: $Reason (kod $($Probe.ExitCode)). Poprzedni EXE pozostaje."
 }
 
-Assert-NikioReceiverIdle
+if ($EvidenceDir -and $ResumeSha -cmatch '^[a-f0-9]{40}$') {
+    & $pythonExe $ResumeTool host-record $Root $ResumeSha $Version $EvidenceDir
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Receiver checkpoint unavailable; next cycle may rebuild receiver." }
+}
+} else {
+    Write-Host "DEV: reusing verified smoke-tested receiver candidate; no PyInstaller rebuild."
+}
 Set-NikioDiagnosticStep $EvidenceDir "windows" "exe-publish"
+Assert-NikioHostIdle
 & $pythonExe $Transaction publish $Dist $Candidate
 if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver publication deferred.") }
 if ($LASTEXITCODE -ne 0) { throw "Receiver publication failed; recoverable copies retained." }

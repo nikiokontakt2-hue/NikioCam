@@ -39,6 +39,16 @@ class HostTransactionTests(unittest.TestCase):
         self.assertFalse((self.root / JOURNAL).exists())
         self.assertEqual(self.settings.read_text(), 'keep settings')
 
+    def test_inventory_unavailable_is_error_not_busy(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from host_transaction import idle
+        with patch('host_transaction.subprocess.run', return_value=SimpleNamespace(returncode=1, stdout='')):
+            with self.assertRaises(ValueError): idle()
+        with patch('host_transaction.subprocess.run', return_value=SimpleNamespace(returncode=0, stdout='broken')):
+            with self.assertRaises(ValueError): idle()
+        self.assertEqual(fingerprint(self.current), self.old)
+
     def test_publish(self):
         self.assertEqual(publish(self.root, self.candidate, lambda: True), 'published')
         self.assert_published()

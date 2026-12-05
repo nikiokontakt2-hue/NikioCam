@@ -1,6 +1,6 @@
 #define MyAppName "NikioCam"
 #ifndef MyAppVersion
-#define MyAppVersion "0.7.29"
+#define MyAppVersion "0.7.30"
 #endif
 #ifndef MyHostSource
 #define MyHostSource "..\windows\receiver\dist\NikioCam"

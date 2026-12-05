@@ -22,3 +22,15 @@ function Assert-NikioReceiverIdle {
         throw [System.OperationCanceledException]::new("NikioCam is running. Close it before replacing the receiver; no process was stopped.")
     }
 }
+
+# Receiver publication deliberately shares the OBS process guard. Apply it
+# before expensive work as well as immediately before mutating runtime files.
+function Get-NikioHostBlocker {
+    if (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) { return "receiver-running" }
+    if (Get-Process -Name obs64,obs32,obs -ErrorAction SilentlyContinue) { return "obs-running" }
+    return ""
+}
+function Assert-NikioHostIdle {
+    $Blocker = Get-NikioHostBlocker
+    if ($Blocker) { throw [System.OperationCanceledException]::new("DEV deferred: $Blocker. No process was stopped.") }
+}

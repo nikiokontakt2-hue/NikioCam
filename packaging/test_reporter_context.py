@@ -13,6 +13,19 @@ class ReporterContextTests(unittest.TestCase):
         (self.root / 'release').mkdir()
         self.gradle = self.root / 'app' / 'build.gradle'
 
+    def test_deferred_builder_status(self):
+        import json
+        path = self.root / 'release' / 'builder-state.json'
+        record = dict(sha='a'*40, status='deferred', exit_code=75, reason='obs-running', raw='SECRET')
+        path.write_text(json.dumps(record))
+        fields = context(self.root, lambda _: None)
+        self.assertEqual(fields['dev_wait_sha'], 'a'*40)
+        self.assertEqual(fields['dev_wait_reason'], 'obs-running')
+        self.assertNotIn('SECRET', str(fields))
+        record.update(reason='SECRET')
+        path.write_text(json.dumps(record))
+        self.assertNotIn('dev_wait_reason', context(self.root, lambda _: None))
+
     def test_identity(self):
         self.gradle.write_text("versionName '0.7.02-nikio'")
         result = context(self.root, lambda _: 'a' * 40)

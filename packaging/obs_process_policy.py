@@ -6,21 +6,28 @@ import re
 BUSY = frozenset(('obs64.exe', 'obs32.exe', 'obs.exe', 'nikiocam.exe', 'camdroid.exe'))
 
 
-def tasklist_idle(output):
+def tasklist_status(output):
+    """Distinguish a real busy process from an unavailable/malformed inventory."""
     if not isinstance(output, str) or not output.strip():
-        return False
+        return 'unknown'
     try:
         rows = csv.reader(io.StringIO(output), strict=True)
         seen = set()
+        busy = False
         for row in rows:
             if (len(row) != 5 or not row[0].strip()
                     or not re.fullmatch(r'[0-9]{1,10}', row[1].strip())
                     or not all(field.strip() for field in row[2:])):
-                return False
+                return 'unknown'
             pid = int(row[1])
-            if pid in seen or row[0].strip().casefold() in BUSY:
-                return False
+            if pid in seen:
+                return 'unknown'
             seen.add(pid)
-        return bool(seen)
+            busy |= row[0].strip().casefold() in BUSY
+        return ('busy' if busy else 'idle') if seen else 'unknown'
     except (csv.Error, ValueError):
-        return False
+        return 'unknown'
+
+
+def tasklist_idle(output):
+    return tasklist_status(output) == 'idle'

@@ -299,7 +299,16 @@ function Refresh-BuildState {
         $Progress.IsIndeterminate = $false
         if ($Kind -eq "SUCCESS" -and $State.sha -ceq $script:TargetSha -and $script:LastDevCode -eq 0) { $Progress.Value=6; Set-Label $RunValue "GOTOWY" $good; Set-Label $StageValue "DEV aktualny i potwierdzony" $muted }
         elseif ($Kind -in @("FAILED","ATTEMPTED","RECOVERY") -or $script:LastDevCode -eq 1) { Set-Label $RunValue "WYMAGA UWAGI" $warn; Set-Label $StageValue $(if ($FailureDetail) {$FailureDetail} else {$Text}) $Color }
-        elseif ($Kind -eq "DEFERRED" -or $script:LastDevCode -eq 75) { Set-Label $RunValue "ODROCZONO" $warn }
+        elseif ($Kind -eq "DEFERRED" -or $script:LastDevCode -eq 75) {
+            Set-Label $RunValue "ODROCZONO" $warn
+            $Reason = switch ($State.reason) {
+                "receiver-running" { "Zamknij NikioCam. DEV czeka bez kompilacji." }
+                "obs-running" { "Zamknij OBS. DEV czeka bez kompilacji." }
+                "publication-deferred" { "Podmiana odroczona; wznowienie po sprawdzeniu artefaktow." }
+                default { "DEV czeka na zwolnienie blokady." }
+            }
+            Set-Label $StageValue $Reason $warn
+        }
         if (-not $script:Enabled) { Set-Label $RunValue "WSTRZYMANO" $warn }
     }
     $Idle = -not $script:Worker -and -not $script:Closing -and -not $script:ReloadPending

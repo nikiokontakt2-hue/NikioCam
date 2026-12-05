@@ -23,3 +23,25 @@ try {
     if ($Outer) { Exit-NikioBuildLock $Outer }
     Remove-Item -Recurse -Force -LiteralPath $Root -ErrorAction SilentlyContinue
 }
+
+# Stub only the process query, without starting or terminating any real process.
+& {
+    $script:FakeHostProcesses = @()
+    function Get-Process {
+        param([string[]]$Name)
+        foreach ($ProcessName in $Name) {
+            if ($ProcessName -in $script:FakeHostProcesses) { return @{ProcessName=$ProcessName} }
+        }
+    }
+    try {
+        if (Get-NikioHostBlocker) { throw "Idle blocker false positive." }
+        $script:FakeHostProcesses = @("obs64")
+        if ((Get-NikioHostBlocker) -ne "obs-running") { throw "OBS blocker not detected." }
+        $script:FakeHostProcesses = @("NikioCam","obs64")
+        if ((Get-NikioHostBlocker) -ne "receiver-running") { throw "Receiver blocker not detected." }
+        $Denied=$false
+        try { Assert-NikioHostIdle } catch [System.OperationCanceledException] { $Denied=$true }
+        if (-not $Denied) { throw "Host guard did not defer." }
+        Write-Host "PASS: host blocker policy (no real process mutation)"
+    } finally { Remove-Variable FakeHostProcesses -Scope Script -ErrorAction SilentlyContinue }
+}

@@ -19,6 +19,7 @@ if ((Test-Path -LiteralPath $RecoveryHold) -and -not $ResumeHost) { exit 75 }
 Start-Transcript -Path $Log
 $ReportSha = ""; $ReportVersion = ""; $ReportStage = "preflight"; $ReportCode = 1
 $EvidenceDir = ""
+$CheckpointReady = $false; $KeepEvidence = $false
 $ReportStep = "checkout"; $ReportClock = [Diagnostics.Stopwatch]::StartNew()
 Push-Location $Repo
 try {
@@ -59,6 +60,25 @@ try {
     if ($Dirty) { throw "Tracked local changes; clean DEV required." }
     . (Join-Path $PSScriptRoot "builder_report.ps1")
     if (-not $Dirty) { $ReportSha = $Head; $ReportVersion = $VersionMatch.Groups[1].Value }
+    # Same process protection as the final receiver transaction; no costly build
+    # should start while a known blocker is already present.
+    $ReportStep = "host-idle"
+    Assert-NikioHostIdle
+    $Python = Join-Path $Repo "windows\receiver\.venv\Scripts\python.exe"
+    $ResumeTool = Join-Path $PSScriptRoot "dev_resume.py"
+    if (Test-Path -LiteralPath $Python -PathType Leaf) {
+        & $Python (Join-Path $PSScriptRoot "host_transaction.py") idle (Join-Path $Repo "windows\receiver\dist")
+        if ($LASTEXITCODE -eq 75) { throw [System.OperationCanceledException]::new("Receiver or OBS is running; no compilation started.") }
+        if ($LASTEXITCODE -ne 0) { throw "Windows process inventory unavailable; automatic retry stopped." }
+        if (-not $ResumeHost -and (Test-Path -LiteralPath (Join-Path $Release "dev-resume.json"))) {
+            $ResumeName = & $Python $ResumeTool find $Repo $ReportSha $ReportVersion
+            if ($LASTEXITCODE -eq 0 -and $ResumeName -cmatch '^build-tests-\d{8}-\d{6}-\d{3}$') {
+                $EvidenceDir = Join-Path $Release $ResumeName
+                $CheckpointReady = $true
+            }
+        }
+    }
+    if (-not $CheckpointReady) {
     try {
         $candidate = Join-Path $Release ("build-tests-" + $Stamp)
         New-Item -ItemType Directory -Path $candidate -ErrorAction Stop | Out-Null
@@ -86,6 +106,16 @@ try {
     if ($EvidenceDir) { & $Python $EvidenceRunner deployment $EvidenceDir }
     else { & $Python $EvidenceRunner deployment }
     if ($LASTEXITCODE -ne 0) { $ReportCode = $LASTEXITCODE; throw "Deployment regression suite failed." }
+    if ($EvidenceDir) {
+        & $Python $ResumeTool record $Repo $ReportSha $ReportVersion $EvidenceDir
+        if ($LASTEXITCODE -eq 0) { $CheckpointReady = $true }
+        else { Write-Warning "DEV checkpoint unavailable; full verification remains mandatory." }
+    }
+    } else {
+        Write-Host "HEAD: $Head; tracked changes: $Dirty"
+        Write-Host "NIKIO_VERSION $ReportVersion"
+        Write-Host "DEV: verified same-SHA checkpoint, stages 1-4 retained."
+    }
     Write-Host "NIKIO_STAGE DEV 5/6 Odbiornik Windows"
     $ReportStage = "windows"; $ReportStep = "receiver-build"
     & (Join-Path $Repo "windows\receiver\build_exe.ps1") -BuildLease $Lease.Stream -EvidenceDir $EvidenceDir
@@ -137,7 +167,12 @@ try {
     }
     Write-Host "OK: $Manifest" -ForegroundColor Green
 } catch [System.OperationCanceledException] {
+    $KeepEvidence = $CheckpointReady
     Write-Host $_.Exception.Message -ForegroundColor Yellow
+    if ($KeepEvidence) { Write-Host "DEV checkpoint preserved; next idle cycle resumes verified stages." }
+    if ($ReportSha) {
+        Save-NikioReport $Repo "DEV" $ReportSha $ReportVersion $ReportStage "incomplete" 75 $EvidenceDir $ReportStep $ReportClock.ElapsedMilliseconds
+    }
     exit 75
 } catch {
     $Failure = $_
@@ -152,7 +187,9 @@ try {
     }
     throw $Failure
 } finally {
-    if ($EvidenceDir) { Remove-Item -LiteralPath $EvidenceDir -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($EvidenceDir -and -not $KeepEvidence) {
+        Remove-Item -LiteralPath $EvidenceDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Pop-Location
     Stop-Transcript
 }

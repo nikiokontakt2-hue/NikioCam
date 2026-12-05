@@ -67,4 +67,14 @@ def context(root, get_head):
             fields.update(normalize_camera(json.loads(raw.decode('utf-8-sig'))))
     except (OSError, ValueError, TypeError, AttributeError):
         pass
+    try:
+        from heartbeat_policy import normalize_metadata
+        with (directory / 'builder-state.json').open('rb') as stream:
+            raw = stream.read(4097)
+        if len(raw) <= 4096:
+            record = json.loads(raw.decode('utf-8-sig'))
+            if record.get('status') == 'deferred' and record.get('exit_code') == 75:
+                fields.update(normalize_metadata(dict(dev_wait_sha=record.get('sha'), dev_wait_reason=record.get('reason'))))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
     return fields

@@ -6,6 +6,7 @@ $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "builder_remote.ps1")
 . (Join-Path $PSScriptRoot "atomic_file.ps1")
+. (Join-Path $PSScriptRoot "build_lock.ps1")
 $Release = Join-Path $Repo "release"
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $StatePath = Join-Path $Release "builder-state.json"
@@ -19,9 +20,9 @@ try {
     exit 1
 }
 
-function Save-State([string]$Sha, [string]$Status, [int]$Code) {
+function Save-State([string]$Sha, [string]$Status, [int]$Code, [string]$Reason = "") {
     $Temp = "$StatePath.tmp"
-    @{sha=$Sha; status=$Status; exit_code=$Code; utc=[DateTime]::UtcNow.ToString("o")} |
+    @{sha=$Sha; status=$Status; exit_code=$Code; reason=$Reason; utc=[DateTime]::UtcNow.ToString("o")} |
         ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $Temp
     Publish-NikioAtomicFile $Temp $StatePath
 }
@@ -87,11 +88,12 @@ try {
             if ((Test-Path -LiteralPath $RecoveryHold) -and -not $Retry) {
                 $CycleCode = 75
                 $Notice = "Receiver recovery hold; use manual Retry to resume builds."
-            } elseif ($State -and $State.sha -eq $Sha -and -not $Retry) {
+            } elseif ($State -and $State.sha -eq $Sha -and $State.status -ne "deferred" -and -not $Retry) {
                 $Notice = "Waiting for new commit: $($Sha.Substring(0,12)) ($($State.status))"
-            } elseif (Get-Process -Name NikioCam,CamDroid -ErrorAction SilentlyContinue) {
+            } elseif ($Blocker = Get-NikioHostBlocker) {
                 $CycleCode = 75
-                $Notice = "Update available; close NikioCam when finished streaming. Not interrupting."
+                Save-State $Sha "deferred" 75 $Blocker
+                $Notice = "DEV deferred before compilation: $Blocker. Not interrupting."
             } else {
                 $BuildArgs = @("-ExpectedHead", $Sha)
                 if ($Retry -and (Test-Path -LiteralPath $RecoveryHold)) { $BuildArgs += "-ResumeHost" }
@@ -110,7 +112,9 @@ try {
                 }
                 $CycleCode = $Code
                 if ($Code -eq 75) {
-                    Save-State "" "deferred" $Code
+                    $Blocker = Get-NikioHostBlocker
+                    if (-not $Blocker) { $Blocker = "publication-deferred" }
+                    Save-State $Sha "deferred" $Code $Blocker
                     $Notice = "Build deferred; waiting for idle."
                 } elseif ($Code -eq 0) {
                     Save-State $Sha "success" 0

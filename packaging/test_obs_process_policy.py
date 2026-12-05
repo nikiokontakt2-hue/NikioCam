@@ -1,5 +1,5 @@
 import unittest
-from obs_process_policy import tasklist_idle
+from obs_process_policy import tasklist_idle, tasklist_status
 
 
 def row(name='explorer.exe', pid=123):
@@ -7,6 +7,13 @@ def row(name='explorer.exe', pid=123):
 
 
 class TasklistPolicyTests(unittest.TestCase):
+    def test_status_distinguishes_busy_from_unknown(self):
+        self.assertEqual(tasklist_status(row()), 'idle')
+        self.assertEqual(tasklist_status(row('obs64.exe')), 'busy')
+        self.assertEqual(tasklist_status(row('NikioCam.exe')), 'busy')
+        self.assertEqual(tasklist_status('ERROR: access denied'), 'unknown')
+        self.assertEqual(tasklist_status(row('obs64.exe') + 'broken'), 'unknown')
+
     def test_idle_processes(self):
         self.assertTrue(tasklist_idle(row('System Idle Process', 0) + row()))
 

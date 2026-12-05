@@ -5,6 +5,12 @@ HOUR = '2026-12-03T16:00:00Z'
 
 
 class HeartbeatTests(unittest.TestCase):
+    def test_dev_wait_allowlist(self):
+        value = dict(dev_wait_sha='a'*40, dev_wait_reason='obs-running', path='SECRET')
+        self.assertEqual(normalize_metadata(value), dict(dev_wait_sha='a'*40, dev_wait_reason='obs-running'))
+        self.assertEqual(normalize_metadata(dict(value, dev_wait_reason='SECRET')), {})
+        self.assertEqual(normalize_metadata(dict(value, dev_wait_sha='SECRET')), {})
+
     def test_allowed_fields(self):
         fields = dict(checkout_sha='a'*40, checkout_version='0.7.04-nikio',
                       dev_queued=129, release_queued=0, obs_snapshot_present=False,

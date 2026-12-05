@@ -8,7 +8,7 @@ import stat
 import subprocess
 import uuid
 from pathlib import Path
-from obs_process_policy import tasklist_idle
+from obs_process_policy import tasklist_status
 
 NAMES = ('NikioCam', 'NikioCam.previous', 'NikioCam.pending')
 JOURNAL = 'NikioCam.transaction.json'
@@ -184,16 +184,21 @@ def rollback(root, idle, move=os.rename):
 def idle():
     result = subprocess.run(['tasklist.exe', '/FO', 'CSV', '/NH'], capture_output=True,
                             text=True, timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    return result.returncode == 0 and tasklist_idle(result.stdout)
+    status = tasklist_status(result.stdout) if result.returncode == 0 else 'unknown'
+    if status == 'unknown':
+        raise ValueError('Windows process inventory unavailable')
+    return status == 'idle'
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('action', choices=('publish', 'recover', 'rollback'))
+    p.add_argument('action', choices=('publish', 'recover', 'rollback', 'idle'))
     p.add_argument('root', type=Path)
     p.add_argument('candidate', type=Path, nargs='?')
     args = p.parse_args()
     try:
+        if args.action == 'idle':
+            return 0 if idle() else 75
         if args.action == 'publish':
             if args.candidate is None:
                 raise ValueError('Candidate required')
@@ -202,7 +207,7 @@ def main():
             result = (recover if args.action == 'recover' else rollback)(args.root, idle)
         print('Receiver transaction: ' + result)
         return 75 if result == 'deferred' else 0
-    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError, UnicodeError):
         print('Receiver transaction failed; existing copies preserved.')
         return 1
 
